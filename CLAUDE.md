@@ -1,0 +1,91 @@
+# Sound Garden
+
+A room-scale music toy. One laptop runs the big screen (shared to a TV or
+projector) and plays all the sound. Everyone else scans the QR code on the screen
+and their phone becomes an instrument: bells, pads, drums, pluck, bass, choir,
+arp. Every note grows a glowing plant in that player's colour.
+
+The feel is the point. It's a toy for a room of people, most of them not
+musicians. Nothing anyone plays should sound wrong, joining should take one
+scan, and the screen should be beautiful to look at even when nobody is playing.
+Protect that vibe when changing things.
+
+Status: provisional, a private repo (github.com/AlexHagemeister/sound-garden).
+Built for play and tinkering, not production.
+
+## Run and check
+
+```bash
+npm install      # PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 is fine: the test uses installed Chrome
+npm start        # http://localhost:8370/ is the screen; phones join at http://<LAN IP>:8370/play
+npm run e2e      # with the server running: one headless screen plus two phones tap, drag, and count notes
+```
+
+- The screen needs one click before it makes sound (browser autoplay rules).
+- `/?demo` adds seven pretend players for testing without phones.
+- Keys on the screen: Q toggles the QR code, F toggles fullscreen.
+- `.claude/launch.json` has a `sound-garden` preview entry for the desktop app.
+- Environment variables: `PORT` (8370), `HOST` (forces the IP in the QR code), `JOIN_URL` (puts a whole different URL in the QR code).
+- After changing `server.js`, restart the server. Pages and game files only need a browser reload.
+- To check that a change works, run `npm run e2e` and look at the screenshots it saves (`/tmp/sg-screen.png`, `/tmp/sg-phone.png`). A clean run prints `errors: none`, and the `after` line shows the note count going up. Phones need the same Wi-Fi as the laptop, and real audio can only be judged by ear, so say what the test can't cover.
+
+## Layout
+
+```
+server.js            static files, one WebSocket hub at /ws, QR at /qr.svg, /info
+public/screen.html   big screen: hosts the game in an iframe, QR overlay, click-to-start-sound
+public/play.html     phone: hosts the controller in an iframe, name bar, joins the hub
+public/game/         the game (from vibenight, nearly unchanged)
+  main.js            wires the SDK to band and garden
+  shared.js          instrument list and the phone↔screen message shapes
+  music.js           key (D minor), the chord loop, the safe scale for each chord
+  band.js            timing: the 16th-note grid, snapping taps onto it, the backing bed
+  audio.js           every sound, synthesized live with Web Audio (no samples), plus the mix chain
+  garden.js          all the visuals (canvas 2D)
+  controller.html    the phone interface (instrument picker, pads, XY surfaces)
+  demo.js            ?demo pretend band
+public/sdk/          vibenight SDK files the game imports from /sdk/ (vendored, unchanged)
+tools/e2e.mjs        headless smoke test
+```
+
+How the pieces connect: the game and controller still speak the vibenight
+`postMessage` protocol to their parent page, as they did inside the party
+engine. `screen.html` and `play.html` stand in for the engine and relay over the
+WebSocket. Phone input goes to every screen. Messages from the game to phones
+are forwarded only from the first screen that connected, so two screens don't
+double them. Phone ids are kept in localStorage, and a dropped phone keeps its
+slot and colour for 8 s.
+
+## Gotchas already hit
+
+- The host pages must attach their `message` listener before the iframe loads.
+  If they don't, the controller's `hello` is lost, it never gets its player, and
+  every phone shows the default blue. `play.html` sets `pad.src` only after the
+  listener is attached.
+- The click that starts the sound has to land inside the game's iframe for the
+  browser to allow audio. `main.js` resumes the AudioContext on pointerdown or
+  keydown. The overlay in `screen.html` is `pointer-events: none` on purpose, so
+  clicks pass through to the game.
+- The game's names come from the player object it was given at join. A rename goes
+  through `garden.renamePlayer()`.
+
+## Open threads
+
+- Issue #1 (parked until Alex has played it with a room): drum taps feel late,
+  because `band.js` holds each tap until the next 16th note, which averages about
+  110 ms late. The ideas: make the beat visible (phones keep time locally, in sync
+  with the speakers), snap to the nearest step using the time the finger landed,
+  snap differently per instrument, a step-sequencer mode for drums, and ways to
+  control tempo without people fighting over it.
+- Hosting: Railway or Fly would work, Vercel wouldn't (it can't hold the
+  WebSocket connections). It needs `JOIN_URL`, or a server that reads its public
+  address from the request.
+
+## Origin and license
+
+The game was written by qemqemqem as a piece for vibenight
+(github.com/qemqemqem/vibenight, copied from commit 608cdce on
+2026-12-12). The original metadata is in `ORIGIN-vibe.yaml`. vibenight has no
+license file, so don't make this repo public or publish it without asking the
+author. The README lists every change made to the original files. Keep that list
+current when you touch `public/game/` or `public/sdk/`.

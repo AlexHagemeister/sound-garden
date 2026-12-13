@@ -5,11 +5,17 @@
   "description": "Every phone is an instrument. A big screen plays a glowing garden into bloom while the room jams in one key and one groove.",
   "type": "module",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "e2e": "node tools/e2e.mjs"
   },
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": ">=20"
+  },
   "dependencies": {
     "qrcode": "^1.5.4",
     "ws": "^8.23.1"
+  },
+  "devDependencies": {
+    "playwright": "^1.65.1"
   }
 }

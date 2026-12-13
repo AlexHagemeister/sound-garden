@@ -1,0 +1,51 @@
+// Headless smoke test: one screen and two phones join, tap and drag, and the
+// garden should count the notes. Needs the server running (npm start) and Google Chrome.
+//   npm run e2e        (screenshots go to $OUT, default /tmp: sg-screen.png, sg-phone.png)
+
+
+import { chromium } from 'playwright';
+const B = process.env.URL ?? 'http://localhost:8370';
+const OUT = process.env.OUT ?? '/tmp';
+const browser = await chromium.launch({ channel: 'chrome', args: ['--autoplay-policy=no-user-gesture-required'] });
+const errs = [];
+const screen = await browser.newPage({ viewport: { width: 1600, height: 900 } });
+screen.on('console', m => { if (m.type() === 'error') errs.push('screen: ' + m.text()); });
+screen.on('pageerror', e => errs.push('screen: ' + e.message));
+await screen.goto(B + '/');
+await screen.waitForTimeout(1500);
+await screen.mouse.click(800, 450);
+
+const phones = [];
+for (let i = 0; i < 2; i++) {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  const ph = await ctx.newPage();
+  ph.on('pageerror', e => errs.push(`phone${i}: ` + e.message));
+  ph.on('console', m => { if (m.type() === 'error') errs.push(`phone${i}: ` + m.text()); });
+  await ph.goto(B + '/play');
+  phones.push(ph);
+}
+await screen.waitForTimeout(1500);
+const frame = screen.frames().find(f => f.url().includes('/game/index.html'));
+const before = await frame.evaluate(() => ({ players: [...window.__sg.band.players.keys()].length, stats: window.__sg.garden.stats, ac: window.__sg.ac.state }));
+console.log('before', JSON.stringify(before));
+// tap pads on phone 0 (bells grid), drag on phone 1 (pads xy)
+for (const [i, ph] of phones.entries()) {
+  const pf = ph.frames().find(f => f.url().includes('controller.html'));
+  const name = await ph.textContent('#name');
+  const tip = await pf.textContent('#tip');
+  console.log(`phone${i}`, name, '|', tip);
+  const box = await (await ph.$('#pad')).boundingBox();
+  for (let k = 0; k < 6; k++) {
+    const x = box.x + box.width * (0.2 + 0.12 * k), y = box.y + box.height * 0.65;
+    await ph.mouse.move(x, y); await ph.mouse.down(); await ph.waitForTimeout(120); await ph.mouse.move(x + 20, y - 40); await ph.mouse.up();
+  }
+}
+await screen.waitForTimeout(1500);
+const after = await frame.evaluate(() => ({ players: [...window.__sg.band.players.keys()].length, stats: window.__sg.garden.stats }));
+console.log('after', JSON.stringify(after));
+const chord = await phones[0].frames().find(f => f.url().includes('controller.html')).textContent('#chord');
+console.log('phone0 chord bar:', chord);
+await screen.screenshot({ path: `${OUT}/sg-screen.png` });
+await phones[0].screenshot({ path: `${OUT}/sg-phone.png` });
+console.log('errors:', errs.length ? errs : 'none');
+await browser.close();

@@ -49,6 +49,7 @@ const server = http.createServer(async (req, res) => {
     res.writeHead(200, { 'content-type': TYPES['.json'], 'cache-control': 'no-store' });
     return res.end(JSON.stringify({ join: joinUrl(), players: players.size }));
   }
+  if (p === '/favicon.ico') { res.writeHead(204); return res.end(); }
   if (p === '/') p = '/screen.html';
   if (p === '/play') p = '/play.html';
   const file = path.normalize(path.join(ROOT, decodeURIComponent(p)));

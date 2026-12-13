@@ -20,6 +20,9 @@ Keys on the screen: **Q** hides or shows the QR, **F** toggles fullscreen.
 `http://localhost:8370/?demo` adds seven pretend players jamming, for testing
 without phones.
 
+`npm run e2e` (with the server running) is a headless smoke test: a screen and two
+phones join and play, using your installed Chrome.
+
 Tap your name at the top of the phone to change what the big screen shows.
 A phone that reloads or drops out for a few seconds keeps its colour and plants.
 
