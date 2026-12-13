@@ -17,6 +17,7 @@ import QRCode from 'qrcode';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), 'public');
 const PORT = Number(process.env.PORT ?? 8370);
+// Same colours, same order, as vn.palette in public/sdk/vibenight.js (that file can't load in Node).
 const PALETTE = ['#ff5d5d', '#4dabff', '#ffd23f', '#4ce08a', '#c77dff', '#ff9f43', '#00d2d3', '#ff6bcb', '#a3e635', '#f8fafc', '#fb7185', '#38bdf8'];
 const LEAVE_GRACE_MS = 8000;   // a phone that reloads or blips keeps its slot and colour
 
@@ -37,9 +38,20 @@ const joinUrl = () => process.env.JOIN_URL ?? `http://${lanAddress()}:${PORT}/pl
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.jpg': 'image/jpeg', '.png': 'image/png', '.svg': 'image/svg+xml', '.json': 'application/json' };
 
-const server = http.createServer(async (req, res) => {
-  const url = new URL(req.url, 'http://x');
-  let p = url.pathname;
+// A bad request answers 400, and anything else that throws answers 500: one odd
+// request must never take the server, and the room's session, down.
+const server = http.createServer((req, res) => {
+  handle(req, res).catch(err => {
+    console.error('request failed:', req.url, err);
+    if (!res.headersSent) res.writeHead(500);
+    res.end();
+  });
+});
+
+async function handle(req, res) {
+  let p;
+  try { p = decodeURIComponent(new URL(req.url, 'http://x').pathname); }
+  catch { res.writeHead(400); return res.end('bad request'); }   // e.g. '//' or a malformed %-escape
   if (p === '/qr.svg') {
     const svg = await QRCode.toString(joinUrl(), { type: 'svg', margin: 1, color: { dark: '#04061a', light: '#ffffff' } });
     res.writeHead(200, { 'content-type': TYPES['.svg'], 'cache-control': 'no-store' });
@@ -52,18 +64,18 @@ const server = http.createServer(async (req, res) => {
   if (p === '/favicon.ico') { res.writeHead(204); return res.end(); }
   if (p === '/') p = '/screen.html';
   if (p === '/play') p = '/play.html';
-  const file = path.normalize(path.join(ROOT, decodeURIComponent(p)));
+  const file = path.normalize(path.join(ROOT, p));
   if (!file.startsWith(ROOT + path.sep)) { res.writeHead(403); return res.end(); }
   fs.readFile(file, (err, buf) => {
     if (err) { res.writeHead(404); return res.end('not found'); }
     res.writeHead(200, { 'content-type': TYPES[path.extname(file)] ?? 'application/octet-stream', 'cache-control': 'no-cache' });
     res.end(buf);
   });
-});
+}
 
 // ---- the hub ----------------------------------------------------------------------
 const screens = new Set();
-const players = new Map();   // id → { id, name, color, colorName, index, ws, leaveTimer }
+const players = new Map();   // id → { id, name, color, index, ws, leaveTimer }
 const pub = p => ({ id: p.id, name: p.name, color: p.color, colorName: `p${p.index + 1}`, index: p.index });
 const send = (ws, m) => { if (ws?.readyState === 1) ws.send(JSON.stringify(m)); };
 const toScreens = m => { for (const s of screens) send(s, m); };
@@ -102,7 +114,9 @@ wss.on('connection', (ws, req) => {
       me = players.get(id);
       if (me) {
         clearTimeout(me.leaveTimer);
-        if (me.ws && me.ws !== ws) me.ws.close();
+        // The same phone on a new socket (a second tab, or a reconnect that raced
+        // another): the newest wins. 4000 tells the old one not to reconnect.
+        if (me.ws && me.ws !== ws) me.ws.close(4000, 'replaced');
         me.ws = ws;
         const name = cleanName(m.name, me.name);
         if (name !== me.name) { me.name = name; toScreens({ t: 'rename', player: pub(me) }); }

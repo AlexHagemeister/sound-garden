@@ -36,8 +36,9 @@ whole different URL in the QR (a tunnel, say).
 server.js              static files + one WebSocket hub, QR code at /qr.svg
 public/screen.html     the big screen: hosts the game in a frame, shows the QR
 public/play.html       the phone: hosts the controller in a frame, joins the hub
-public/game/           the game itself (unchanged from the original, see below)
+public/game/           the game itself (nearly unchanged from the original, see below)
 public/sdk/            the vibenight SDK files the game and controller import
+tools/e2e.mjs          headless smoke test (npm run e2e)
 ```
 
 The game and its controller talk to their host pages with `postMessage`, the
@@ -52,8 +53,9 @@ The music lives in `public/game/`: `shared.js` (instruments), `music.js`
 ## Where it came from
 
 Sound Garden was written by **qemqemqem** as a piece for
-[vibenight](https://github.com/qemqemqem/vibenight) (copied from commit
-`608cdce`). The original piece metadata is in `ORIGIN-vibe.yaml`. The vibenight
+[vibenight](https://github.com/qemqemqem/vibenight). `public/game/` was copied
+from commit `608cdce` (the piece's last commit) and `public/sdk/` from `2fcd3da`
+(the repo's head then); the SDK changed a lot between the two. The original piece metadata is in `ORIGIN-vibe.yaml`. The vibenight
 repo has no license file, so ask the author before publishing this anywhere.
 
 Changes from the original:

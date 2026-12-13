@@ -68,7 +68,10 @@
           document.getElementById('url').textContent = m.join.replace(/^https?:\/\//, '');
           const now = new Set(m.players.map(p => p.id));
           for (const [id, p] of players) if (!now.has(id)) { players.delete(id); if (pieceReady) toPiece({ t: 'leave', player: p }); }
-          for (const p of m.players) if (!players.has(p.id)) { players.set(p.id, p); if (pieceReady) toPiece({ t: 'join', player: p }); }
+          for (const p of m.players) {
+            if (!players.has(p.id)) { players.set(p.id, p); if (pieceReady) toPiece({ t: 'join', player: p }); }
+            else if (players.get(p.id).name !== p.name) rename(p);   // renamed while we were disconnected
+          }
         } else if (m.t === 'join') {
           players.set(m.player.id, m.player);
           if (pieceReady) toPiece({ t: 'join', player: m.player });
@@ -76,17 +79,20 @@
           players.delete(m.player.id);
           if (pieceReady) toPiece({ t: 'leave', player: m.player });
         } else if (m.t === 'rename') {
-          // the game reads names off the player it was given at join, so swap it in place
-          const p = players.get(m.player.id);
-          if (p) p.name = m.player.name;
-          const gp = frame.contentWindow?.__sg?.garden;
-          try { gp?.renamePlayer?.(m.player.id, m.player.name); } catch {}
+          rename(m.player);
         } else if (m.t === 'in') {
           if (pieceReady) toPiece({ t: 'in', p: m.p, d: m.d });
         }
       };
     }
     connect();
+
+    // The game reads names off the player it was given at join, so swap the name in place.
+    function rename(player) {
+      const p = players.get(player.id);
+      if (p) p.name = player.name;
+      try { frame.contentWindow?.__sg?.garden?.renamePlayer?.(player.id, player.name); } catch {}
+    }
 
     // ---- sound needs one click on the screen (browser autoplay rules) ---------------------
     const wake = document.getElementById('wake');

@@ -16,9 +16,10 @@ Built for play and tinkering, not production.
 ## Run and check
 
 ```bash
-npm install      # PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 is fine: the test uses installed Chrome
+npm install      # the test drives your installed Google Chrome; no browser download
 npm start        # http://localhost:8370/ is the screen; phones join at http://<LAN IP>:8370/play
 npm run e2e      # with the server running: one headless screen plus two phones tap, drag, and count notes
+                 # (URL=... points it elsewhere; exits 1 on a page error or if no notes grew)
 ```
 
 - The screen needs one click before it makes sound (browser autoplay rules).
@@ -44,7 +45,7 @@ public/game/         the game (from vibenight, nearly unchanged)
   garden.js          all the visuals (canvas 2D)
   controller.html    the phone interface (instrument picker, pads, XY surfaces)
   demo.js            ?demo pretend band
-public/sdk/          vibenight SDK files the game imports from /sdk/ (vendored, unchanged)
+public/sdk/          vibenight SDK files the game imports from /sdk/ (vendored from 2fcd3da, unchanged)
 tools/e2e.mjs        headless smoke test
 ```
 
@@ -68,6 +69,10 @@ slot and colour for 8 s.
   clicks pass through to the game.
 - The game's names come from the player object it was given at join. A rename goes
   through `garden.renamePlayer()`.
+- `window.__sg` in `game/main.js` was a debug handle in the original, but the
+  host pages now depend on it: `screen.html` reads `__sg.ac.state` for the sound
+  overlay and calls `__sg.garden.renamePlayer`, and `tools/e2e.mjs` reads it to
+  count notes. Don't remove or rename it.
 
 ## Open threads
 
@@ -84,8 +89,8 @@ slot and colour for 8 s.
 ## Origin and license
 
 The game was written by qemqemqem as a piece for vibenight
-(github.com/qemqemqem/vibenight, copied from commit 608cdce on
-2026-12-12). The original metadata is in `ORIGIN-vibe.yaml`. vibenight has no
+(github.com/qemqemqem/vibenight, copied 2026-12-12: `public/game/` from commit
+608cdce, the piece's last commit, and `public/sdk/` from 2fcd3da, the repo's head). The original metadata is in `ORIGIN-vibe.yaml`. vibenight has no
 license file, so don't make this repo public or publish it without asking the
 author. The README lists every change made to the original files. Keep that list
 current when you touch `public/game/` or `public/sdk/`.

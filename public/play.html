@@ -42,7 +42,6 @@
       $('name').textContent = me.name;
       $('dot').style.background = me.color;
       $('dot').style.color = me.color;
-      document.querySelector('meta[name=theme-color]').content = '#070912';
     }
     function tellPad() {
       if (!padHello || !me) return;
@@ -61,11 +60,19 @@
     });
 
     // ---- the hub -----------------------------------------------------------------------------
+    let retry = null;
     function connect() {
-      ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?role=phone`);
-      ws.onopen = () => { $('conn').textContent = ''; net({ t: 'hello', id: myId, name: myName }); };
-      ws.onclose = () => { $('conn').textContent = 'reconnecting…'; setTimeout(connect, 800); };
-      ws.onmessage = ev => {
+      clearTimeout(retry);
+      retry = null;
+      const sock = ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?role=phone`);
+      sock.onopen = () => { $('conn').textContent = ''; net({ t: 'hello', id: myId, name: myName }); };
+      sock.onclose = ev => {
+        if (sock !== ws) return;   // an older socket this page already replaced
+        if (ev.code === 4000) { $('conn').textContent = 'playing in another tab'; return; }
+        $('conn').textContent = 'reconnecting…';
+        retry = setTimeout(connect, 800);
+      };
+      sock.onmessage = ev => {
         const m = JSON.parse(ev.data);
         if (m.t === 'you') { me = m.player; showMe(); tellPad(); }
         else if (m.t === 'msg') toPad({ t: 'msg', d: m.d });
