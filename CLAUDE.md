@@ -26,6 +26,10 @@ npm run e2e      # with the server running: one headless screen plus two phones 
 - `/?demo` adds seven pretend players for testing without phones.
 - Keys on the screen: Q toggles the QR code, F toggles fullscreen.
 - `.claude/launch.json` has a `sound-garden` preview entry for the desktop app.
+- Debugging beat timing on a real phone: open `/play?debug` for a readout (beats in, beats passed to the dots,
+  last hold in ms, clock offset), and start the server with `SG_DEBUG=1` to log each phone's clock pings.
+  On 2026-12-12 Alex's iPhone once stopped getting beats (chord and dots frozen, taps still played) until a
+  server restart; the cause was not found. If it recurs, get the `?debug` readout first.
 - Environment variables: `PORT` (8370), `HOST` (forces the IP in the QR code), `JOIN_URL` (puts a whole different URL in the QR code).
 - After changing `server.js`, restart the server. Pages and game files only need a browser reload.
 - Test against a second server (`PORT=8371 node server.js`, then `URL=http://localhost:8371 npm run e2e`)

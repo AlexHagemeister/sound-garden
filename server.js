@@ -110,7 +110,8 @@ wss.on('connection', (ws, req) => {
   let me = null;
   ws.on('message', raw => {
     let m; try { m = JSON.parse(raw); } catch { return; }
-    if (m.t === 'ping') return send(ws, { t: 'pong', c: m.c, s: Date.now() });
+    // SG_DEBUG=1 logs each phone's clock pings: server time minus phone time, plus the one-way trip
+    if (m.t === 'ping') { if (process.env.SG_DEBUG) console.log(`ping ${me?.name} server-minus-phone=${Date.now() - m.c} ms`); return send(ws, { t: 'pong', c: m.c, s: Date.now() }); }
     if (m.t === 'hello') {
       const id = /^[a-z0-9-]{6,40}$/i.test(m.id ?? '') ? m.id : `p-${Math.random().toString(36).slice(2, 10)}`;
       me = players.get(id);

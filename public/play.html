@@ -64,10 +64,17 @@
     // Beats arrive ahead of time (the game schedules its music ahead). Light each
     // one when its sound plays, not when the message lands.
     const clock = serverClock(m => net(m));
+    // /play?debug shows a beat readout top right: beats in, beats passed to the dots,
+    // the last hold (ms) and this phone's clock offset from the server (ms).
+    const DEBUG = new URLSearchParams(location.search).has('debug');
+    let dbg = { recv: 0, sent: 0, due: null };
+    const showDbg = () => { if (DEBUG) $('conn').textContent = `in ${dbg.recv} out ${dbg.sent} hold ${dbg.due == null ? '-' : Math.round(dbg.due)} off ${clock.offset == null ? '-' : Math.round(clock.offset)}`; };
     function fromPiece(d) {
       const due = d?.k === 'beat' && typeof d.st === 'number' && clock.offset != null ? d.st - clock.offset - Date.now() : 0;
-      if (due > 0 && due < 2000) setTimeout(() => toPad({ t: 'msg', d }), due);
-      else toPad({ t: 'msg', d });
+      if (d?.k === 'beat') { dbg.recv++; dbg.due = due; showDbg(); }
+      const go = () => { toPad({ t: 'msg', d }); if (d?.k === 'beat') { dbg.sent++; showDbg(); } };
+      if (due > 0 && due < 2000) setTimeout(go, due);
+      else go();
     }
 
     let retry = null;
