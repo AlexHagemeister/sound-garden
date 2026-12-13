@@ -68,7 +68,10 @@ Changes from the original:
 - New standalone server and host pages in place of the party engine.
 - `game/main.js`: a click or keypress on the screen starts the audio, and each
   beat sent to the phones says when it will sound (`at`), so their beat dots light
-  on time instead of early.
+  on time instead of early. Each beat also says whether the sound is on (`live`).
+- `game/controller.html`: the playing surface (pads and hold-and-drag alike)
+  pulses softly in the player's colour on each beat, stronger on beat 1, and
+  stays still while the screen's sound is off.
 - `game/garden.js`: `renamePlayer()`, so name changes show on screen.
 - It runs until you stop it, with no 90-second timer. The sky still warms from
   night to pre-dawn over the first 90 seconds, then stays.
