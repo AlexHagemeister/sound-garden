@@ -7,13 +7,17 @@
 //
 // Positions are stored as fractions of the screen so a resize just works.
 // Old plants are baked into an offscreen layer so the live list stays small.
+// Every few minutes the garden fades out and starts again from its first meadow.
 import { INST, BPM, KEY_NAME } from './shared.js';
 
 const MOON = ['#a9e8ff', '#cbb8ff', '#e6f0ff', '#a6ffd9', '#ffd6f0'];
 const FIREFLY = '#e4ff9a';
 const MAX_LIVE = 200;
+const SEED_PLANTS = 26;                 // the ambient meadow a fresh garden starts with
+const FADE = 3;                         // seconds to fade out, and again to fade back in
 
-export function createGarden(c, { rng = Math.random } = {}) {
+export function createGarden(c, { rng = Math.random, clearEvery = 300 } = {}) {
+  if (clearEvery > 0) clearEvery = Math.max(clearEvery, 2 * FADE);   // never shorter than its own fade
   const ctx = c.ctx;
   const plants = [];
   const particles = [];
@@ -33,6 +37,10 @@ export function createGarden(c, { rng = Math.random } = {}) {
   let started = 0;
   let progress = null;                  // 0..1 through the piece's run, from the engine clock
   let showHud = true;
+  let since = 0;                        // when this garden began growing (reset by each clear)
+  let clearAt = 0;                      // when the fade-out before the next clear starts
+  let plantAlpha = 1;                   // live plants' opacity, lowered during a clear
+  let fade = 0;                         // while > 0: seconds into a clear (fade out, wipe, fade in)
 
   // ---- geometry -------------------------------------------------------------
   const W = () => c.width, H = () => c.height;
@@ -232,7 +240,14 @@ export function createGarden(c, { rng = Math.random } = {}) {
 
   // ---- per-frame update ------------------------------------------------------------------
   function update(now, dt) {
-    if (!started) started = now;
+    if (!started) { started = now; since = now; clearAt = now + clearEvery; growth = 0.12; }
+    if (clearEvery > 0 && !fade && now >= clearAt) { fade = 1e-6; clearAt = now + clearEvery; }   // from now, so a sleep or hidden tab clears once
+    if (fade) {
+      const was = fade;
+      fade += dt;
+      if (was < FADE && fade >= FADE) wipe(now);
+      if (fade >= 2 * FADE) fade = 0;
+    }
     let keep = 0;
     for (const ev of pending) {                 // due events in the order they were made
       if (ev.at <= now) apply(ev, now);
@@ -246,8 +261,9 @@ export function createGarden(c, { rng = Math.random } = {}) {
       const d = (pl.aurT ?? 0) - (pl.aur ?? 0);
       pl.aur = (pl.aur ?? 0) + d * Math.min(1, dt * (d > 0 ? 1.6 : 0.45));
     }
-    const elapsed = now - started;
-    growth = clamp(0.12 + elapsed / 150 + notes / 500, 0, 1);
+    const elapsed = now - since;
+    const target = clamp(0.12 + elapsed / 150 + notes / 500, 0, 1);
+    growth += (target - growth) * Math.min(1, dt * 0.5);   // eased, so a clear shrinks the grass gently
 
     for (const p of plants) {
       if (p.type === 'vine' && p.growing) growVine(p, dt, now);
@@ -276,6 +292,30 @@ export function createGarden(c, { rng = Math.random } = {}) {
       if (!settled(p, now)) continue;
       if (now - p.born > p.grow + 14 || plants.length > MAX_LIVE) { bakePlant(p, now); plants.splice(i, 1); i--; baked++; }
     }
+  }
+
+  // Back to the first meadow: every plant, seed and ripple goes, the baked layer is emptied,
+  // and the count starts again. Players keep their place and colour, and anyone mid-hold
+  // gets a fresh vine or lily so their hold keeps showing.
+  function wipe(now) {
+    const held = [...players.values()].map(pl => ({
+      pl,
+      vine: pl.vine?.growing ? { tx: pl.vine.tx, speed: pl.vine.speed } : null,
+      lily: pl.lily?.held ? { hT: pl.lily.hT } : null,
+    }));
+    plants.length = 0;
+    particles.length = 0;
+    ripples.length = 0;
+    if (bake) { bake.ctx.setTransform(1, 0, 0, 1, 0, 0); bake.ctx.clearRect(0, 0, bake.canvas.width, bake.canvas.height); }
+    bakedRecent = 0;
+    for (const { pl, vine, lily } of held) {
+      pl.vine = pl.lily = pl.fern = pl.shroom = null;
+      if (vine) Object.assign(pl.vine = addPlant('vine', { ...spot(pl.id), z: 0.35 + rng() * 0.6, pid: pl.id, at: now }), vine);
+      if (lily) Object.assign(pl.lily = addPlant('lily', { ...spot(pl.id), pid: pl.id, pitch: (lily.hT - 0.15) / 0.3, at: now }), lily, { held: true });
+    }
+    notes = 0;
+    since = now;
+    seedGarden(SEED_PLANTS, now);
   }
 
   function settled(p, now) {
@@ -355,7 +395,7 @@ export function createGarden(c, { rng = Math.random } = {}) {
     const beatAmp = baked ? 0 : pul * (0.35 + 0.65 * Math.exp(-age / 10));
     const sway = baked ? 0 : Math.sin(now * 0.8 + p.seed * 10 + p.x * 3) * 0.02;
     const dim = p.ambient ? 0.7 : 1;
-    const depthA = (0.55 + 0.45 * p.z) * dim * (baked ? 0.8 : 1);
+    const depthA = (0.55 + 0.45 * p.z) * dim * (baked ? 0.8 : plantAlpha);
     g.globalCompositeOperation = 'source-over';
     g.lineCap = 'round';
 
@@ -740,10 +780,14 @@ export function createGarden(c, { rng = Math.random } = {}) {
     ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = 1;
 
-    if (bake) ctx.drawImage(bake.canvas, 0, 0, Wd, Hd);
+    // during a clear the plants fade out, are wiped, then the fresh meadow fades in
+    const show = fade ? clamp(Math.abs(fade - FADE) / FADE, 0, 1) : 1;
+    if (bake) { ctx.globalAlpha = show; ctx.drawImage(bake.canvas, 0, 0, Wd, Hd); ctx.globalAlpha = 1; }
 
     drawGrass(now, 0, 0.5);
+    plantAlpha = show;
     for (const p of plants) drawPlant(ctx, p, now, pulse);
+    plantAlpha = 1;
     drawGrass(now, 0.5, 1.01);
 
     // ripples on the ground
@@ -910,8 +954,7 @@ export function createGarden(c, { rng = Math.random } = {}) {
   }
 
   // ---- public ------------------------------------------------------------------------------
-  function seedGarden(n) {
-    const now = performance.now() / 1000;
+  function seedGarden(n = SEED_PLANTS, now = performance.now() / 1000) {
     const types = ['daisy', 'daisy', 'bell', 'bell', 'mushroom', 'fern', 'lily', 'tuft', 'tuft', 'puff', 'star'];
     for (let i = 0; i < n; i++) {
       const t = types[Math.floor(rng() * types.length)];

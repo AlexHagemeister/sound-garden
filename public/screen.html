@@ -32,9 +32,10 @@
   <script type="module">
     import { serverClock } from '/clock.js';
     // Keys: Q shows/hides the QR, F toggles fullscreen. ?demo adds seven pretend players.
+    // ?clear=<seconds> sets how often the garden starts over (default 300, 0 never).
     const params = new URLSearchParams(location.search);
     const frame = document.getElementById('game');
-    frame.src = `/game/index.html?play=1${params.has('demo') ? '&demo' : ''}`;
+    frame.src = `/game/index.html?play=1${params.has('demo') ? '&demo' : ''}${params.has('clear') ? `&clear=${encodeURIComponent(params.get('clear'))}` : ''}`;
 
     const players = new Map();      // what the game has been told about
     let pieceReady = false;
