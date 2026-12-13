@@ -12,7 +12,7 @@
     "beat-timing": "node tools/beat-timing.mjs"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=26"
   },
   "dependencies": {
     "qrcode": "^1.5.4",
