@@ -76,5 +76,7 @@ Changes from the original:
   minutes the garden fades out and starts over from its first meadow, so a long
   session never turns into a mess (`?clear=<seconds>` on the screen page changes
   the interval, `0` turns it off; `game/main.js` passes it in).
+  Players' plants stay about 10 seconds once grown (or let go), then fade away
+  over 4, so new notes always show; only the ambient meadow piles up.
 - It runs until you stop it, with no 90-second timer. The sky still warms from
   night to pre-dawn over the first 90 seconds, then stays.

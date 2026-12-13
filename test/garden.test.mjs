@@ -116,3 +116,41 @@ test('after the screen sleeps, the garden clears once, not once per missed inter
   run(60);
   assert.equal(garden.stats.notes, 5, 'no second clear right after the first');
 });
+
+test("players' plants fade away a while after they grow, and the meadow stays", () => {
+  const { garden, run, play } = setup(0);
+  run(1);
+  const meadow = garden.stats.baked;
+  assert.ok(meadow > 0, 'the starting meadow settles into the background');
+  play(30);
+  run(3);
+  assert.equal(garden.stats.live, 30, 'every note grew a plant');
+  run(8);
+  assert.equal(garden.stats.live, 30, 'still there a few seconds later');
+  run(8);                                    // past their life and their fade
+  assert.equal(garden.stats.live, 0, 'gone from the ground');
+  assert.equal(garden.stats.baked, meadow, 'and not kept in the background either');
+});
+
+test('an arp player who pauses and plays again grows a fresh fern', () => {
+  const { garden, run } = setup(0);
+  const arp = () => garden.event({ kind: 'note', pid: 'p1', inst: 'arp', pitch: 0.5, at: 0 });
+  run(1);
+  arp(); arp();
+  run(20);                                   // quiet: the fern settles, lives out, fades
+  assert.equal(garden.stats.live, 0);
+  arp();
+  run(1);
+  assert.equal(garden.stats.live, 1, 'the new note shows on a new fern');
+});
+
+test('a very busy room fades only its oldest plants, down to the cap', () => {
+  const { garden, run, play } = setup(0);
+  run(1);
+  play(190);
+  run(3);
+  play(30);
+  run(3);
+  run(4.5);                                  // the 20 oldest over the cap fade out; the rest stay
+  assert.equal(garden.stats.live, 200);
+});

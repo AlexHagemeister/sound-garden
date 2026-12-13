@@ -6,13 +6,16 @@
 //   drums → ripples, pollen bursts, puffballs, star flowers and grass tufts
 //
 // Positions are stored as fractions of the screen so a resize just works.
-// Old plants are baked into an offscreen layer so the live list stays small.
+// Players' plants live a short while once grown, then fade away, so new notes always
+// show. The ambient meadow's old plants are baked into an offscreen layer instead.
 // Every few minutes the garden fades out and starts again from its first meadow.
 import { INST, BPM, KEY_NAME } from './shared.js';
 
 const MOON = ['#a9e8ff', '#cbb8ff', '#e6f0ff', '#a6ffd9', '#ffd6f0'];
 const FIREFLY = '#e4ff9a';
 const MAX_LIVE = 200;
+const PLANT_LIFE = 10;                  // seconds a player's plant stays once grown (or let go)
+const PLANT_FADE = 4;                   // seconds it takes to fade away after that
 const SEED_PLANTS = 26;                 // the ambient meadow a fresh garden starts with
 const FADE = 3;                         // seconds to fade out, and again to fade back in
 
@@ -37,6 +40,7 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300 } = {}) {
   let started = 0;
   let progress = null;                  // 0..1 through the piece's run, from the engine clock
   let showHud = true;
+  let bakedCount = 0;                   // plants baked into the layer since the last clear
   let since = 0;                        // when this garden began growing (reset by each clear)
   let clearAt = 0;                      // when the fade-out before the next clear starts
   let plantAlpha = 1;                   // live plants' opacity, lowered during a clear
@@ -213,7 +217,7 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300 } = {}) {
 
   function arpNote(pl, ev, now) {
     if (!pl) return;
-    if (!pl.fern || pl.fern.count >= pl.fern.max) {
+    if (!pl.fern || pl.fern.count >= pl.fern.max || !pl.fern.active) {   // a quiet fern has started its fade
       if (pl.fern) pl.fern.active = false;
       pl.fern = addPlant('fern', { ...spot(pl.id), pid: pl.id, at: now });
     }
@@ -285,12 +289,27 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300 } = {}) {
     }
     for (let i = particles.length - 1; i >= 0; i--) if (particles[i].life > particles[i].max) particles.splice(i, 1);
 
-    // bake old plants (a few per frame) so the live list stays small
+    // players' plants: once settled they live PLANT_LIFE, then fade over PLANT_FADE and go
+    let mine = 0;                              // players' plants not yet fading
+    for (const p of plants) {
+      if (p.ambient) continue;
+      mine++;
+      if (p.fadeAt == null && settled(p, now)) p.fadeAt = now + PLANT_LIFE;
+      p.alpha = p.fadeAt == null ? 1 : clamp(1 - (now - p.fadeAt) / PLANT_FADE, 0, 1);
+      if (p.fadeAt != null && p.fadeAt <= now) mine--;   // already going: doesn't count against the cap
+    }
+    if (mine > MAX_LIVE) {                     // a very busy room: the oldest start fading now
+      const old = plants.filter(p => !p.ambient && p.fadeAt != null && p.fadeAt > now).sort((a, b) => a.fadeAt - b.fadeAt);
+      for (const p of old.slice(0, mine - MAX_LIVE)) p.fadeAt = now;
+    }
+    for (let i = plants.length - 1; i >= 0; i--) if (plants[i].alpha === 0) plants.splice(i, 1);
+
+    // bake the meadow's old plants (a few per frame) so the live list stays small
     let baked = 0;
     for (let i = 0; i < plants.length && baked < 6; i++) {
       const p = plants[i];
-      if (!settled(p, now)) continue;
-      if (now - p.born > p.grow + 14 || plants.length > MAX_LIVE) { bakePlant(p, now); plants.splice(i, 1); i--; baked++; }
+      if (!p.ambient || !settled(p, now)) continue;
+      if (now - p.born > p.grow + 14 || plants.length > MAX_LIVE) { bakePlant(p, now); plants.splice(i, 1); i--; baked++; bakedCount++; }
     }
   }
 
@@ -308,6 +327,7 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300 } = {}) {
     ripples.length = 0;
     if (bake) { bake.ctx.setTransform(1, 0, 0, 1, 0, 0); bake.ctx.clearRect(0, 0, bake.canvas.width, bake.canvas.height); }
     bakedRecent = 0;
+    bakedCount = 0;
     for (const { pl, vine, lily } of held) {
       pl.vine = pl.lily = pl.fern = pl.shroom = null;
       if (vine) Object.assign(pl.vine = addPlant('vine', { ...spot(pl.id), z: 0.35 + rng() * 0.6, pid: pl.id, at: now }), vine);
@@ -395,7 +415,7 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300 } = {}) {
     const beatAmp = baked ? 0 : pul * (0.35 + 0.65 * Math.exp(-age / 10));
     const sway = baked ? 0 : Math.sin(now * 0.8 + p.seed * 10 + p.x * 3) * 0.02;
     const dim = p.ambient ? 0.7 : 1;
-    const depthA = (0.55 + 0.45 * p.z) * dim * (baked ? 0.8 : plantAlpha);
+    const depthA = (0.55 + 0.45 * p.z) * dim * (baked ? 0.8 : plantAlpha * (p.alpha ?? 1));
     g.globalCompositeOperation = 'source-over';
     g.lineCap = 'round';
 
@@ -979,6 +999,6 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300 } = {}) {
     renamePlayer(id, name) { const pl = players.get(id); if (pl) pl.name = String(name).slice(0, 16); },
     set progress(v) { progress = v; },
     set hud(v) { showHud = v; },
-    get stats() { return { live: plants.length, particles: particles.length, notes, growth }; },
+    get stats() { return { live: plants.length, baked: bakedCount, particles: particles.length, notes, growth }; },
   };
 }
