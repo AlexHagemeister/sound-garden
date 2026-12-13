@@ -36,7 +36,8 @@ const band = createBand({
     // at: when this beat leaves the speakers (epoch ms, this machine). The beat is
     // scheduled ahead, so phones can wait and light it on time instead of early.
     const at = Math.round(performance.timeOrigin + b.at * 1000 + (ac.outputLatency || ac.baseLatency || 0) * 1000);
-    if (vn.players.length) vn.toPhone('*', { k: 'beat', b: b.beat, chord: b.chord, next: b.next, at });
+    // live: the sound is on, so phones pulse with it (before the first click, beats tick in silence)
+    if (vn.players.length) vn.toPhone('*', { k: 'beat', b: b.beat, chord: b.chord, next: b.next, at, live: ac.state === 'running' });
   },
 });
 
