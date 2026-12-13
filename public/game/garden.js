@@ -17,6 +17,7 @@ const SEED_PLANTS = 26;                 // the ambient meadow a fresh garden sta
 const FADE = 3;                         // seconds to fade out, and again to fade back in
 
 export function createGarden(c, { rng = Math.random, clearEvery = 300 } = {}) {
+  if (clearEvery > 0) clearEvery = Math.max(clearEvery, 2 * FADE);   // never shorter than its own fade
   const ctx = c.ctx;
   const plants = [];
   const particles = [];
@@ -240,7 +241,7 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300 } = {}) {
   // ---- per-frame update ------------------------------------------------------------------
   function update(now, dt) {
     if (!started) { started = now; since = now; clearAt = now + clearEvery; growth = 0.12; }
-    if (clearEvery > 0 && !fade && now >= clearAt) { fade = 1e-6; clearAt += clearEvery; }
+    if (clearEvery > 0 && !fade && now >= clearAt) { fade = 1e-6; clearAt = now + clearEvery; }   // from now, so a sleep or hidden tab clears once
     if (fade) {
       const was = fade;
       fade += dt;

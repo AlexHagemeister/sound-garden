@@ -38,7 +38,8 @@ function setup(clearEvery) {
   };
   const play = (n, ahead = 0) => { for (let i = 0; i < n; i++) garden.event({ kind: 'note', pid: 'p1', inst: 'bells', pitch: 0.5, at: now + ahead }); };
   const hold = (inst, ph) => garden.event({ kind: 'hold', pid: 'p1', inst, ph, x: 0.5, y: 0.5, at: now });
-  return { garden, run, play, hold, get now() { return now; } };
+  const jump = seconds => { now += seconds; };   // the tab was hidden or the laptop slept
+  return { garden, run, play, hold, jump, get now() { return now; } };
 }
 
 test('the garden starts over after its interval, fading out and back in', () => {
@@ -104,4 +105,14 @@ test('a note scheduled just before the clear still grows after it', () => {
   play(1, 0.2);                              // the band schedules notes about 0.2 s ahead
   run(1);
   assert.equal(garden.stats.notes, 1);
+});
+
+test('after the screen sleeps, the garden clears once, not once per missed interval', () => {
+  const { garden, run, play, jump } = setup(300);
+  run(20);
+  jump(1200);
+  run(8);                                    // one clear: fade out, wipe, fade in
+  play(5);
+  run(60);
+  assert.equal(garden.stats.notes, 5, 'no second clear right after the first');
 });

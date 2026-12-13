@@ -26,7 +26,7 @@ const clock = {
 
 // ?clear=<seconds> sets how often the garden starts over (default 5 minutes, 0 never; junk means the default).
 const clearParam = Number(params.get('clear') ?? NaN);
-const clearEvery = params.get('clear')?.trim() && Number.isFinite(clearParam) ? Math.max(0, clearParam) : 300;
+const clearEvery = params.get('clear')?.trim() && Number.isFinite(clearParam) && clearParam >= 0 ? clearParam : 300;
 const garden = createGarden(c, { clearEvery });
 garden.seedGarden();
 
