@@ -22,6 +22,7 @@
   <div id="top"><span id="dot"></span><button id="name">joining…</button><span id="conn"></span></div>
   <iframe id="pad"></iframe>
   <script type="module">
+    import { serverClock } from '/clock.js';
     const pad = document.getElementById('pad');
     const $ = id => document.getElementById(id);
 
@@ -60,12 +61,21 @@
     });
 
     // ---- the hub -----------------------------------------------------------------------------
+    // Beats arrive ahead of time (the game schedules its music ahead). Light each
+    // one when its sound plays, not when the message lands.
+    const clock = serverClock(m => net(m));
+    function fromPiece(d) {
+      const due = d?.k === 'beat' && typeof d.st === 'number' && clock.offset != null ? d.st - clock.offset - Date.now() : 0;
+      if (due > 0 && due < 2000) setTimeout(() => toPad({ t: 'msg', d }), due);
+      else toPad({ t: 'msg', d });
+    }
+
     let retry = null;
     function connect() {
       clearTimeout(retry);
       retry = null;
       const sock = ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?role=phone`);
-      sock.onopen = () => { $('conn').textContent = ''; net({ t: 'hello', id: myId, name: myName }); };
+      sock.onopen = () => { $('conn').textContent = ''; net({ t: 'hello', id: myId, name: myName }); clock.start(); };
       sock.onclose = ev => {
         if (sock !== ws) return;   // an older socket this page already replaced
         if (ev.code === 4000) { $('conn').textContent = 'playing in another tab'; return; }
@@ -75,7 +85,8 @@
       sock.onmessage = ev => {
         const m = JSON.parse(ev.data);
         if (m.t === 'you') { me = m.player; showMe(); tellPad(); }
-        else if (m.t === 'msg') toPad({ t: 'msg', d: m.d });
+        else if (m.t === 'msg') fromPiece(m.d);
+        else if (m.t === 'pong') clock.pong(m);
       };
     }
     connect();

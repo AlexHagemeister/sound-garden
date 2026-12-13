@@ -28,6 +28,9 @@ npm run e2e      # with the server running: one headless screen plus two phones 
 - `.claude/launch.json` has a `sound-garden` preview entry for the desktop app.
 - Environment variables: `PORT` (8370), `HOST` (forces the IP in the QR code), `JOIN_URL` (puts a whole different URL in the QR code).
 - After changing `server.js`, restart the server. Pages and game files only need a browser reload.
+- Test against a second server (`PORT=8371 node server.js`, then `URL=http://localhost:8371 npm run e2e`)
+  whenever Alex may be playing: test phones on the live server join his game,
+  and only the first screen's beats reach phones.
 - To check that a change works, run `npm run e2e` and look at the screenshots it saves (`/tmp/sg-screen.png`, `/tmp/sg-phone.png`). A clean run prints `errors: none`, and the `after` line shows the note count going up. Phones need the same Wi-Fi as the laptop, and real audio can only be judged by ear, so say what the test can't cover.
 
 ## Layout
@@ -36,6 +39,7 @@ npm run e2e      # with the server running: one headless screen plus two phones 
 server.js            static files, one WebSocket hub at /ws, QR at /qr.svg, /info
 public/screen.html   big screen: hosts the game in an iframe, QR overlay, click-to-start-sound
 public/play.html     phone: hosts the controller in an iframe, name bar, joins the hub
+public/clock.js      server-clock sync (NTP-style pings) used by screen and phone
 public/game/         the game (from vibenight, nearly unchanged)
   main.js            wires the SDK to band and garden
   shared.js          instrument list and the phone↔screen message shapes
@@ -47,6 +51,7 @@ public/game/         the game (from vibenight, nearly unchanged)
   demo.js            ?demo pretend band
 public/sdk/          vibenight SDK files the game imports from /sdk/ (vendored from 2fcd3da, unchanged)
 tools/e2e.mjs        headless smoke test
+tools/beat-timing.mjs  phone beat dots vs the sound, in ms (SKEW= and JITTER= for hard cases)
 ```
 
 How the pieces connect: the game and controller still speak the vibenight
@@ -56,6 +61,16 @@ WebSocket. Phone input goes to every screen. Messages from the game to phones
 are forwarded only from the first screen that connected, so two screens don't
 double them. Phone ids are kept in localStorage, and a dropped phone keeps its
 slot and colour for 8 s.
+
+Beat timing: the game schedules music about 0.2 s ahead, so a "beat" message
+reaches phones before the beat sounds. Each beat message carries `at` (when it
+leaves the speakers, epoch ms on the screen's machine). `screen.html` adds `st`
+(the same moment on the server's clock), and `play.html` holds the message until
+`st` on its own synced clock, so the dots light with the sound. Measured on
+2026-12-12: before, dots lit about 290 ms early; after, within a few ms, and
+within about 30 ms with 0-80 ms of random network lag. Neither `at` nor the
+clock covers delay added by the speakers past what the browser reports
+(`outputLatency`), such as a receiver or AirPlay audio.
 
 ## Gotchas already hit
 

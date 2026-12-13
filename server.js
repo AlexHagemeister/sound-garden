@@ -97,6 +97,7 @@ wss.on('connection', (ws, req) => {
     send(ws, { t: 'init', players: [...players.values()].map(pub), join: joinUrl() });
     ws.on('message', raw => {
       let m; try { m = JSON.parse(raw); } catch { return; }
+      if (m.t === 'ping') return send(ws, { t: 'pong', c: m.c, s: Date.now() });
       if (m.t !== 'toPhone' || ws !== [...screens][0]) return;
       if (m.p === '*') { for (const p of players.values()) send(p.ws, { t: 'msg', d: m.d }); }
       else send(players.get(m.p)?.ws, { t: 'msg', d: m.d });
@@ -109,6 +110,7 @@ wss.on('connection', (ws, req) => {
   let me = null;
   ws.on('message', raw => {
     let m; try { m = JSON.parse(raw); } catch { return; }
+    if (m.t === 'ping') return send(ws, { t: 'pong', c: m.c, s: Date.now() });
     if (m.t === 'hello') {
       const id = /^[a-z0-9-]{6,40}$/i.test(m.id ?? '') ? m.id : `p-${Math.random().toString(36).slice(2, 10)}`;
       me = players.get(id);

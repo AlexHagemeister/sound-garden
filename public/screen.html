@@ -30,6 +30,7 @@
   <div id="wake"><div>🔊 Click anywhere to start the sound</div></div>
   <div id="status">reconnecting…</div>
   <script type="module">
+    import { serverClock } from '/clock.js';
     // Keys: Q shows/hides the QR, F toggles fullscreen. ?demo adds seven pretend players.
     const params = new URLSearchParams(location.search);
     const frame = document.getElementById('game');
@@ -51,20 +52,25 @@
         pieceReady = true;
         toPiece({ t: 'init', phase: 'playing', players: [...players.values()], info: { title: 'Sound Garden' }, muted: false, volume: 1 });
       } else if (m.t === 'toPhone') {
-        net({ t: 'toPhone', p: m.p, d: m.d });
+        // a beat's sound time goes out on the server's clock, so each phone can map it onto its own
+        let d = m.d;
+        if (d?.k === 'beat' && typeof d.at === 'number' && clock.offset != null) d = { ...d, st: d.at + clock.offset };
+        net({ t: 'toPhone', p: m.p, d });
       } else if (m.t === 'error') {
         console.warn('[game]', m.message);
       }
     });
 
     // ---- the hub ------------------------------------------------------------------------
+    const clock = serverClock(m => net(m));
     function connect() {
       ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?role=screen`);
-      ws.onopen = () => document.getElementById('status').classList.remove('on');
+      ws.onopen = () => { document.getElementById('status').classList.remove('on'); clock.start(); };
       ws.onclose = () => { document.getElementById('status').classList.add('on'); setTimeout(connect, 1000); };
       ws.onmessage = ev => {
         const m = JSON.parse(ev.data);
-        if (m.t === 'init') {
+        if (m.t === 'pong') clock.pong(m);
+        else if (m.t === 'init') {
           document.getElementById('url').textContent = m.join.replace(/^https?:\/\//, '');
           const now = new Set(m.players.map(p => p.id));
           for (const [id, p] of players) if (!now.has(id)) { players.delete(id); if (pieceReady) toPiece({ t: 'leave', player: p }); }

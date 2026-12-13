@@ -36,9 +36,11 @@ whole different URL in the QR (a tunnel, say).
 server.js              static files + one WebSocket hub, QR code at /qr.svg
 public/screen.html     the big screen: hosts the game in a frame, shows the QR
 public/play.html       the phone: hosts the controller in a frame, joins the hub
+public/clock.js        syncs each page's clock with the server's (for beat timing)
 public/game/           the game itself (nearly unchanged from the original, see below)
 public/sdk/            the vibenight SDK files the game and controller import
 tools/e2e.mjs          headless smoke test (npm run e2e)
+tools/beat-timing.mjs  measures phone beat dots against the sound (npm run beat-timing)
 ```
 
 The game and its controller talk to their host pages with `postMessage`, the
@@ -61,7 +63,9 @@ repo has no license file, so ask the author before publishing this anywhere.
 Changes from the original:
 
 - New standalone server and host pages in place of the party engine.
-- `game/main.js`: a click or keypress on the screen starts the audio.
+- `game/main.js`: a click or keypress on the screen starts the audio, and each
+  beat sent to the phones says when it will sound (`at`), so their beat dots light
+  on time instead of early.
 - `game/garden.js`: `renamePlayer()`, so name changes show on screen.
 - It runs until you stop it, with no 90-second timer. The sky still warms from
   night to pre-dawn over the first 90 seconds, then stays.

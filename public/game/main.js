@@ -33,7 +33,10 @@ const band = createBand({
   onChord: ch => garden.event({ kind: 'chord', ...ch }),
   onBeat: b => {
     garden.event({ kind: 'beat', ...b });
-    if (vn.players.length) vn.toPhone('*', { k: 'beat', b: b.beat, chord: b.chord, next: b.next });
+    // at: when this beat leaves the speakers (epoch ms, this machine). The beat is
+    // scheduled ahead, so phones can wait and light it on time instead of early.
+    const at = Math.round(performance.timeOrigin + b.at * 1000 + (ac.outputLatency || ac.baseLatency || 0) * 1000);
+    if (vn.players.length) vn.toPhone('*', { k: 'beat', b: b.beat, chord: b.chord, next: b.next, at });
   },
 });
 
