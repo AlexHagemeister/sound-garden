@@ -82,6 +82,14 @@ slot and colour for 8 s.
   with the speakers), snap to the nearest step using the time the finger landed,
   snap differently per instrument, a step-sequencer mode for drums, and ways to
   control tempo without people fighting over it.
+- Showing it on a TV (tried 2026-12-12 on Alex's bedroom Vizio): casting the
+  screen page with `catt cast_site` shows the garden and draws every note, but
+  plays no sound. The TV loads the page itself, and its browser blocks audio
+  without a click. The TV-control plumbing (waking the TV, catt, its address)
+  is on the exocortex vault's wiki page `wiki/agent/vizio-tv-control.md`. What
+  works instead: the screen page in a Mac browser, shown on the TV over AirPlay
+  or HDMI. Or, unbuilt: cast the picture and play the sound from a Mac tab, which
+  needs one shared beat clock from the server so the two stay in step.
 - Hosting: Railway or Fly would work, Vercel wouldn't (it can't hold the
   WebSocket connections). It needs `JOIN_URL`, or a server that reads its public
   address from the request.
