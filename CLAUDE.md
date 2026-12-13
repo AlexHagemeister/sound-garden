@@ -18,8 +18,11 @@ Built for play and tinkering, not production.
 ```bash
 npm install      # the test drives your installed Google Chrome; no browser download
 npm start        # http://localhost:8370/ is the screen; phones join at http://<LAN IP>:8370/play
-npm run e2e      # with the server running: one headless screen plus two phones tap, drag, and count notes
-                 # (URL=... points it elsewhere; exits 1 on a page error or if no notes grew)
+npm test         # unit tests, a few seconds: music, band timing, clock sync, server
+npm run e2e      # browser smoke test: one headless screen plus two phones tap, drag, and count notes
+                 # (starts its own server on a spare port; URL=... points it at a running one instead;
+                 #  exits 1 on a page error or if no notes grew)
+npm run test:all # both, as CI runs them
 ```
 
 - The screen needs one click before it makes sound (browser autoplay rules).
@@ -30,12 +33,42 @@ npm run e2e      # with the server running: one headless screen plus two phones 
   last hold in ms, clock offset), and start the server with `SG_DEBUG=1` to log each phone's clock pings.
   On 2026-12-12 Alex's iPhone once stopped getting beats (chord and dots frozen, taps still played) until a
   server restart; the cause was not found. If it recurs, get the `?debug` readout first.
-- Environment variables: `PORT` (8370), `HOST` (forces the IP in the QR code), `JOIN_URL` (puts a whole different URL in the QR code).
+- Environment variables: `PORT` (8370), `HOST` (forces the IP in the QR code), `JOIN_URL` (puts a whole different URL in the QR code), `SG_LEAVE_GRACE_MS` (the 8 s leave grace; tests shorten it).
 - After changing `server.js`, restart the server. Pages and game files only need a browser reload.
-- Test against a second server (`PORT=8371 node server.js`, then `URL=http://localhost:8371 npm run e2e`)
-  whenever Alex may be playing: test phones on the live server join his game,
-  and only the first screen's beats reach phones.
+- Never point a test at the live server on 8370 when Alex may be playing: test phones join his game,
+  and only the first screen's beats reach phones. The test tools start their own server on a spare
+  port (`tools/test-server.mjs`) unless given `URL=`, so the default is safe.
 - To check that a change works, run `npm run e2e` and look at the screenshots it saves (`/tmp/sg-screen.png`, `/tmp/sg-phone.png`). A clean run prints `errors: none`, and the `after` line shows the note count going up. Phones need the same Wi-Fi as the laptop, and real audio can only be judged by ear, so say what the test can't cover.
+
+## Testing
+
+Three tiers. CI (`.github/workflows/test.yml`, job `test`, the check GNADD's merge gates on) runs the
+first two on every PR and every push to main.
+
+- **Unit, `npm test`** (Node's built-in runner, `test/*.test.mjs`, about 6 s). What the game promises:
+  every tapped, held, arpeggiated, and ambient note is in key for the chord sounding; a tap lands on the
+  first sixteenth at least 30 ms ahead (eighths for bass); the per-step note caps; clock sync picks the
+  fastest round trip; the server answers bad URLs with 400 and stays up, refuses paths outside public/,
+  keeps a phone's slot through the leave grace, lets the newest socket win (old one closed with 4000),
+  and keeps renames. Run it after every change while building.
+- **Browser, `npm run e2e`** (Playwright driving Google Chrome). Run before a PR; CI runs it too.
+- **Measurement, `npm run beat-timing`**: not a pass/fail test. Run it after touching beat or clock code
+  and compare with the numbers under "Beat timing" below.
+
+Rules for writing and using tests here:
+
+1. Test what the game promises (in key, on time, phones keep their place), not how the code does it, so
+   tidying never breaks a test. A test that pins an internal detail is a bad test.
+2. Every bug fix starts with a test that fails on the bug, then passes with the fix.
+3. Never weaken, skip, or delete a failing test to get green. If a test is wrong, say so in the PR and why.
+4. Check a new test can fail: break the code it guards once, watch it go red, put the code back.
+5. Green tests are not proof for what you see or hear. Drive the real thing for visual changes, and name
+   sound and feel as Alex's call by ear.
+6. Tests are deterministic: a seeded `rng` (as `test/band.test.mjs` does), mocked timers instead of
+   sleeps where possible, their own ports, and every process they start is stopped.
+7. Test our code and the seams where it meets the original game. Don't write tests for the internals of
+   `public/game/` or `public/sdk/` beyond what the promises above need.
+8. No new test dependencies without a reason in the PR. Node's runner and Playwright cover it.
 
 ## Layout
 
@@ -54,6 +87,8 @@ public/game/         the game (from vibenight, nearly unchanged)
   controller.html    the phone interface (instrument picker, pads, XY surfaces)
   demo.js            ?demo pretend band
 public/sdk/          vibenight SDK files the game imports from /sdk/ (vendored from 2fcd3da, unchanged)
+test/                unit tests (npm test)
+tools/test-server.mjs  starts server.js on a spare port, for tests and tools
 tools/e2e.mjs        headless smoke test
 tools/beat-timing.mjs  phone beat dots vs the sound, in ms (SKEW= and JITTER= for hard cases)
 ```

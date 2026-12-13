@@ -20,8 +20,9 @@ Keys on the screen: **Q** hides or shows the QR, **F** toggles fullscreen.
 `http://localhost:8370/?demo` adds seven pretend players jamming, for testing
 without phones.
 
-`npm run e2e` (with the server running) is a headless smoke test: a screen and two
-phones join and play, using your installed Chrome.
+`npm test` runs the unit tests. `npm run e2e` is a headless smoke test: a screen and two
+phones join and play, using your installed Chrome, on a server it starts itself. CI runs both
+on every pull request.
 
 Tap your name at the top of the phone to change what the big screen shows.
 A phone that reloads or drops out for a few seconds keeps its colour and plants.
@@ -39,6 +40,8 @@ public/play.html       the phone: hosts the controller in a frame, joins the hub
 public/clock.js        syncs each page's clock with the server's (for beat timing)
 public/game/           the game itself (nearly unchanged from the original, see below)
 public/sdk/            the vibenight SDK files the game and controller import
+test/                  unit tests (npm test)
+tools/test-server.mjs  starts the server on a spare port for tests
 tools/e2e.mjs          headless smoke test (npm run e2e)
 tools/beat-timing.mjs  measures phone beat dots against the sound (npm run beat-timing)
 ```

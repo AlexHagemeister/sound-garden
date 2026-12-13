@@ -1,0 +1,32 @@
+# Runs on every PR and every push to main. The job is named `test` because
+# GNADD's merge step gates on a check with that name.
+name: test
+on:
+  pull_request:
+  push:
+    branches: [main]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Unit tests
+        run: npm test
+      # The runner image ships Google Chrome, which the browser test drives.
+      - name: Browser smoke test
+        run: npm run e2e
+        env:
+          OUT: ${{ runner.temp }}
+      - name: Keep the screenshots if it failed
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-screenshots
+          path: ${{ runner.temp }}/sg-*.png
+          if-no-files-found: ignore

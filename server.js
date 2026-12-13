@@ -19,7 +19,7 @@ const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), 'public');
 const PORT = Number(process.env.PORT ?? 8370);
 // Same colours, same order, as vn.palette in public/sdk/vibenight.js (that file can't load in Node).
 const PALETTE = ['#ff5d5d', '#4dabff', '#ffd23f', '#4ce08a', '#c77dff', '#ff9f43', '#00d2d3', '#ff6bcb', '#a3e635', '#f8fafc', '#fb7185', '#38bdf8'];
-const LEAVE_GRACE_MS = 8000;   // a phone that reloads or blips keeps its slot and colour
+const LEAVE_GRACE_MS = Number(process.env.SG_LEAVE_GRACE_MS ?? 8000);   // a phone that reloads or blips keeps its slot and colour (env override is for tests)
 
 function lanAddress() {
   if (process.env.HOST) return process.env.HOST;

@@ -1,19 +1,22 @@
 // Measures how well the phone's beat dots line up with the beats the screen
 // plays: for each dot change on a headless phone, the gap to the beat's sound
 // time on the screen (both on this machine, so Date.now() is one shared clock).
-// Negative = the dot lit early. Needs the server running and Google Chrome.
+// Negative = the dot lit early. Needs Google Chrome; starts its own server.
 //   npm run beat-timing
 // Harder cases: SKEW=5000 sets the phone's clock 5 s fast; JITTER=80 delays each
 // message to the phone by a random 0-80 ms (both ways), like a busy Wi-Fi.
 import { chromium } from 'playwright';
-const B = process.env.URL ?? 'http://localhost:8370';
+import { startServer } from './test-server.mjs';
+// URL= points it at a running server; otherwise it starts its own on a spare port (never the live 8370)
+const own = process.env.URL ? null : await startServer();
+const B = process.env.URL ?? own.url;
 const browser = await chromium.launch({ channel: 'chrome', args: ['--autoplay-policy=no-user-gesture-required'] });
 
 const screen = await browser.newPage();
 await screen.goto(B + '/');
 await screen.waitForTimeout(1500);
 const game = screen.frames().find(f => f.url().includes('/game/index.html'));
-if (!game) throw new Error(`no game frame on ${B}/ (is the server running?)`);
+if (!game) throw new Error(`no game frame on ${B}/ `);
 // record when each beat sounds, in epoch ms on this machine
 await game.evaluate(() => {
   window.__beats = [];
@@ -61,3 +64,4 @@ const mean = gaps.reduce((a, b) => a + b, 0) / (gaps.length || 1);
 console.log(`beats paired: ${gaps.length}${SKEW ? `, phone clock ${SKEW} ms off` : ''}${JITTER ? `, 0-${JITTER} ms random lag each way` : ''}`);
 console.log(`dot minus sound (ms): mean ${mean.toFixed(0)}, min ${gaps[0]}, median ${gaps[gaps.length >> 1]}, max ${gaps.at(-1)}, spread ${gaps.at(-1) - gaps[0]}`);
 await browser.close();
+await own?.stop();
