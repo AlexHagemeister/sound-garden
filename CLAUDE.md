@@ -27,6 +27,7 @@ npm run test:all # both, as CI runs them
 
 - The screen needs one click before it makes sound (browser autoplay rules).
 - `/?demo` adds seven pretend players for testing without phones.
+- `/?clear=<seconds>` sets how often the garden fades out and starts over (default 300, `0` never).
 - Keys on the screen: Q toggles the QR code, F toggles fullscreen.
 - `.claude/launch.json` has a `sound-garden` preview entry for the desktop app.
 - Debugging beat timing on a real phone: open `/play?debug` for a readout (beats in, beats passed to the dots,

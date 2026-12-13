@@ -72,6 +72,9 @@ Changes from the original:
 - `game/controller.html`: the playing surface (pads and hold-and-drag alike)
   pulses softly in the player's colour on each beat, stronger on beat 1, and
   stays still while the screen's sound is off.
-- `game/garden.js`: `renamePlayer()`, so name changes show on screen.
+- `game/garden.js`: `renamePlayer()`, so name changes show on screen. Every 5
+  minutes the garden fades out and starts over from its first meadow, so a long
+  session never turns into a mess (`?clear=<seconds>` on the screen page changes
+  the interval, `0` turns it off; `game/main.js` passes it in).
 - It runs until you stop it, with no 90-second timer. The sky still warms from
   night to pre-dawn over the first 90 seconds, then stays.
