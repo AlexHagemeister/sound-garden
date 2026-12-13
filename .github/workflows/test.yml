@@ -1,5 +1,5 @@
-# Runs on every PR and every push to main. The job is named `test` because
-# GNADD's merge step gates on a check with that name.
+# Runs on every PR and every push to main. Merges wait on this `test` check,
+# so keep the job name.
 name: test
 on:
   pull_request:
