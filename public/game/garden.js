@@ -290,12 +290,13 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300 } = {}) {
     for (let i = particles.length - 1; i >= 0; i--) if (particles[i].life > particles[i].max) particles.splice(i, 1);
 
     // players' plants: once settled they live PLANT_LIFE, then fade over PLANT_FADE and go
-    let mine = 0;
+    let mine = 0;                              // players' plants not yet fading
     for (const p of plants) {
       if (p.ambient) continue;
       mine++;
-      if (p.fadeAt == null && settled(p, now)) p.fadeAt = (p.doneAt ??= now) + PLANT_LIFE;
+      if (p.fadeAt == null && settled(p, now)) p.fadeAt = now + PLANT_LIFE;
       p.alpha = p.fadeAt == null ? 1 : clamp(1 - (now - p.fadeAt) / PLANT_FADE, 0, 1);
+      if (p.fadeAt != null && p.fadeAt <= now) mine--;   // already going: doesn't count against the cap
     }
     if (mine > MAX_LIVE) {                     // a very busy room: the oldest start fading now
       const old = plants.filter(p => !p.ambient && p.fadeAt != null && p.fadeAt > now).sort((a, b) => a.fadeAt - b.fadeAt);

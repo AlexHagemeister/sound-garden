@@ -143,3 +143,14 @@ test('an arp player who pauses and plays again grows a fresh fern', () => {
   run(1);
   assert.equal(garden.stats.live, 1, 'the new note shows on a new fern');
 });
+
+test('a very busy room fades only its oldest plants, down to the cap', () => {
+  const { garden, run, play } = setup(0);
+  run(1);
+  play(190);
+  run(3);
+  play(30);
+  run(3);
+  run(4.5);                                  // the 20 oldest over the cap fade out; the rest stay
+  assert.equal(garden.stats.live, 200);
+});
