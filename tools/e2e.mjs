@@ -1,11 +1,14 @@
 // Headless smoke test: one screen and two phones join, tap and drag, and the
-// garden should count the notes. Needs the server running (npm start) and Google Chrome.
+// garden should count the notes. Needs Google Chrome; starts its own server.
 //   npm run e2e        (screenshots go to $OUT, default /tmp: sg-screen.png, sg-phone.png)
-// URL=http://host:port points it at another server. Exits 1 on any page error, or if
+// URL=http://host:port points it at a running server instead. Exits 1 on any page error, or if
 // the taps grew no notes.
 
 import { chromium } from 'playwright';
-const B = process.env.URL ?? 'http://localhost:8370';
+import { startServer } from './test-server.mjs';
+// URL= points it at a running server; otherwise it starts its own on a spare port (never the live 8370)
+const own = process.env.URL ? null : await startServer();
+const B = process.env.URL ?? own.url;
 const OUT = process.env.OUT ?? '/tmp';
 const browser = await chromium.launch({ channel: 'chrome', args: ['--autoplay-policy=no-user-gesture-required'] });
 const errs = [];
@@ -27,7 +30,7 @@ for (let i = 0; i < 2; i++) {
 }
 await screen.waitForTimeout(1500);
 const frame = screen.frames().find(f => f.url().includes('/game/index.html'));
-if (!frame) throw new Error(`no game frame on ${B}/ (is the server running?)`);
+if (!frame) throw new Error(`no game frame on ${B}/ `);
 const before = await frame.evaluate(() => ({ players: [...window.__sg.band.players.keys()].length, stats: window.__sg.garden.stats, ac: window.__sg.ac.state }));
 console.log('before', JSON.stringify(before));
 // tap pads on phone 0 (bells grid), drag on phone 1 (pads xy)
@@ -53,3 +56,4 @@ if (after.stats.notes <= before.stats.notes) errs.push('no new notes: the taps n
 console.log('errors:', errs.length ? errs : 'none');
 process.exitCode = errs.length ? 1 : 0;
 await browser.close();
+await own?.stop();
