@@ -1,0 +1,62 @@
+# 🌱 Sound Garden
+
+Every phone is an instrument. Pads, bass, bells, plucks, drums, choir and arps,
+all locked to one key and one groove. Every note grows a glowing plant in your
+colour on the big screen, and the room plays a garden into bloom.
+
+## Run it
+
+```bash
+npm install
+npm start
+```
+
+- **Big screen:** open http://localhost:8370/ on the laptop (share that window to
+  the TV or projector). Click once anywhere to start the sound (browsers keep
+  audio off until someone clicks).
+- **Phones:** scan the QR code in the corner. Phones must be on the same Wi-Fi as the laptop.
+
+Keys on the screen: **Q** hides or shows the QR, **F** toggles fullscreen.
+`http://localhost:8370/?demo` adds seven pretend players jamming, for testing
+without phones.
+
+Tap your name at the top of the phone to change what the big screen shows.
+A phone that reloads or drops out for a few seconds keeps its colour and plants.
+
+Settings (environment variables): `PORT` (default 8370), `HOST` to force the IP
+in the QR code if it picks the wrong network interface, `JOIN_URL` to put a
+whole different URL in the QR (a tunnel, say).
+
+## How it fits together
+
+```
+server.js              static files + one WebSocket hub, QR code at /qr.svg
+public/screen.html     the big screen: hosts the game in a frame, shows the QR
+public/play.html       the phone: hosts the controller in a frame, joins the hub
+public/game/           the game itself (unchanged from the original, see below)
+public/sdk/            the vibenight SDK files the game and controller import
+```
+
+The game and its controller talk to their host pages with `postMessage`, the
+way they did inside the party engine. `screen.html` and `play.html` play the
+engine's part and relay over the WebSocket. Sound only ever plays on the big
+screen.
+
+The music lives in `public/game/`: `shared.js` (instruments), `music.js`
+(key, scales), `band.js` (timing and the groove), `audio.js` (the synths),
+`garden.js` (the visuals), `controller.html` (the phone interface).
+
+## Where it came from
+
+Sound Garden was written by **qemqemqem** as a piece for
+[vibenight](https://github.com/qemqemqem/vibenight) (copied from commit
+`608cdce`). The original piece metadata is in `ORIGIN-vibe.yaml`. The vibenight
+repo has no license file, so ask the author before publishing this anywhere.
+
+Changes from the original:
+
+- New standalone server and host pages in place of the party engine.
+- `game/main.js`: a click or keypress on the screen starts the audio.
+- `game/garden.js`: `renamePlayer()`, so name changes show on screen.
+- It runs until you stop it, with no 90-second timer. The sky still warms from
+  night to pre-dawn over the first 90 seconds, then stays.

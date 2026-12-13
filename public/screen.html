@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Sound Garden</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #04061a; overflow: hidden; font-family: system-ui, -apple-system, sans-serif; color: #fff; }
+    #game { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; }
+    #qr { position: fixed; right: 2.2vh; bottom: 2.2vh; display: flex; flex-direction: column; align-items: center; gap: 0.8vh;
+      padding: 1.4vh; border-radius: 2vh; background: rgba(6, 8, 26, 0.72); backdrop-filter: blur(6px);
+      box-shadow: 0 0 40px -10px #4ce08a; transition: opacity 0.4s, transform 0.4s; pointer-events: none; }
+    #qr img { width: 17vh; height: 17vh; border-radius: 1vh; background: #fff; display: block; }
+    #qr .t { font-weight: 800; font-size: 2vh; letter-spacing: 0.02em; }
+    #qr .u { font-size: 1.35vh; opacity: 0.7; }
+    #qr.hide { opacity: 0; transform: translateY(2vh); }
+    #wake { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; transition: opacity 0.5s; }
+    #wake div { padding: 2vh 4vh; border-radius: 3vh; background: rgba(6, 8, 26, 0.8); font-size: 3vh; font-weight: 700;
+      box-shadow: 0 0 50px -12px #c77dff; animation: breathe 2.4s ease-in-out infinite; }
+    #wake.gone { opacity: 0; }
+    @keyframes breathe { 50% { transform: scale(1.04); } }
+    #status { position: fixed; left: 50%; top: 1.5vh; transform: translateX(-50%); font-size: 1.6vh; opacity: 0; transition: opacity 0.3s;
+      padding: 0.6vh 1.6vh; border-radius: 1vh; background: rgba(120, 20, 40, 0.7); pointer-events: none; }
+    #status.on { opacity: 1; }
+  </style>
+</head>
+<body>
+  <!-- The game runs in this frame exactly as it did at the party; this page plays the engine's part. -->
+  <iframe id="game" allow="autoplay; fullscreen"></iframe>
+  <div id="qr"><span class="t">Scan to play</span><img src="/qr.svg" alt="QR code"><span class="u" id="url"></span></div>
+  <div id="wake"><div>🔊 Click anywhere to start the sound</div></div>
+  <div id="status">reconnecting…</div>
+  <script type="module">
+    // Keys: Q shows/hides the QR, F toggles fullscreen. ?demo adds seven pretend players.
+    const params = new URLSearchParams(location.search);
+    const frame = document.getElementById('game');
+    frame.src = `/game/index.html?play=1${params.has('demo') ? '&demo' : ''}`;
+
+    const players = new Map();      // what the game has been told about
+    let pieceReady = false;
+    let ws = null;
+
+    const toPiece = m => frame.contentWindow?.postMessage({ vn: 1, playId: 1, ...m }, location.origin);
+    const net = m => { if (ws?.readyState === 1) ws.send(JSON.stringify(m)); };
+
+    // ---- the game frame ---------------------------------------------------------------
+    addEventListener('message', ev => {
+      if (ev.source !== frame.contentWindow || ev.origin !== location.origin) return;
+      const m = ev.data;
+      if (!m || m.vn !== 1) return;
+      if (m.t === 'hello') {
+        pieceReady = true;
+        toPiece({ t: 'init', phase: 'playing', players: [...players.values()], info: { title: 'Sound Garden' }, muted: false, volume: 1 });
+      } else if (m.t === 'toPhone') {
+        net({ t: 'toPhone', p: m.p, d: m.d });
+      } else if (m.t === 'error') {
+        console.warn('[game]', m.message);
+      }
+    });
+
+    // ---- the hub ------------------------------------------------------------------------
+    function connect() {
+      ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?role=screen`);
+      ws.onopen = () => document.getElementById('status').classList.remove('on');
+      ws.onclose = () => { document.getElementById('status').classList.add('on'); setTimeout(connect, 1000); };
+      ws.onmessage = ev => {
+        const m = JSON.parse(ev.data);
+        if (m.t === 'init') {
+          document.getElementById('url').textContent = m.join.replace(/^https?:\/\//, '');
+          const now = new Set(m.players.map(p => p.id));
+          for (const [id, p] of players) if (!now.has(id)) { players.delete(id); if (pieceReady) toPiece({ t: 'leave', player: p }); }
+          for (const p of m.players) if (!players.has(p.id)) { players.set(p.id, p); if (pieceReady) toPiece({ t: 'join', player: p }); }
+        } else if (m.t === 'join') {
+          players.set(m.player.id, m.player);
+          if (pieceReady) toPiece({ t: 'join', player: m.player });
+        } else if (m.t === 'leave') {
+          players.delete(m.player.id);
+          if (pieceReady) toPiece({ t: 'leave', player: m.player });
+        } else if (m.t === 'rename') {
+          // the game reads names off the player it was given at join, so swap it in place
+          const p = players.get(m.player.id);
+          if (p) p.name = m.player.name;
+          const gp = frame.contentWindow?.__sg?.garden;
+          try { gp?.renamePlayer?.(m.player.id, m.player.name); } catch {}
+        } else if (m.t === 'in') {
+          if (pieceReady) toPiece({ t: 'in', p: m.p, d: m.d });
+        }
+      };
+    }
+    connect();
+
+    // ---- sound needs one click on the screen (browser autoplay rules) ---------------------
+    const wake = document.getElementById('wake');
+    setInterval(() => {
+      const st = frame.contentWindow?.__sg?.ac?.state;
+      wake.classList.toggle('gone', st === 'running');
+    }, 300);
+
+    // ---- keys (pressed while the game frame has focus, too) ------------------------------
+    function onKey(e) {
+      if (e.code === 'KeyQ') document.getElementById('qr').classList.toggle('hide');
+      if (e.code === 'KeyF') document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+    }
+    addEventListener('keydown', onKey);
+    frame.addEventListener('load', () => { try { frame.contentWindow.addEventListener('keydown', onKey); } catch {} });
+  </script>
+</body>
+</html>

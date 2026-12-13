@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#070912">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>Sound Garden</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #070912; color: #f5f5fa; overflow: hidden; font-family: system-ui, -apple-system, sans-serif;
+      overscroll-behavior: none; touch-action: none; user-select: none; -webkit-user-select: none; }
+    body { display: flex; flex-direction: column; padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); box-sizing: border-box; }
+    #top { flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 12px; font-size: 14px; }
+    #dot { width: 12px; height: 12px; border-radius: 50%; background: #555; box-shadow: 0 0 10px currentColor; }
+    #name { font-weight: 800; background: none; border: 0; color: inherit; font: inherit; font-weight: 800; padding: 2px 0; }
+    #name::after { content: ' ✎'; opacity: 0.45; font-weight: 400; }
+    #conn { margin-left: auto; font-size: 12px; opacity: 0.6; }
+    #pad { flex: 1; width: 100%; border: 0; display: block; }
+  </style>
+</head>
+<body>
+  <div id="top"><span id="dot"></span><button id="name">joining…</button><span id="conn"></span></div>
+  <iframe id="pad"></iframe>
+  <script type="module">
+    const pad = document.getElementById('pad');
+    const $ = id => document.getElementById(id);
+
+    // One id per phone, kept across reloads, so a refresh keeps your colour and plants.
+    let myId = localStorage.getItem('sg-id');
+    if (!myId) { myId = `p-${crypto.getRandomValues(new Uint32Array(2)).join('-')}`; localStorage.setItem('sg-id', myId); }
+    let myName = localStorage.getItem('sg-name') ?? '';
+
+    let me = null;
+    let padHello = false;
+    let ws = null;
+    const net = m => { if (ws?.readyState === 1) ws.send(JSON.stringify(m)); };
+    const toPad = m => pad.contentWindow?.postMessage({ vnc: 1, ...m }, location.origin);
+    const piece = { slug: 'sound-garden', title: 'Sound Garden', buttons: [] };
+    let sentInit = false;
+
+    function showMe() {
+      $('name').textContent = me.name;
+      $('dot').style.background = me.color;
+      $('dot').style.color = me.color;
+      document.querySelector('meta[name=theme-color]').content = '#070912';
+    }
+    function tellPad() {
+      if (!padHello || !me) return;
+      if (!sentInit) { sentInit = true; toPad({ t: 'init', player: me, phase: 'playing', piece }); }
+      else toPad({ t: 'player', player: me });
+    }
+
+    // ---- the controller frame -------------------------------------------------------------
+    addEventListener('message', ev => {
+      if (ev.source !== pad.contentWindow || ev.origin !== location.origin) return;
+      const m = ev.data;
+      if (!m || m.vnc !== 1) return;
+      if (m.t === 'hello') { padHello = true; sentInit = false; tellPad(); }
+      else if (m.t === 'input' && m.d && ['pad', 'touch', 'custom'].includes(m.d.type)) net({ t: 'in', d: m.d });
+      else if (m.t === 'vibrate') navigator.vibrate?.(Math.min(500, Number(m.ms) || 30));
+    });
+
+    // ---- the hub -----------------------------------------------------------------------------
+    function connect() {
+      ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?role=phone`);
+      ws.onopen = () => { $('conn').textContent = ''; net({ t: 'hello', id: myId, name: myName }); };
+      ws.onclose = () => { $('conn').textContent = 'reconnecting…'; setTimeout(connect, 800); };
+      ws.onmessage = ev => {
+        const m = JSON.parse(ev.data);
+        if (m.t === 'you') { me = m.player; showMe(); tellPad(); }
+        else if (m.t === 'msg') toPad({ t: 'msg', d: m.d });
+      };
+    }
+    connect();
+    // Load the controller only now, so its hello can't arrive before the listener above.
+    pad.src = '/game/controller.html?play=1';
+    // Phones drop sockets when the screen sleeps; reconnect the moment it wakes.
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && ws?.readyState > 1) connect(); });
+
+    $('name').addEventListener('click', () => {
+      const n = prompt('Your name on the big screen', me?.name ?? '');
+      if (n == null) return;
+      myName = n.trim().slice(0, 16);
+      localStorage.setItem('sg-name', myName);
+      if (myName) net({ t: 'name', name: myName });
+    });
+  </script>
+</body>
+</html>
