@@ -240,12 +240,12 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300 } = {}) {
   // ---- per-frame update ------------------------------------------------------------------
   function update(now, dt) {
     if (!started) { started = now; since = now; clearAt = now + clearEvery; growth = 0.12; }
-    if (clearEvery > 0 && !fade && now >= clearAt) fade = 1e-6;
+    if (clearEvery > 0 && !fade && now >= clearAt) { fade = 1e-6; clearAt += clearEvery; }
     if (fade) {
       const was = fade;
       fade += dt;
       if (was < FADE && fade >= FADE) wipe(now);
-      if (fade >= 2 * FADE) { fade = 0; clearAt = now + clearEvery; }
+      if (fade >= 2 * FADE) fade = 0;
     }
     let keep = 0;
     for (const ev of pending) {                 // due events in the order they were made
@@ -294,15 +294,24 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300 } = {}) {
   }
 
   // Back to the first meadow: every plant, seed and ripple goes, the baked layer is emptied,
-  // and the count starts again. Players keep their place and colour.
+  // and the count starts again. Players keep their place and colour, and anyone mid-hold
+  // gets a fresh vine or lily so their hold keeps showing.
   function wipe(now) {
+    const held = [...players.values()].map(pl => ({
+      pl,
+      vine: pl.vine?.growing ? { tx: pl.vine.tx, speed: pl.vine.speed } : null,
+      lily: pl.lily?.held ? { hT: pl.lily.hT } : null,
+    }));
     plants.length = 0;
     particles.length = 0;
     ripples.length = 0;
-    pending.splice(0, pending.length, ...pending.filter(ev => ev.kind === 'beat' || ev.kind === 'chord'));
-    if (bake) bake.ctx.clearRect(0, 0, bake.canvas.width, bake.canvas.height);
+    if (bake) { bake.ctx.setTransform(1, 0, 0, 1, 0, 0); bake.ctx.clearRect(0, 0, bake.canvas.width, bake.canvas.height); }
     bakedRecent = 0;
-    for (const pl of players.values()) { pl.vine = null; pl.lily = null; pl.fern = null; pl.shroom = null; }
+    for (const { pl, vine, lily } of held) {
+      pl.vine = pl.lily = pl.fern = pl.shroom = null;
+      if (vine) Object.assign(pl.vine = addPlant('vine', { ...spot(pl.id), z: 0.35 + rng() * 0.6, pid: pl.id, at: now }), vine);
+      if (lily) Object.assign(pl.lily = addPlant('lily', { ...spot(pl.id), pid: pl.id, pitch: (lily.hT - 0.15) / 0.3, at: now }), lily, { held: true });
+    }
     notes = 0;
     since = now;
     seedGarden(SEED_PLANTS, now);
@@ -944,7 +953,7 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300 } = {}) {
   }
 
   // ---- public ------------------------------------------------------------------------------
-  function seedGarden(n, now = performance.now() / 1000) {
+  function seedGarden(n = SEED_PLANTS, now = performance.now() / 1000) {
     const types = ['daisy', 'daisy', 'bell', 'bell', 'mushroom', 'fern', 'lily', 'tuft', 'tuft', 'puff', 'star'];
     for (let i = 0; i < n; i++) {
       const t = types[Math.floor(rng() * types.length)];

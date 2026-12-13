@@ -24,10 +24,11 @@ const clock = {
   toAudio: t => (offset == null ? null : Math.max(ac.currentTime, t + offset)),
 };
 
-// ?clear=<seconds> sets how often the garden starts over (default 5 minutes, 0 never).
-const clearEvery = params.has('clear') ? Math.max(0, Number(params.get('clear')) || 0) : 300;
+// ?clear=<seconds> sets how often the garden starts over (default 5 minutes, 0 never; junk means the default).
+const clearParam = Number(params.get('clear') ?? NaN);
+const clearEvery = params.get('clear')?.trim() && Number.isFinite(clearParam) ? Math.max(0, clearParam) : 300;
 const garden = createGarden(c, { clearEvery });
-garden.seedGarden(26);
+garden.seedGarden();
 
 const band = createBand({
   engine, clock,

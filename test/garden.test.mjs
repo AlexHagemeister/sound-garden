@@ -36,8 +36,9 @@ function setup(clearEvery) {
       garden.draw(now, 1 / 30);
     }
   };
-  const play = n => { for (let i = 0; i < n; i++) garden.event({ kind: 'note', pid: 'p1', inst: 'bells', pitch: 0.5, at: now }); };
-  return { garden, run, play };
+  const play = (n, ahead = 0) => { for (let i = 0; i < n; i++) garden.event({ kind: 'note', pid: 'p1', inst: 'bells', pitch: 0.5, at: now + ahead }); };
+  const hold = (inst, ph) => garden.event({ kind: 'hold', pid: 'p1', inst, ph, x: 0.5, y: 0.5, at: now });
+  return { garden, run, play, hold, get now() { return now; } };
 }
 
 test('the garden starts over after its interval, fading out and back in', () => {
@@ -70,4 +71,37 @@ test('clearEvery 0 never clears', () => {
   play(12);
   run(400);
   assert.equal(garden.stats.notes, 12);
+});
+
+test('what players grew is gone after a clear', () => {
+  const { garden, run, play } = setup(10);
+  run(1);
+  play(40);
+  run(5);
+  assert.ok(garden.stats.live >= 40, 'the bellflowers are growing');
+  run(10);                                   // past the clear; the fresh meadow settles into the background
+  assert.ok(garden.stats.live <= 1, `only the meadow is left (live ${garden.stats.live})`);
+});
+
+for (const inst of ['pads', 'choir']) {
+  test(`a ${inst} hold across the clear keeps showing`, () => {
+    const { garden, run, hold } = setup(10);
+    run(1);
+    hold(inst, 's');
+    run(12.5);                               // the wipe lands at about t = 13
+    hold(inst, 'm');
+    run(2);
+    assert.equal(garden.stats.live, 1, 'a fresh plant for the hold');
+    hold(inst, 'e');
+    run(20);
+    assert.equal(garden.stats.live, 0, 'and it settles once let go');
+  });
+}
+
+test('a note scheduled just before the clear still grows after it', () => {
+  const { garden, run, play } = setup(10);
+  run(12.9);
+  play(1, 0.2);                              // the band schedules notes about 0.2 s ahead
+  run(1);
+  assert.equal(garden.stats.notes, 1);
 });
