@@ -42,7 +42,7 @@ npm run test:all # both, as CI runs them
 
 ## Testing
 
-Three tiers. CI (`.github/workflows/test.yml`, job `test`, the check GNADD's merge gates on) runs the
+Three tiers. CI (`.github/workflows/test.yml`, job `test`, the check merges wait on) runs the
 first two on every PR and every push to main.
 
 - **Unit, `npm test`** (Node's built-in runner, `test/*.test.mjs`, about 6 s). What the game promises:
@@ -157,15 +157,60 @@ license file, so don't make this repo public or publish it without asking the
 author. The README lists every change made to the original files. Keep that list
 current when you touch `public/game/` or `public/sdk/`.
 
-<!-- gnadd:conventions -->
-## GNADD
+## How work happens
 
-This repo runs GNADD (Git-Native Agent-Driven Development): GitHub issues,
-branches, PRs, and git history are the sole system of record. No task files,
-no progress notes. Start every session with `/prime-gnadd`. Every change
-lands through an issue, a branch, and a PR, or through `/quickfix-gnadd` for
-a trivial one. Project intent lives in `VISION.md` when present.
+Carried over from Alex's Potato project on 2026-12-13, replacing GNADD (too granular, too rigid),
+and cut down to fit a small toy.
 
-Preview launch: npm start, then open http://localhost:8370/ (phones join via the QR on screen)
-Worktree setup: npm install
-<!-- /gnadd:conventions -->
+### The captain and the crew
+
+This outranks every rule below. Alex wrote it for Potato on 2026-12-01; it is kept as written:
+
+> I am the captain. I steer the ship, but my thinking is at high altitude. You are my crew. If the bosun or a deckhand discovers something important while working, or has a question I would want to bring my judgment to, then yes, I want to be consulted. I want to be able to trust my crew to use good judgment and to be smart under ambiguity, and for them to deserve that trust and earn it every day: to keep good work hygiene, to leave things better than they found them, and to be invested in the collective goal of the endeavor. I do not want to micromanage them. Nor do I want my crew to come to me with small things I wouldn't care about, because that is annoying and pulls me away from the high-altitude things I need to think about as captain.
+>
+> A good crew member is not just clever, decisive, and capable. They also hold a good model of the captain, so they can tell what the captain would want to be consulted on or told about, and what he would not. Trying to codify when to consult into a set of rules is doomed to fall short. Take notes, yes. Learn from reprimands and praise, absolutely. Find ways to bring future instantiations of you, with fresh context, into that reality. But do not trap yourself in a prison of rules. Accumulate wisdom, not rules, so you stay agile under uncertainty. In engineering and design everything is a tradeoff, and an ecosystem of tradeoffs will not flatten into a clean ruleset.
+
+Here, Alex's kind of question is about the feel: how it sounds, how it looks, how joining and playing
+feel to a room of non-musicians. He judges it by playing it, by ear and on his phone.
+
+### Starting a session
+
+Orient from the record: the top of this file (the feel is the point), `git log --oneline -20`,
+`gh pr list`, and `gh issue list` (a `needs-alex` issue with a new answer from Alex is a ruling; act
+on it first).
+
+### The loop
+
+- **No upfront backlog.** Work from what Alex asks and from what the feel needs. Issues are for
+  discovered work and for Alex's ideas, not a plan.
+- **One slice, one branch, one PR.** A slice can close several issues (`Fixes #N` for each) or none.
+  The PR body says what changed and why, lists each judgment call with its reason, and shows how it was
+  verified (the e2e screenshots for anything visible). Squash-merge once CI is green and the review is
+  clean, and delete the branch. Agents merge; Alex doesn't need to.
+- **Verify in the running thing,** as "Run and check" and "Testing" above describe, and say what
+  only Alex's ear or phone can judge.
+- **Review with a fresh agent, sized to the risk.** The agent that built a change never reviews it. A
+  reviewer with no build context reads the diff and the code it leans on, runs the tests, drives the
+  flow the change touches, and goes looking for where it fails, not for the first green check. The
+  builder fixes each finding in the same PR or answers it with a reason. After about three rounds,
+  small nits: fix and merge. Docs, comments, and instructions skip the review; config counts as code.
+- **Leave it better than you found it.** A nit, missed edge, or stale line in the PR's own change is
+  fixed in that PR, not filed as a follow-up. A small related open issue in the code being touched can
+  be fixed and closed by the same PR.
+- **Split work by context, not by role.** One agent carries a slice from code to tests to its own
+  check. A second agent earns its cost when it needs none of that context (a review) or the work is
+  truly separate. Builder and reviewer subagents run on Opus.
+
+### Deciding without Alex
+
+- **Local and reversible** (naming, code shape, a tuning value he can undo): decide, and note it in
+  the PR body.
+- **Alex's kind of question** (the feel, something he'd notice and have a taste about, something hard
+  to undo, anything touching the vibenight license): don't decide. Ask him, or when he's away open an
+  issue labeled `needs-alex` that reads in one glance: what's at stake, the options, a recommendation.
+  Carry on with work that doesn't depend on it.
+- **Stale text goes with the change.** A PR updates every line it makes stale (this file, the README's
+  list of changes to the original game, comments, tests).
+- **Off-path work gets an issue** so it outlives the session: a bug already on main in code the PR
+  doesn't touch, or something for Alex. Never a "follow-ups from PR N" issue.
+- **State lives in git and GitHub.** No status, progress, or task files in the repo.
