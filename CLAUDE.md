@@ -11,7 +11,9 @@ scan, and the screen should be beautiful to look at even when nobody is playing.
 Protect that vibe when changing things.
 
 Status: provisional, a private repo (github.com/AlexHagemeister/sound-garden).
-Built for play and tinkering, not production.
+Built for play and tinkering, not production. It's a sandbox: Alex tries several
+directions at once, and main is the version that always works for a room (see
+"Experiments" under "How work happens").
 
 ## Run and check
 
@@ -186,8 +188,9 @@ on it first).
   discovered work and for Alex's ideas, not a plan.
 - **One slice, one branch, one PR.** A slice can close several issues (`Fixes #N` for each) or none.
   The PR body says what changed and why, lists each judgment call with its reason, and shows how it was
-  verified (the e2e screenshots for anything visible). Squash-merge once CI is green and the review is
-  clean, and delete the branch. Agents merge; Alex doesn't need to.
+  verified (the e2e screenshots for anything visible). Squash-merge into its base (main, or the
+  experiment branch it belongs to) once CI is green and the review is clean, and delete the branch.
+  Agents merge; Alex doesn't need to.
 - **Verify in the running thing,** as "Run and check" and "Testing" above describe, and say what
   only Alex's ear or phone can judge.
 - **Review with a fresh agent, sized to the risk.** The agent that built a change never reviews it. A
@@ -201,6 +204,32 @@ on it first).
 - **Split work by context, not by role.** One agent carries a slice from code to tests to its own
   check. A second agent earns its cost when it needs none of that context (a review) or the work is
   truly separate. Builder and reviewer subagents run on Opus.
+
+### Experiments
+
+Sound Garden is a sandbox, not a straight road, so work runs on two tracks. Decided with Alex on
+2026-12-13.
+
+- **Main is the version that always works for a room.** When Alex has people over, he plays main and
+  it's good. Everything merged there meets the full loop above.
+- **A small variation goes on main behind a URL switch,** the way `?demo` and `?clear=` work
+  (`?mood=night`, `?drums=nearest`). Off unless asked for, so main's default feel doesn't change, and
+  Alex can flip between versions mid-session and compare by ear. List each switch under "Run and check".
+  Remove a switch once a version wins, or once it goes stale.
+- **A bigger direction gets a long-lived branch,** `exp/<name>` (`exp/seasons`, `exp/conductor`). It's
+  that direction's own main: work lands in it through PRs that target it, under the same loop (CI runs
+  on every PR whatever its base). It never has to be finished, and two directions never touch each
+  other. Merge main into it now and then so it doesn't drift far, and never delete one without Alex.
+- **Graduating is a deliberate step, and Alex's call.** When a piece of an experiment proves itself,
+  bring that piece to main as an ordinary PR off main: never a wholesale squash of the experiment
+  branch. The experiment can keep going after.
+- **A different toy** (an ocean instead of a garden) starts as an `exp/` branch too, and moves to its
+  own folder or repo only if it grows into its own game. Anything published still needs the vibenight
+  author's OK (see "Origin and license").
+- **Running several at once:** one git worktree per branch, each on its own port
+  (`PORT=8371 npm start`), each with its own QR code. Keep 8370 for whatever Alex is playing. Each
+  experiment gets its own Claude session in its own worktree, so parallel directions run in parallel.
+  If they're hosted on Railway, each branch can get its own environment and URL.
 
 ### Deciding without Alex
 
