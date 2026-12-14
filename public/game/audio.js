@@ -11,7 +11,7 @@
 import { mtof } from './music.js';
 
 export function createEngine(ac, { bpm = 90 } = {}) {
-  const beat = 60 / bpm;
+  let beat = 60 / bpm;              // seconds per beat; setTempo changes it
   const MAX_VOICES = 110;
   let live = 0;
   let dropped = 0;
@@ -498,9 +498,19 @@ export function createEngine(ac, { bpm = 90 } = {}) {
     return { peak, rms: Math.sqrt(sum / buf.length), live, dropped, reduction: limiter.reduction };
   }
 
+  /** A new tempo from AudioContext time `at`: the delay keeps its dotted eighth, bass notes their length. */
+  function setTempo(bpm, at) {
+    beat = 60 / bpm;
+    for (const d of [dL, dR]) {
+      d.delayTime.cancelScheduledValues(at);
+      d.delayTime.setTargetAtTime(beat * 0.75, at, 0.04);
+    }
+  }
+
   return {
-    ac, beat, bell, pluck, lead, bass, drum, padVoice, choirVoice, drone, fadeOut, meter,
+    ac, bell, pluck, lead, bass, drum, padVoice, choirVoice, drone, fadeOut, meter, setTempo,
     strips: S, master,
+    get beat() { return beat; },
     get live() { return live; },
   };
 }

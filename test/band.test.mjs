@@ -2,10 +2,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createBand } from '../public/game/band.js';
-import { BPM } from '../public/game/shared.js';
+import { FIXED, createConductor, readSong } from '../public/game/song.js';
 import { STEPS_PER_CHORD, STEPS_PER_BEAT, CHORDS, chordAt } from '../public/game/music.js';
 
-const S = 60 / BPM / STEPS_PER_BEAT;   // one sixteenth, seconds
+const S = 60 / FIXED.cycles.tempo.start / STEPS_PER_BEAT;   // one sixteenth at the fixed groove's tempo, seconds
 const pc = m => ((m % 12) + 12) % 12;
 
 // A fake audio engine that records every call. Voices record their own calls too.
@@ -26,7 +26,7 @@ function fakeEngine() {
   return { engine, calls };
 }
 
-function setup({ start = 0 } = {}) {
+function setup({ start = 0, song } = {}) {
   let now = start;
   const clock = { now: () => now, toAudio: t => t };
   const { engine, calls } = fakeEngine();
@@ -34,10 +34,11 @@ function setup({ start = 0 } = {}) {
   // seeded rng so ambient runs are the same every time
   let seed = 42;
   const rng = () => ((seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31);
-  const band = createBand({ engine, clock, rng, onBeat: b => beats.push(b) });
+  const songs = [];
+  const band = createBand({ engine, clock, rng, song, onBeat: b => beats.push(b), onSong: x => songs.push(x) });
   band.start(start);
   band.addPlayer({ id: 'p1', color: '#fff', index: 0 }, 'bells');
-  return { band, calls, beats, set: t => { now = t; } };
+  return { band, calls, beats, songs, set: t => { now = t; } };
 }
 
 const stepOf = at => Math.round(at / S);
@@ -132,4 +133,95 @@ test('a whole progression of ambient music and held instruments stays in key', (
   // one beat per quarter, counting 0..3
   assert.equal(beats.length, total / STEPS_PER_BEAT + 1);
   beats.forEach((b, i) => assert.equal(b.beat, i % 4));
+});
+
+// The song cycle: tempo, key and progression change as it plays. 20-second songs, so a
+// few minutes of play crosses several tempo changes.
+test('through key, progression and tempo changes, every note is in key and on the grid', () => {
+  const song = createConductor(readSong(new URLSearchParams('clear=20')));
+  const { band, calls, beats, songs, set } = setup({ song });
+  for (const [id, inst] of [['p2', 'pads'], ['p3', 'arp'], ['p4', 'choir'], ['p5', 'drums'], ['p6', 'bass']]) band.addPlayer({ id, color: '#fff', index: 1 }, inst);
+  const taps = [];
+  const END = 240;
+  for (let t = 0, i = 0; t < END; t += 0.025, i++) {
+    set(t);
+    // a tap now and then, at moments that don't line up with the grid
+    if (i % 7 === 0) { const before = calls.length; band.tap('p1', 'bells', i % 12); band.tap('p6', 'bass', i % 8); taps.push({ t, from: before, to: calls.length }); }
+    if (i % 11 === 0) band.tap('p5', 'drums', i % 9);
+    for (const [id, inst] of [['p2', 'pads'], ['p3', 'arp'], ['p4', 'choir']]) {
+      band.xy(id, inst, i % 300 === 299 ? 'e' : i % 300 === 0 ? 's' : 'm', (i % 41) / 41, (i % 97) / 97);
+    }
+    band.tick();
+  }
+  assert.ok(songs.length >= 5, `only ${songs.length} new songs in ${END} s`);
+  assert.ok(new Set(songs.map(x => x.bpm)).size >= 4, 'the tempo moved');
+
+  // the grid as it was when each note played: one stretch per song, from its own tempo
+  const segs = [{ at: 0, step: 0, bpm: 90 }, ...songs];
+  const stepAt = at => { let g = segs[0]; for (const x of segs) if (x.at <= at + 1e-9) g = x; return g.step + ((at - g.at) * g.bpm * STEPS_PER_BEAT) / 60; };
+  const stepOfAt = at => stepAt(at) + 1e-6;
+  const onGrid = at => Math.abs(stepAt(at) - Math.round(stepAt(at))) < 1e-6;
+  let melodic = 0;
+  for (const c of calls) {
+    if (c.fn === 'drum') continue;
+    const chord = band.chordAt(Math.floor(stepOfAt(c.at)));
+    const notes = Array.isArray(c.m) ? c.m : [c.m];
+    const allowed = c.fn === 'padVoice' || c.fn.startsWith('choirVoice') || c.fn.endsWith('setNotes') || c.fn === 'lead' ? chord.tones : chord.scale;
+    for (const m of notes) assert.ok(allowed.includes(pc(m)), `${c.fn} ${m} at ${c.at.toFixed(3)} s not in ${chord.name}`);
+    melodic++;
+  }
+  assert.ok(melodic > 500, `only ${melodic} notes`);
+  // taps: on the grid, at least 30 ms ahead, and no more than one step (two for bass) late
+  for (const { t, from, to } of taps) {
+    for (const c of calls.slice(from, to)) {
+      assert.ok(onGrid(c.at), `tap at ${t.toFixed(3)} s sounded off the grid at ${c.at}`);
+      assert.ok(c.at >= t + 0.03 - 1e-9, `tap at ${t.toFixed(3)} s sounded under 30 ms later`);
+      const wait = c.at - t;
+      assert.ok(wait < 0.03 + 2 * (60 / 80 / 4) + 1e-9, `tap at ${t.toFixed(3)} s waited ${wait} s`);
+    }
+  }
+  // beats: one per quarter at the tempo sounding, counting 0..3, never two at once
+  beats.forEach((b, i) => assert.equal(b.beat, i % 4, `beat ${i}`));
+  for (let i = 1; i < beats.length; i++) {
+    const gap = beats[i].at - beats[i - 1].at;
+    const bpms = new Set([band.bpm, ...songs.map(x => x.bpm), 90]);
+    assert.ok([...bpms].some(b => Math.abs(gap - 60 / b) < 1e-6), `beat ${i}: gap ${gap} s is no tempo's beat`);
+  }
+  // each new song starts on a beat 1, where a loop starts
+  // (songs are announced a loop ahead, so the last may start after the run ends)
+  for (const x of songs.filter(x => x.at < END - 1)) assert.ok(beats.some(b => Math.abs(b.at - x.at) < 1e-9 && b.beat === 0), `song at ${x.at} not on a downbeat`);
+});
+
+// A song that changes tempo at its first loop end (Drift at 90, 8 chords = 256 steps), then
+// at 140. Where that change lands, in seconds.
+function tempoChange() {
+  const song = createConductor(readSong(new URLSearchParams('tempos=90,140&clear=1&keyEvery=0&progressionEvery=0')));
+  const T = 256 * (60 / 90 / STEPS_PER_BEAT);
+  return { song, T };
+}
+
+test('a tap just after a tempo change lands on the new grid, even if the scheduler ran late', () => {
+  const { song, T } = tempoChange();
+  const { band, calls, set } = setup({ song });
+  for (let t = 0; t < T - 0.4; t += 0.025) { set(t); band.tick(); }   // the last tick comes 0.4 s early …
+  set(T + 0.01);                                                    // … and the next is late: a tap first
+  band.tap('p1', 'bells', 0);
+  const { at } = calls.find(c => c.fn === 'bell' && c.at > T - 0.1);
+  const six = 60 / 140 / STEPS_PER_BEAT;
+  const steps = (at - T) / six;
+  assert.ok(Math.abs(steps - Math.round(steps)) < 1e-6, `sounded ${steps.toFixed(3)} new-tempo steps after the change, off the grid`);
+  assert.ok(at >= T + 0.01 + 0.03 - 1e-9 && at < T + 0.04 + six, 'not the first step 30 ms ahead');
+});
+
+test('a new song still starts (and the garden with it) when a stalled tab skips past its start', () => {
+  // 45 s songs: the second song starts at the third loop (step 512) and is announced at the second (256)
+  const song = createConductor(readSong(new URLSearchParams('tempos=90,140&clear=45&keyEvery=0&progressionEvery=0')));
+  const six = 60 / 90 / STEPS_PER_BEAT;
+  const { band, songs, set } = setup({ song });
+  for (let t = 0; t < 256 * six - 1; t += 0.025) { set(t); band.tick(); }
+  set(512 * six + 2); band.tick();   // the tab was hidden over both
+  const at = songs.find(x => x.step === 512);
+  assert.ok(at, 'no new song');
+  assert.equal(at.bpm, 140);
+  assert.equal(band.bpm, 140);
 });
