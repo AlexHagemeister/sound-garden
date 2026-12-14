@@ -49,7 +49,7 @@
     let color = '#4dabff';
     let current = null;
     let teardown = () => {};
-    // The surface being played pulses on each beat: amp is 1 on beat 1 of the bar, softer on 2 to 4.
+    // With /play?pulse, the surface being played pulses on each beat: amp is 1 on beat 1 of the bar, softer on 2 to 4.
     let onPulse = () => {};
     const PULSE = new URLSearchParams(location.search).has('pulse');
     const PULSE_MS = 480;
