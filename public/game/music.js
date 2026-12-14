@@ -1,5 +1,6 @@
-// Harmony: a slow progression in D minor, two bars per chord. Each chord has
-// a five-note "safe" scale, so any pad anyone taps fits whatever is sounding.
+// Harmony: slow progressions, two bars per chord. Each chord has a five-note
+// "safe" scale, so any pad anyone taps fits whatever is sounding. Which
+// progression plays, and in which key, is song.js's job.
 // Pitch classes: C=0 … B=11.
 
 export const STEPS_PER_BEAT = 4;          // 16th-note grid
@@ -7,16 +8,80 @@ export const STEPS_PER_BAR = 16;
 export const BARS_PER_CHORD = 2;
 export const STEPS_PER_CHORD = STEPS_PER_BAR * BARS_PER_CHORD;
 
-export const CHORDS = [
-  { name: 'Dm9', root: 2, tones: [2, 5, 9, 0, 4], scale: [2, 4, 5, 9, 0] },
-  { name: 'B♭maj9', root: 10, tones: [10, 2, 5, 9, 0], scale: [10, 0, 2, 5, 9] },
-  { name: 'Fmaj9', root: 5, tones: [5, 9, 0, 4, 7], scale: [5, 7, 9, 0, 2] },
-  { name: 'Cadd9', root: 0, tones: [0, 4, 7, 2, 9], scale: [0, 2, 4, 7, 9] },
-  { name: 'Dm9', root: 2, tones: [2, 5, 9, 0, 4], scale: [2, 4, 5, 9, 0] },
-  { name: 'Gm9', root: 7, tones: [7, 10, 2, 5, 9], scale: [7, 9, 10, 2, 5] },
-  { name: 'B♭6/9', root: 10, tones: [10, 2, 5, 7, 0], scale: [10, 0, 2, 5, 7] },
-  { name: 'A7sus4', root: 9, tones: [9, 2, 4, 7], scale: [9, 0, 2, 4, 7] },
-];
+// Note names for display, one spelling per pitch class.
+export const NOTE_NAMES = ['C', 'D♭', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
+
+// A chord: its root, its quality (for the name), its tones (what pads, choir and arp
+// may voice) and its safe scale (the five notes taps land on).
+const chord = (root, q, tones, scale) => ({ name: NOTE_NAMES[root] + q, root, q, tones, scale });
+
+// The progressions, all written with D as home. song.js moves them to other keys. Every
+// one ends on A7sus4, the chord that leads home to D: when the key changes, that last
+// chord is moved to lead into the new key instead, so the change needs no transition.
+// To add one: give it a name, a mode (shown on screen), and chords that end on the V7sus4.
+const A7SUS4 = chord(9, '7sus4', [9, 2, 4, 7], [9, 0, 2, 4, 7]);
+export const PROGRESSIONS = {
+  drift: { mode: 'minor', chords: [        // wistful, wandering (the original)
+    chord(2, 'm9', [2, 5, 9, 0, 4], [2, 4, 5, 9, 0]),
+    chord(10, 'maj9', [10, 2, 5, 9, 0], [10, 0, 2, 5, 9]),
+    chord(5, 'maj9', [5, 9, 0, 4, 7], [5, 7, 9, 0, 2]),
+    chord(0, 'add9', [0, 4, 7, 2, 9], [0, 2, 4, 7, 9]),
+    chord(2, 'm9', [2, 5, 9, 0, 4], [2, 4, 5, 9, 0]),
+    chord(7, 'm9', [7, 10, 2, 5, 9], [7, 9, 10, 2, 5]),
+    chord(10, '6/9', [10, 2, 5, 7, 0], [10, 0, 2, 5, 7]),
+    A7SUS4,
+  ] },
+  sky: { mode: 'Lydian', chords: [         // bright, floating
+    chord(2, 'maj9', [2, 6, 9, 1, 4], [2, 4, 6, 9, 11]),
+    chord(4, '6/9', [4, 8, 11, 1, 6], [4, 6, 8, 11, 1]),
+    chord(2, 'maj9', [2, 6, 9, 1, 4], [2, 4, 6, 9, 11]),
+    chord(4, '6/9', [4, 8, 11, 1, 6], [4, 6, 8, 11, 1]),
+    chord(11, 'm9', [11, 2, 6, 9, 1], [11, 1, 2, 6, 9]),
+    chord(9, '7sus4', [9, 2, 4, 7], [9, 11, 2, 4, 7]),   // no C here: Sky has C♯
+  ] },
+  lament: { mode: 'minor', chords: [       // hypnotic, the falling bass
+    chord(2, 'm9', [2, 5, 9, 0, 4], [2, 4, 5, 9, 0]),
+    chord(0, 'add9', [0, 4, 7, 2, 9], [0, 2, 4, 7, 9]),
+    chord(10, 'maj9', [10, 2, 5, 9, 0], [10, 0, 2, 5, 9]),
+    A7SUS4,
+  ] },
+  dorian: { mode: 'Dorian', chords: [      // warm minor, hopeful
+    chord(2, 'm9', [2, 5, 9, 0, 4], [2, 4, 5, 9, 0]),
+    chord(7, '6/9', [7, 11, 2, 4, 9], [7, 9, 11, 2, 4]),
+    chord(2, 'm9', [2, 5, 9, 0, 4], [2, 4, 5, 9, 0]),
+    chord(7, '6/9', [7, 11, 2, 4, 9], [7, 9, 11, 2, 4]),
+    chord(5, 'maj9', [5, 9, 0, 4, 7], [5, 7, 9, 0, 2]),
+    chord(0, 'add9', [0, 4, 7, 2, 9], [0, 2, 4, 7, 9]),
+    chord(4, 'm7', [4, 7, 11, 2], [4, 7, 9, 11, 2]),
+    A7SUS4,
+  ] },
+  pendulum: { mode: 'minor', chords: [     // minimal, rocking
+    chord(2, 'm9', [2, 5, 9, 0, 4], [2, 4, 5, 9, 0]),
+    chord(7, 'm9', [7, 10, 2, 5, 9], [7, 9, 10, 2, 5]),
+    chord(2, 'm9', [2, 5, 9, 0, 4], [2, 4, 5, 9, 0]),
+    chord(10, 'maj9', [10, 2, 5, 9, 0], [10, 0, 2, 5, 9]),
+    A7SUS4,
+  ] },
+};
+export const HOME = 2;   // the progressions are written in D
+
+/** A chord moved up by `semis` semitones (names respelled), cached so each is one object. */
+const moved = new Map();
+export function transpose(c, semis) {
+  const s = ((semis % 12) + 12) % 12;
+  if (!s) return c;
+  let byChord = moved.get(c);
+  if (!byChord) moved.set(c, byChord = new Map());
+  let t = byChord.get(s);
+  if (!t) {
+    const up = pc => (pc + s) % 12;
+    byChord.set(s, t = chord(up(c.root), c.q, c.tones.map(up), c.scale.map(up)));
+  }
+  return t;
+}
+
+// The original fixed loop, still used by anything that doesn't need the song cycle.
+export const CHORDS = PROGRESSIONS.drift.chords;
 
 export const chordAt = step => CHORDS[Math.floor(step / STEPS_PER_CHORD) % CHORDS.length];
 export const nextChordAt = step => CHORDS[(Math.floor(step / STEPS_PER_CHORD) + 1) % CHORDS.length];

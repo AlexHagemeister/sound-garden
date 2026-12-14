@@ -4,13 +4,13 @@
 // Time here is "song time" in seconds on the performance clock (clock.now()).
 // clock.toAudio(t) converts to AudioContext time, or returns null when audio
 // isn't running (then the band still drives the visuals, silently).
-import { BPM, INST, padCount } from './shared.js';
+import { INST, padCount } from './shared.js';
 import {
-  STEPS_PER_BEAT, STEPS_PER_BAR, STEPS_PER_CHORD, chordAt, nextChordAt,
+  STEPS_PER_BEAT, STEPS_PER_BAR, STEPS_PER_CHORD,
   scaleNote, bassNote, voicing, chordNotes,
 } from './music.js';
+import { createConductor, FIXED } from './song.js';
 
-const SIXTEENTH = 60 / BPM / STEPS_PER_BEAT;
 const LOOKAHEAD = 0.2;          // seconds of music scheduled ahead
 const HOLD_TIMEOUT = 2.6;       // a held surface with no word from the phone for this long is let go
 const DRUMS = ['kick', 'snare', 'clap', 'hat', 'open', 'shaker', 'lowtom', 'hightom', 'rim'];
@@ -18,9 +18,17 @@ const RANGES = {                // MIDI range per instrument, for pitch → plan
   bells: [64, 100], pluck: [55, 88], bass: [32, 60], pads: [50, 76], choir: [55, 84], arp: [48, 88],
 };
 
-export function createBand({ engine, clock, rng = Math.random, onVisual = () => {}, onBeat = () => {}, onChord = () => {} }) {
+// song: the conductor (song.js) that says which chord, key and tempo each step has. The
+// default is one song forever, the original fixed groove.
+// onSong({ at, step, bpm, key, progression, index }): a new song starts at song time `at`, grid step `step`.
+export function createBand({ engine, clock, rng = Math.random, song = createConductor(FIXED), onVisual = () => {}, onBeat = () => {}, onChord = () => {}, onSong = () => {} }) {
   const players = new Map();      // id → { id, color, pan, inst, held, lastNote: Map(pad → step) }
-  let t0 = 0;
+  // The grid's tempo can change where a loop starts. Each stretch of one tempo is a
+  // segment: from grid step `step`, at song time `t0`, one sixteenth every `six` seconds.
+  // The one before is kept, for times just before the change that were planned under it.
+  const sixOf = bpm => 60 / bpm / STEPS_PER_BEAT;
+  let seg = { step: 0, t0: 0, six: sixOf(song.loopAt(0).bpm), bpm: song.loopAt(0).bpm };
+  let prevSeg = null;
   let nextStep = 0;
   let running = false;
   let lastPlayerNote = -Infinity;
@@ -28,20 +36,26 @@ export function createBand({ engine, clock, rng = Math.random, onVisual = () => 
   let walk = 5;                   // ambient melody's position in the bells scale
   let stopped = false;
 
-  const stepTime = n => t0 + n * SIXTEENTH;
+  const segFor = n => (prevSeg && n < seg.step ? prevSeg : seg);
+  const stepTime = n => { const g = segFor(n); return g.t0 + (n - g.step) * g.six; };
+  /** Where song time t falls on the grid, in (fractional) steps. */
+  const stepAt = t => { const g = prevSeg && t < seg.t0 ? prevSeg : seg; return g.step + (t - g.t0) / g.six; };
+  const sixteenth = () => seg.six;
   const audioAt = t => (stopped ? null : clock.toAudio(t));
   const quiet = () => clock.now() - lastPlayerNote > 7;
   const pitch01 = (inst, m) => { const [lo, hi] = RANGES[inst]; return Math.max(0, Math.min(1, (m - lo) / (hi - lo))); };
 
   /** The first grid step at or after time `after`, on a grid of `div` steps. */
   function gridStep(after, div = 1) {
-    let n = Math.ceil((after - t0) / SIXTEENTH / div) * div;
+    let n = Math.ceil(stepAt(after) / div) * div;
     if (n < 0) n = 0;
     return n;
   }
 
   function start(at = clock.now() + 0.15) {
-    t0 = at;
+    const bpm = song.loopAt(0).bpm;
+    seg = { step: 0, t0: at, six: sixOf(bpm), bpm };
+    prevSeg = null;
     nextStep = 0;
     running = true;
   }
@@ -51,8 +65,17 @@ export function createBand({ engine, clock, rng = Math.random, onVisual = () => 
     if (!running) return;
     const now = clock.now();
     // fell far behind (tab hidden, long stall): skip ahead instead of a burst of notes
-    if (stepTime(nextStep) < now - 0.5) nextStep = gridStep(now);
+    if (stepTime(nextStep) < now - 0.5) {
+      nextStep = gridStep(now);
+      const bpm = song.loopAt(nextStep).bpm;   // skipped over a tempo change: catch up
+      if (bpm !== seg.bpm) changeTempo(nextStep, bpm);
+    }
     while (stepTime(nextStep) < now + LOOKAHEAD) {
+      const loop = song.loopAt(nextStep);
+      if (loop.start === nextStep && loop.bpm !== seg.bpm) changeTempo(nextStep, loop.bpm);
+      if (loop.start === nextStep && loop.newSong) {
+        onSong({ at: stepTime(nextStep), step: nextStep, bpm: loop.bpm, key: song.keyName(loop), progression: loop.progression, index: loop.song });
+      }
       scheduleStep(nextStep, stepTime(nextStep));
       nextStep++;
     }
@@ -63,16 +86,25 @@ export function createBand({ engine, clock, rng = Math.random, onVisual = () => 
     if (!bed && !stopped) {
       const n = gridStep(now + 0.05);
       const at = audioAt(stepTime(n));
-      if (at != null) bed = engine.padVoice(voicing(chordAt(n), 60, 4), at, { dest: engine.strips.bed, bright: 0.32, level: 0.85, attack: 2.4 });
+      if (at != null) bed = engine.padVoice(voicing(song.chordAt(n), 60, 4), at, { dest: engine.strips.bed, bright: 0.32, level: 0.85, attack: 2.4 });
     }
+  }
+
+  /** From grid step n on, play at `bpm`. */
+  function changeTempo(n, bpm) {
+    const t = stepTime(n);
+    prevSeg = seg;
+    seg = { step: n, t0: t, six: sixOf(bpm), bpm };
+    const at = audioAt(t);
+    if (at != null) engine.setTempo?.(bpm, at);
   }
 
   function scheduleStep(n, t) {
     const at = audioAt(t);
-    const chord = chordAt(n);
+    const chord = song.chordAt(n);
     if (n % STEPS_PER_CHORD === 0) changeChord(n, t, at, chord);
     if (n % STEPS_PER_BEAT === 0) {
-      onBeat({ at: t, beat: (n / STEPS_PER_BEAT) % 4, bar: Math.floor(n / STEPS_PER_BAR), chord: chord.name, next: nextChordAt(n).name });
+      onBeat({ at: t, beat: (n / STEPS_PER_BEAT) % 4, bar: Math.floor(n / STEPS_PER_BAR), chord: chord.name, next: song.nextChordAt(n).name });
     }
     // arpeggiators
     for (const pl of players.values()) {
@@ -87,19 +119,20 @@ export function createBand({ engine, clock, rng = Math.random, onVisual = () => 
       const cycle = tones.length * 2 - 2 || 1;                     // up and down
       const pos = k % cycle;
       const m = tones[pos < tones.length ? pos : cycle - pos];
-      if (at != null) engine.lead(m, at, { pan: pl.pan, bright: 0.25 + h.x * 0.75, len: SIXTEENTH * div * 0.7, vel: k % 4 === 0 ? 1 : 0.8 });
+      if (at != null) engine.lead(m, at, { pan: pl.pan, bright: 0.25 + h.x * 0.75, len: sixteenth() * div * 0.7, vel: k % 4 === 0 ? 1 : 0.8 });
       onVisual({ kind: 'note', inst: 'arp', pid: pl.id, color: pl.color, pitch: pitch01('arp', m), at: t });
     }
     ambient(n, t, at, chord);
   }
 
   function changeChord(n, t, at, chord) {
-    onChord({ at: t, chord: chord.name, next: nextChordAt(n).name, index: Math.floor(n / STEPS_PER_CHORD) });
+    const loop = song.loopAt(n);
+    onChord({ at: t, chord: chord.name, next: song.nextChordAt(n).name, index: Math.floor(n / STEPS_PER_CHORD), key: song.keyName(loop), bpm: loop.bpm });
     if (at != null) {
       const old = bed;
       bed = engine.padVoice(voicing(chord, 60, 4), at, { dest: engine.strips.bed, bright: 0.32, level: 0.85, attack: n === 0 ? 2.4 : 1.4, pan: 0 });
       old?.release(at + 0.2, 0.9);
-      engine.drone(bassNote(chord, 0), at, STEPS_PER_CHORD * SIXTEENTH);
+      engine.drone(bassNote(chord, 0), at, STEPS_PER_CHORD * sixteenth());
     }
     // held pads and choir follow the chord
     for (const pl of players.values()) {
@@ -136,7 +169,7 @@ export function createBand({ engine, clock, rng = Math.random, onVisual = () => 
       const h = chordNotes(chord, m - 9, m - 3).pop() ?? m - 12;
       if (at != null) {
         const v = engine.choirVoice(m, h, at, { vowel: 0.1 + rng() * 0.3, level: 0.5, attack: 0.7, pan: (rng() - 0.5) * 0.8 });
-        v.release(at + SIXTEENTH * 20, 0.9);
+        v.release(at + sixteenth() * 20, 0.9);
       }
       onVisual({ kind: 'note', inst: 'choir', pid: null, pitch: pitch01('choir', m), at: t });
     }
@@ -188,7 +221,7 @@ export function createBand({ engine, clock, rng = Math.random, onVisual = () => 
 
     const t = stepTime(n);
     const at = audioAt(t);
-    const chord = chordAt(n);
+    const chord = song.chordAt(n);
     let m = null;
     if (inst === 'drums') {
       if (at != null) engine.drum(DRUMS[pad], at, { pan: pl.pan * 0.3 });
@@ -246,7 +279,7 @@ export function createBand({ engine, clock, rng = Math.random, onVisual = () => 
     const h = pl.held;
     const t = stepTime(n);
     const at = audioAt(t);
-    const notes = heldNotes(h, chordAt(n));
+    const notes = heldNotes(h, song.chordAt(n));
     h.notesKey = notes.join(',');
     if (at == null) return;
     h.voice = h.inst === 'pads'
@@ -260,7 +293,7 @@ export function createBand({ engine, clock, rng = Math.random, onVisual = () => 
   function retune(pl, n, at) {
     const h = pl.held;
     if (!h?.voice) return;
-    const notes = heldNotes(h, chordAt(n));
+    const notes = heldNotes(h, song.chordAt(n));
     const key = notes.join(',');
     if (key === h.notesKey) return;
     h.notesKey = key;
@@ -289,7 +322,11 @@ export function createBand({ engine, clock, rng = Math.random, onVisual = () => 
   return {
     start, tick, stop, addPlayer, removePlayer, setInstrument, tap, xy,
     get players() { return players; },
-    get step() { return Math.max(0, Math.floor((clock.now() - t0) / SIXTEENTH)); },
+    get step() { return Math.max(0, Math.floor(stepAt(clock.now()))); },
+    get bpm() { return seg.bpm; },
+    /** Where song time t falls on the grid (fractional steps), and the chord at a step. */
+    stepAt,
+    chordAt: n => song.chordAt(n),
     get quiet() { return quiet(); },
   };
 }

@@ -9,7 +9,7 @@
 // Players' plants live a short while once grown, then fade away, so new notes always
 // show. The ambient meadow's old plants are baked into an offscreen layer instead.
 // Every few minutes the garden fades out and starts again from its first meadow.
-import { INST, BPM, KEY_NAME } from './shared.js';
+import { INST } from './shared.js';
 
 const MOON = ['#a9e8ff', '#cbb8ff', '#e6f0ff', '#a6ffd9', '#ffd6f0'];
 const FIREFLY = '#e4ff9a';
@@ -34,7 +34,7 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300 } = {}) {
   let bake = null;                      // { canvas, ctx, w, h, dpr }
   let bakedRecent = 0;
   let pulse = 0, kick = 0, chordGlow = 0;
-  let beat = 0, chord = '', nextChord = '';
+  let beat = 0, chord = '', nextChord = '', keyName = '', bpm = 0;
   let growth = 0;                       // 0..1: how far the garden has come
   let notes = 0;
   let started = 0;
@@ -148,7 +148,8 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300 } = {}) {
 
   function apply(ev, now) {
     if (ev.kind === 'beat') { beat = ev.beat; pulse = ev.beat === 0 ? 1 : 0.6; return; }
-    if (ev.kind === 'chord') { chord = ev.chord; nextChord = ev.next; chordGlow = 1; return; }
+    if (ev.kind === 'song') { if (!fade) fade = 1e-6; return; }   // a new song: the garden starts over with it
+    if (ev.kind === 'chord') { chord = ev.chord; nextChord = ev.next; keyName = ev.key ?? keyName; bpm = ev.bpm ?? bpm; chordGlow = 1; return; }
     const pl = ev.pid != null ? players.get(ev.pid) : null;
     if (pl && ev.inst && ev.inst !== 'drums') pl.inst = ev.inst;
     if (pl && ev.inst === 'drums') pl.inst = 'drums';
@@ -937,7 +938,7 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300 } = {}) {
     if (chord) ctx.fillText(chord, Wd / 2, 52 * u);
     ctx.globalAlpha = 0.5;
     ctx.font = `500 ${Math.round(18 * u)}px system-ui, -apple-system, Segoe UI, sans-serif`;
-    ctx.fillText(`${KEY_NAME} · ${BPM} bpm${nextChord ? ` · next ${nextChord}` : ''}`, Wd / 2, 88 * u);
+    ctx.fillText([keyName, bpm && `${bpm} bpm`, nextChord && `next ${nextChord}`].filter(Boolean).join(' · '), Wd / 2, 88 * u);
     for (let i = 0; i < 4; i++) {
       const on = i === beat;
       ctx.globalAlpha = on ? 0.55 + 0.45 * pulse : 0.22;
