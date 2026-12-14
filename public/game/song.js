@@ -116,6 +116,8 @@ export function createConductor(settings = FIXED, rng = Math.random) {
     nextChordAt: n => chordAt((Math.floor(Math.max(0, n) / STEPS_PER_CHORD) + 1) * STEPS_PER_CHORD),
     /** e.g. "G minor" */
     keyName: loop => `${NOTE_NAMES[loop.key]} ${loop.mode}`,
+    /** e.g. "Sky" */
+    title: loop => PROGRESSIONS[loop.progression].title,
     get settings() { return settings; },
   };
 }

@@ -88,6 +88,8 @@ Changes from the original:
   tempo round 80–140. `game/band.js` reads chords and tempo from the song instead
   of fixed values and keeps its grid in step across tempo changes; `game/audio.js`
   gained `setTempo()` for the delay and bass lengths; `game/shared.js` no longer
-  holds the tempo or key; `game/main.js` builds the song from the URL.
+  holds the tempo or key; `game/main.js` builds the song from the URL. The
+  progression's name shows in the screen's header and, via the beat message
+  (`prog`), on each phone's chord bar (`game/controller.html`).
 - It runs until you stop it, with no 90-second timer. The sky still warms from
   night to pre-dawn over the first 90 seconds, then stays.

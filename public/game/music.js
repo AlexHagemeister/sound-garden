@@ -18,10 +18,11 @@ const chord = (root, q, tones, scale) => ({ name: NOTE_NAMES[root] + q, root, q,
 // The progressions, all written with D as home. song.js moves them to other keys. Every
 // one ends on A7sus4, the chord that leads home to D: when the key changes, that last
 // chord is moved to lead into the new key instead, so the change needs no transition.
-// To add one: give it a name, a mode (shown on screen), and chords that end on the V7sus4.
+// To add one: give it a key, a title and a mode (both shown on screen and phones), and chords
+// that end on the V7sus4.
 const A7SUS4 = chord(9, '7sus4', [9, 2, 4, 7], [9, 0, 2, 4, 7]);
 export const PROGRESSIONS = {
-  drift: { mode: 'minor', chords: [        // wistful, wandering (the original)
+  drift: { title: 'Drift', mode: 'minor', chords: [        // wistful, wandering (the original)
     chord(2, 'm9', [2, 5, 9, 0, 4], [2, 4, 5, 9, 0]),
     chord(10, 'maj9', [10, 2, 5, 9, 0], [10, 0, 2, 5, 9]),
     chord(5, 'maj9', [5, 9, 0, 4, 7], [5, 7, 9, 0, 2]),
@@ -31,7 +32,7 @@ export const PROGRESSIONS = {
     chord(10, '6/9', [10, 2, 5, 7, 0], [10, 0, 2, 5, 7]),
     A7SUS4,
   ] },
-  sky: { mode: 'Lydian', chords: [         // bright, floating
+  sky: { title: 'Sky', mode: 'Lydian', chords: [         // bright, floating
     chord(2, 'maj9', [2, 6, 9, 1, 4], [2, 4, 6, 9, 11]),
     chord(4, '6/9', [4, 8, 11, 1, 6], [4, 6, 8, 11, 1]),
     chord(2, 'maj9', [2, 6, 9, 1, 4], [2, 4, 6, 9, 11]),
@@ -39,13 +40,13 @@ export const PROGRESSIONS = {
     chord(11, 'm9', [11, 2, 6, 9, 1], [11, 1, 2, 6, 9]),
     chord(9, '7sus4', [9, 2, 4, 7], [9, 11, 2, 4, 7]),   // no C here: Sky has C♯
   ] },
-  lament: { mode: 'minor', chords: [       // hypnotic, the falling bass
+  lament: { title: 'Lament', mode: 'minor', chords: [       // hypnotic, the falling bass
     chord(2, 'm9', [2, 5, 9, 0, 4], [2, 4, 5, 9, 0]),
     chord(0, 'add9', [0, 4, 7, 2, 9], [0, 2, 4, 7, 9]),
     chord(10, 'maj9', [10, 2, 5, 9, 0], [10, 0, 2, 5, 9]),
     A7SUS4,
   ] },
-  dorian: { mode: 'Dorian', chords: [      // warm minor, hopeful
+  dorian: { title: 'Dorian', mode: 'Dorian', chords: [      // warm minor, hopeful
     chord(2, 'm9', [2, 5, 9, 0, 4], [2, 4, 5, 9, 0]),
     chord(7, '6/9', [7, 11, 2, 4, 9], [7, 9, 11, 2, 4]),
     chord(2, 'm9', [2, 5, 9, 0, 4], [2, 4, 5, 9, 0]),
@@ -55,7 +56,7 @@ export const PROGRESSIONS = {
     chord(4, 'm7', [4, 7, 11, 2], [4, 7, 9, 11, 2]),
     A7SUS4,
   ] },
-  pendulum: { mode: 'minor', chords: [     // minimal, rocking
+  pendulum: { title: 'Pendulum', mode: 'minor', chords: [     // minimal, rocking
     chord(2, 'm9', [2, 5, 9, 0, 4], [2, 4, 5, 9, 0]),
     chord(7, 'm9', [7, 10, 2, 5, 9], [7, 9, 10, 2, 5]),
     chord(2, 'm9', [2, 5, 9, 0, 4], [2, 4, 5, 9, 0]),

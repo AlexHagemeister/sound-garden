@@ -104,7 +104,7 @@ export function createBand({ engine, clock, rng = Math.random, song = createCond
     const chord = song.chordAt(n);
     if (n % STEPS_PER_CHORD === 0) changeChord(n, t, at, chord);
     if (n % STEPS_PER_BEAT === 0) {
-      onBeat({ at: t, beat: (n / STEPS_PER_BEAT) % 4, bar: Math.floor(n / STEPS_PER_BAR), chord: chord.name, next: song.nextChordAt(n).name });
+      onBeat({ at: t, beat: (n / STEPS_PER_BEAT) % 4, bar: Math.floor(n / STEPS_PER_BAR), chord: chord.name, next: song.nextChordAt(n).name, progression: song.title(song.loopAt(n)) });
     }
     // arpeggiators
     for (const pl of players.values()) {
@@ -127,7 +127,7 @@ export function createBand({ engine, clock, rng = Math.random, song = createCond
 
   function changeChord(n, t, at, chord) {
     const loop = song.loopAt(n);
-    onChord({ at: t, chord: chord.name, next: song.nextChordAt(n).name, index: Math.floor(n / STEPS_PER_CHORD), key: song.keyName(loop), bpm: loop.bpm });
+    onChord({ at: t, chord: chord.name, next: song.nextChordAt(n).name, index: Math.floor(n / STEPS_PER_CHORD), key: song.keyName(loop), bpm: loop.bpm, progression: song.title(loop) });
     if (at != null) {
       const old = bed;
       bed = engine.padVoice(voicing(chord, 60, 4), at, { dest: engine.strips.bed, bright: 0.32, level: 0.85, attack: n === 0 ? 2.4 : 1.4, pan: 0 });
