@@ -44,7 +44,7 @@ const band = createBand({
     // scheduled ahead, so phones can wait and light it on time instead of early.
     const at = Math.round(performance.timeOrigin + b.at * 1000 + (ac.outputLatency || ac.baseLatency || 0) * 1000);
     // live: the sound is on, so phones pulse with it (before the first click, beats tick in silence)
-    if (vn.players.length) vn.toPhone('*', { k: 'beat', b: b.beat, chord: b.chord, next: b.next, prog: b.progression, bpm: b.bpm, at, live: ac.state === 'running' });
+    if (vn.players.length) vn.toPhone('*', { k: 'beat', b: b.beat, chord: b.chord, next: b.next, prog: b.progression, bpm: b.bpm, bar: b.bar, at, live: ac.state === 'running' });
   },
 });
 
@@ -70,6 +70,12 @@ vn.onInput((p, input) => {
     if (d.k === 'inst') { band.setInstrument(p.id, d.i); garden.setInstrument(p.id, d.i); }
     else if (d.k === 'n') band.tap(p.id, d.i, Math.floor(Number(d.p)));
     else if (d.k === 'xy' && (d.ph === 's' || d.ph === 'm' || d.ph === 'e')) band.xy(p.id, d.i, d.ph, Number(d.x), Number(d.y));
+    else if (d.k === 'seq' && d.i === 'drums') {
+      // the drum sequencer: set a step, clear, or just ask; the phone always gets the pattern back
+      if (d.clear) band.seqClear(p.id);
+      else if (d.s != null) band.seqSet(p.id, Number(d.s), Number(d.d), !!d.on);
+      vn.toPhone(p.id, { k: 'pat', p: band.pattern(p.id) });
+    }
   } else if (input.type === 'touch') {
     // Opened standalone, the mouse is a touchpad: play the player's instrument with it.
     const pl = band.players.get(p.id);

@@ -70,6 +70,14 @@ Changes from the original:
 - `game/main.js`: a click or keypress on the screen starts the audio, and each
   beat sent to the phones says when it will sound (`at`), so their beat dots light
   on time instead of early. Each beat also says whether the sound is on (`live`).
+- Drum sequencer (`exp/songs`): a Pads | Sequence switch on the drums. Sequence
+  is a two-bar loop of eighth notes, nine drums with kick and snare at the
+  bottom; tap or drag to paint. The screen plays each player's pattern on its own
+  grid (`game/band.js` `seqSet`/`seqClear`/`pattern`), so it's exactly in time and
+  follows tempo changes; it keeps playing on another instrument and ends when the
+  player leaves. Plants grow on edits and on each bar's first step, not every hit.
+  `game/main.js` relays the `seq` and `pat` messages and adds `bar` to beats for
+  the phone's playhead.
 - `game/controller.html`: the playing surface (pads and hold-and-drag alike)
   pulses softly in the player's colour on each beat, stronger on beat 1, and
   stays still while the screen's sound is off.

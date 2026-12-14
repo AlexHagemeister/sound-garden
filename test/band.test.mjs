@@ -225,3 +225,54 @@ test('a new song still starts (and the garden with it) when a stalled tab skips 
   assert.equal(at.bpm, 140);
   assert.equal(band.bpm, 140);
 });
+
+// ---- the drum sequencer ------------------------------------------------------------------
+test('a drum pattern plays on the grid, eighth notes, starting over with every chord', () => {
+  const { band, calls, set } = setup();
+  band.seqSet('p1', 0, 0, true);     // kick on the first step
+  band.seqSet('p1', 3, 3, true);     // hat on the fourth eighth
+  band.seqSet('p1', 15, 1, true);    // snare on the last
+  for (let t = 0; t < STEPS_PER_CHORD * 3 * S; t += 0.025) { set(t); band.tick(); }
+  const hits = calls.filter(c => c.fn === 'drum').map(c => ({ drum: c.m, step: c.at / S }));
+  for (const h of hits) assert.ok(Math.abs(h.step - Math.round(h.step)) < 1e-6, `${h.drum} off the grid at ${h.step}`);
+  const at = drum => hits.filter(h => h.drum === drum).map(h => Math.round(h.step) % STEPS_PER_CHORD);
+  assert.deepEqual([...new Set(at('kick'))], [0]);
+  assert.deepEqual([...new Set(at('hat'))], [6]);
+  assert.deepEqual([...new Set(at('snare'))], [30]);
+  assert.ok(at('kick').length >= 3, 'the loop repeats');
+});
+
+test('a pattern follows a tempo change, keeps playing on another instrument, and ends when the player leaves', () => {
+  const song = createConductor(readSong(new URLSearchParams('tempos=90,140&clear=1&keyEvery=0&progressionEvery=0')));
+  const { band, calls, songs, set } = setup({ song });
+  band.seqSet('p1', 0, 0, true);
+  band.seqSet('p1', 8, 0, true);
+  band.setInstrument('p1', 'pads');   // off to play something else
+  const T = 256 * S;                  // where 90 becomes 140
+  for (let t = 0; t < T + 6; t += 0.025) { set(t); band.tick(); }
+  const six140 = 60 / 140 / STEPS_PER_BEAT;
+  const after = calls.filter(c => c.fn === 'drum' && c.at >= T - 1e-9).map(c => (c.at - T) / six140);
+  assert.ok(after.length >= 4, 'stopped playing after the tempo change');
+  for (const s of after) assert.ok(Math.abs(s - Math.round(s)) < 1e-6 && Math.round(s) % 16 === 0, `kick at ${s} new-tempo steps, not on a bar`);
+  assert.ok(songs.length >= 1);
+  band.removePlayer('p1');
+  const n = calls.filter(c => c.fn === 'drum').length;
+  for (let t = T + 6; t < T + 10; t += 0.025) { set(t); band.tick(); }
+  assert.equal(calls.filter(c => c.fn === 'drum').length, n, 'a gone player kept drumming');
+});
+
+test('the sequencer ignores bad steps and drums, clears, and hands out copies', () => {
+  const { band } = setup();
+  for (const [s, d] of [[-1, 0], [16, 0], [0, 9], [0, -1], [1.5, 0], [0, NaN]]) band.seqSet('p1', s, d, true);
+  band.seqSet('nobody', 0, 0, true);
+  assert.deepEqual(band.pattern('p1'), new Array(16).fill(0));
+  band.seqSet('p1', 2, 4, true);
+  band.seqSet('p1', 2, 0, true);
+  band.seqSet('p1', 2, 4, false);
+  const p = band.pattern('p1');
+  assert.equal(p[2], 1);
+  p[2] = 99;
+  assert.equal(band.pattern('p1')[2], 1, 'pattern() handed out its own array');
+  band.seqClear('p1');
+  assert.deepEqual(band.pattern('p1'), new Array(16).fill(0));
+});

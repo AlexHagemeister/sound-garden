@@ -14,6 +14,10 @@ import { createConductor, FIXED } from './song.js';
 const LOOKAHEAD = 0.2;          // seconds of music scheduled ahead
 const HOLD_TIMEOUT = 2.6;       // a held surface with no word from the phone for this long is let go
 const DRUMS = ['kick', 'snare', 'clap', 'hat', 'open', 'shaker', 'lowtom', 'hightom', 'rim'];
+// The drum sequencer: each player's pattern is a two-bar loop of eighth notes, one bitmask
+// of DRUMS per step. It starts over with every chord (two bars), so it lines up with them.
+export const SEQ_STEPS = 16;
+const SEQ_DIV = 2;              // grid steps (sixteenths) per pattern step
 const RANGES = {                // MIDI range per instrument, for pitch → plant height
   bells: [64, 100], pluck: [55, 88], bass: [32, 60], pads: [50, 76], choir: [55, 84], arp: [48, 88],
 };
@@ -152,6 +156,21 @@ export function createBand({ engine, clock, rng = Math.random, song = createCond
       if (at != null) engine.lead(m, at, { pan: pl.pan, bright: 0.25 + h.x * 0.75, len: sixteenth() * div * 0.7, vel: k % 4 === 0 ? 1 : 0.8 });
       onVisual({ kind: 'note', inst: 'arp', pid: pl.id, color: pl.color, pitch: pitch01('arp', m), at: t });
     }
+    // drum patterns: on the grid, so they're exactly in time whatever the tempo
+    if (n % SEQ_DIV === 0) {
+      const s = (n / SEQ_DIV) % SEQ_STEPS;
+      for (const pl of players.values()) {
+        const bits = pl.pattern?.[s];
+        if (!bits) continue;
+        lastPlayerNote = Math.max(lastPlayerNote, t);
+        for (let d = 0; d < DRUMS.length; d++) {
+          if (!(bits & (1 << d))) continue;
+          if (at != null) engine.drum(DRUMS[d], at, { pan: pl.pan * 0.3 });
+          // a plant on each bar's first step, not every hit: a loop plays forever
+          if (s % (SEQ_STEPS / 2) === 0) onVisual({ kind: 'drum', inst: 'drums', drum: DRUMS[d], pid: pl.id, color: pl.color, at: t });
+        }
+      }
+    }
     ambient(n, t, at, chord);
   }
 
@@ -216,6 +235,29 @@ export function createBand({ engine, clock, rng = Math.random, song = createCond
     players.set(p.id, pl);
     return pl;
   }
+
+  /** Turn drum d on or off at pattern step s. The loop keeps playing on another instrument. */
+  function seqSet(id, s, d, on) {
+    const pl = players.get(id);
+    if (!pl || !Number.isInteger(s) || s < 0 || s >= SEQ_STEPS || !Number.isInteger(d) || d < 0 || d >= DRUMS.length) return;
+    pl.pattern ??= new Array(SEQ_STEPS).fill(0);
+    const bit = 1 << d;
+    pl.pattern[s] = on ? pl.pattern[s] | bit : pl.pattern[s] & ~bit;
+    if (on) {
+      const now = clock.now();
+      lastPlayerNote = now;
+      onVisual({ kind: 'drum', inst: 'drums', drum: DRUMS[d], pid: id, color: pl.color, at: now });
+    }
+    if (pl.pattern.every(b => !b)) pl.pattern = null;
+  }
+
+  function seqClear(id) {
+    const pl = players.get(id);
+    if (pl) pl.pattern = null;
+  }
+
+  /** A player's pattern: SEQ_STEPS bitmasks of DRUMS (all 0 when empty). */
+  const pattern = id => [...(players.get(id)?.pattern ?? new Array(SEQ_STEPS).fill(0))];
 
   function removePlayer(id) {
     const pl = players.get(id);
@@ -352,7 +394,7 @@ export function createBand({ engine, clock, rng = Math.random, song = createCond
   }
 
   return {
-    start, tick, stop, addPlayer, removePlayer, setInstrument, tap, xy,
+    start, tick, stop, addPlayer, removePlayer, setInstrument, tap, xy, seqSet, seqClear, pattern,
     get players() { return players; },
     get step() { return Math.max(0, Math.floor(stepAt(clock.now()))); },
     get bpm() { return seg.bpm; },
