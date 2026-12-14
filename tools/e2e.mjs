@@ -66,6 +66,12 @@ console.log('phone0 chord bar:', chord);
   if (seq.pattern.filter(Boolean).length !== 8 || lit !== 8) errs.push('the sequencer pattern did not reach the screen and back');
   if (!(seq.drums > 0)) errs.push('the sequencer pattern never played');
   await ph.screenshot({ path: `${OUT}/sg-seq.png` });
+  // the screen reloads: its players start fresh with no loops, and the phone must show that
+  await screen.reload();
+  await screen.waitForTimeout(3000);
+  const stale = await pf.$$eval('.cell.on', cs => cs.length);
+  console.log('after a screen reload, cells lit on phone', stale);
+  if (stale !== 0) errs.push('the phone still shows a loop the screen forgot');
 }
 await screen.screenshot({ path: `${OUT}/sg-screen.png` });
 await phones[0].screenshot({ path: `${OUT}/sg-phone.png` });

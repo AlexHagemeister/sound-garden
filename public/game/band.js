@@ -18,6 +18,8 @@ const DRUMS = ['kick', 'snare', 'clap', 'hat', 'open', 'shaker', 'lowtom', 'high
 // of DRUMS per step. It starts over with every chord (two bars), so it lines up with them.
 export const SEQ_STEPS = 16;
 const SEQ_DIV = 2;              // grid steps (sixteenths) per pattern step
+const MAX_PER_STEP = 3;         // notes one player can start on one step, tapped or sequenced
+const bitCount = b => { let c = 0; for (; b; b &= b - 1) c++; return c; };
 const RANGES = {                // MIDI range per instrument, for pitch → plant height
   bells: [64, 100], pluck: [55, 88], bass: [32, 60], pads: [50, 76], choir: [55, 84], arp: [48, 88],
 };
@@ -159,15 +161,20 @@ export function createBand({ engine, clock, rng = Math.random, song = createCond
     // drum patterns: on the grid, so they're exactly in time whatever the tempo
     if (n % SEQ_DIV === 0) {
       const s = (n / SEQ_DIV) % SEQ_STEPS;
+      const sounded = new Set();   // the same drum from two loops at once sounds once, not twice as loud
       for (const pl of players.values()) {
         const bits = pl.pattern?.[s];
         if (!bits) continue;
         lastPlayerNote = Math.max(lastPlayerNote, t);
+        // a plant on the first hit of each bar, not every hit: a loop plays forever
+        const barStart = s - (s % (SEQ_STEPS / 2));
+        const firstInBar = pl.pattern.slice(barStart, s).every(b => !b);
         for (let d = 0; d < DRUMS.length; d++) {
           if (!(bits & (1 << d))) continue;
-          if (at != null) engine.drum(DRUMS[d], at, { pan: pl.pan * 0.3 });
-          // a plant on each bar's first step, not every hit: a loop plays forever
-          if (s % (SEQ_STEPS / 2) === 0) onVisual({ kind: 'drum', inst: 'drums', drum: DRUMS[d], pid: pl.id, color: pl.color, at: t });
+          if (at != null && !sounded.has(d)) engine.drum(DRUMS[d], at, { pan: pl.pan * 0.3 });
+          sounded.add(d);
+          // loop: it's their loop playing, so it doesn't say which instrument they're on now
+          if (firstInBar) onVisual({ kind: 'drum', inst: 'drums', drum: DRUMS[d], pid: pl.id, color: pl.color, at: t, loop: true });
         }
       }
     }
@@ -242,6 +249,8 @@ export function createBand({ engine, clock, rng = Math.random, song = createCond
     if (!pl || !Number.isInteger(s) || s < 0 || s >= SEQ_STEPS || !Number.isInteger(d) || d < 0 || d >= DRUMS.length) return;
     pl.pattern ??= new Array(SEQ_STEPS).fill(0);
     const bit = 1 << d;
+    // three drums a step at most, the same cap as taps
+    if (on && !(pl.pattern[s] & bit) && bitCount(pl.pattern[s]) >= MAX_PER_STEP) return;
     pl.pattern[s] = on ? pl.pattern[s] | bit : pl.pattern[s] & ~bit;
     if (on) {
       const now = clock.now();
@@ -288,7 +297,7 @@ export function createBand({ engine, clock, rng = Math.random, song = createCond
     if (pl.lastNote.get(key) === n) return;
     let count = 0;
     for (const v of pl.lastNote.values()) if (v === n) count++;
-    if (count >= 3) return;
+    if (count >= MAX_PER_STEP) return;
     pl.lastNote.set(key, n);
     if (pl.lastNote.size > 40) pl.lastNote.clear();
 

@@ -60,7 +60,8 @@ first two on every PR and every push to main.
 - **Unit, `npm test`** (Node's built-in runner, `test/*.test.mjs`, about 6 s). What the game promises:
   every tapped, held, arpeggiated, and ambient note is in key for the chord sounding, through every key,
   progression and tempo change, and each key change is led into by its V7sus4; a drum pattern plays on the
-  grid's eighth notes, starts over with each chord, follows tempo changes, and ends when its player leaves; a tap lands on the
+  grid's eighth notes, starts over with each chord, follows tempo changes, keeps the three-a-step cap, and ends
+  when its player leaves; a tap lands on the
   first sixteenth at least 30 ms ahead (eighths for bass); the per-step note caps; clock sync picks the
   fastest round trip; the server answers bad URLs with 400 and stays up, refuses paths outside public/,
   keeps a phone's slot through the leave grace, lets the newest socket win (old one closed with 4000),

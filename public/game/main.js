@@ -55,6 +55,8 @@ vn.onJoin(p => {
   band.addPlayer(p, inst);
   garden.addPlayer(p, inst);
   vn.toPhone(p.id, { k: 'hi', i: inst });
+  // a fresh player has no drum loop: tell the phone, which may still show one from before (screen reload, a rejoin)
+  vn.toPhone(p.id, { k: 'pat', p: band.pattern(p.id) });
 });
 vn.onLeave(p => {
   band.removePlayer(p.id);
@@ -73,7 +75,7 @@ vn.onInput((p, input) => {
     else if (d.k === 'seq' && d.i === 'drums') {
       // the drum sequencer: set a step, clear, or just ask; the phone always gets the pattern back
       if (d.clear) band.seqClear(p.id);
-      else if (d.s != null) band.seqSet(p.id, Number(d.s), Number(d.d), !!d.on);
+      else if (d.s != null) band.seqSet(p.id, Number(d.s), Number(d.d), d.on === 1 || d.on === true);
       vn.toPhone(p.id, { k: 'pat', p: band.pattern(p.id) });
     }
   } else if (input.type === 'touch') {

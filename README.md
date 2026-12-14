@@ -75,7 +75,9 @@ Changes from the original:
   bottom; tap or drag to paint. The screen plays each player's pattern on its own
   grid (`game/band.js` `seqSet`/`seqClear`/`pattern`), so it's exactly in time and
   follows tempo changes; it keeps playing on another instrument and ends when the
-  player leaves. Plants grow on edits and on each bar's first step, not every hit.
+  player leaves. Three drums a step at most, like taps, and the same drum from two
+  players' loops sounds once. Plants grow on edits and on each bar's first hit, not
+  every hit, and a loop doesn't change the player's label on the screen.
   `game/main.js` relays the `seq` and `pat` messages and adds `bar` to beats for
   the phone's playhead.
 - `game/controller.html`: the playing surface (pads and hold-and-drag alike)

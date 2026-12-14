@@ -152,8 +152,8 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300 } = {}) {
     if (ev.kind === 'song') { if (!fade) fade = 1e-6; return; }   // a new song: the garden starts over with it
     if (ev.kind === 'chord') { chord = ev.chord; nextChord = ev.next; keyName = ev.key ?? keyName; bpm = ev.bpm ?? bpm; progression = ev.progression ?? progression; chordGlow = 1; return; }
     const pl = ev.pid != null ? players.get(ev.pid) : null;
-    if (pl && ev.inst && ev.inst !== 'drums') pl.inst = ev.inst;
-    if (pl && ev.inst === 'drums') pl.inst = 'drums';
+    // what a player is on now: their notes say, but not their drum loop playing on its own (loop)
+    if (pl && ev.inst && !ev.loop) pl.inst = ev.inst;
     if (ev.kind === 'note') {
       notes++;
       const s = spot(ev.pid);

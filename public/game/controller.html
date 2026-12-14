@@ -112,7 +112,7 @@
     function showTip(inst) {
       const txt = document.createElement('span');
       txt.className = 'txt';
-      txt.textContent = inst.id === 'drums' && drumMode === 'seq' ? 'a two-bar loop · tap or drag to paint' : `${inst.tip} · grows ${inst.plant}`;
+      txt.textContent = inst.id === 'drums' && drumMode === 'seq' ? 'a two-bar loop' : `${inst.tip} · grows ${inst.plant}`;
       const parts = [txt];
       if (inst.id === 'drums') {
         const modes = document.createElement('span');
@@ -170,13 +170,16 @@
       let pattern = new Array(16).fill(0);
       let quietUntil = 0;            // while painting, the screen's echoes would flicker: show the latest after
       let pendingEcho = null;
+      let echoTimer = null;
       const render = () => { for (let s = 0; s < 16; s++) for (const d of SEQ_ROWS) cells[s][d].classList.toggle('on', !!(pattern[s] & (1 << d))); };
-      onPattern = (p, force) => {
+      const show = p => {
         if (!Array.isArray(p) || p.length !== 16) return;
-        if (!force && performance.now() < quietUntil) { pendingEcho = p; return; }
+        if (performance.now() < quietUntil) { pendingEcho = p; return; }
+        pendingEcho = null;          // whatever was held back is older than this
         pattern = p.map(v => Number(v) | 0);
         render();
       };
+      onPattern = (p, force) => { if (force) quietUntil = 0; show(p); };
       let lit = -1;
       onStep = s => {
         if (lit >= 0) for (const d of SEQ_ROWS) cells[lit][d].classList.remove('now');
@@ -186,6 +189,8 @@
       const set = (c, on) => {
         const s = Number(c.dataset.s), d = Number(c.dataset.d);
         if (!!(pattern[s] & (1 << d)) === on) return;
+        // three drums a step at most (the screen keeps the same cap)
+        if (on) { let n = 0; for (let b = pattern[s]; b; b &= b - 1) n++; if (n >= 3) return; }
         pattern[s] = on ? pattern[s] | (1 << d) : pattern[s] & ~(1 << d);
         c.classList.toggle('on', on);
         vnc.send({ k: 'seq', i: 'drums', s, d, on: on ? 1 : 0 });
@@ -213,13 +218,14 @@
         fingers.delete(e.pointerId);
         if (fingers.size) return;
         quietUntil = performance.now() + 400;
-        setTimeout(() => { if (pendingEcho && performance.now() >= quietUntil) { const p = pendingEcho; pendingEcho = null; onPattern(p); } }, 450);
+        clearTimeout(echoTimer);
+        echoTimer = setTimeout(() => { if (pendingEcho) show(pendingEcho); }, 450);
       };
       grid.addEventListener('pointerup', up);
       grid.addEventListener('pointercancel', up);
       grid.addEventListener('contextmenu', e => e.preventDefault());
       vnc.send({ k: 'seq', i: 'drums' });   // ask the screen for this player's pattern
-      return () => { onPattern = () => {}; onStep = () => {}; };
+      return () => { clearTimeout(echoTimer); onPattern = () => {}; onStep = () => {}; };
     }
 
     // ---- grid pads: tap, or slide a finger across for a run ---------------------------
