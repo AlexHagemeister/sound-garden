@@ -32,10 +32,12 @@
   <script type="module">
     import { serverClock } from '/clock.js';
     // Keys: Q shows/hides the QR, F toggles fullscreen. ?demo adds seven pretend players.
-    // ?clear=<seconds> sets how often the garden starts over (default 300, 0 never).
+    // ?clear=<seconds> sets how long a song lasts before the next starts and the garden starts over
+    // (default 180, 0 never). The song cycle's other settings (?tempos=, ?key= …) are in game/song.js.
+    // Every setting is passed straight through to the game.
     const params = new URLSearchParams(location.search);
     const frame = document.getElementById('game');
-    frame.src = `/game/index.html?play=1${params.has('demo') ? '&demo' : ''}${params.has('clear') ? `&clear=${encodeURIComponent(params.get('clear'))}` : ''}`;
+    frame.src = `/game/index.html?play=1${String(params) ? `&${params}` : ''}`;
 
     const players = new Map();      // what the game has been told about
     let pieceReady = false;

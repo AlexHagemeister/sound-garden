@@ -29,7 +29,15 @@ npm run test:all # both, as CI runs them
 
 - The screen needs one click before it makes sound (browser autoplay rules).
 - `/?demo` adds seven pretend players for testing without phones.
-- `/?clear=<seconds>` sets how often the garden fades out and starts over (default 300, `0` never).
+- `/?clear=<seconds>` sets how long a song lasts (default 180). Then the next one starts (new tempo),
+  and the garden fades out and starts over with it (`0`: one song forever).
+- The song cycle: tempo, key and chord progression each step round a circle on their own clock. All
+  the knobs are in `SONG` at the top of `public/game/song.js`, and each can be set from the screen URL
+  to try a rule without code: for `tempo`, `key` and `progression`, `?tempo=100` (start), `?tempos=80,120`
+  (the values), `?tempoStep=3`, `?tempoEvery=2` (0 never), `?tempoClock=loop|song`,
+  `?tempoOrder=random`. `?progressions=sky` plays only Sky, `?keyEvery=0` holds the key,
+  `?seed=<n>` repeats a random run. The five progressions are in `public/game/music.js`; a new one
+  needs a name, a mode, and chords that end on the V7sus4.
 - Keys on the screen: Q toggles the QR code, F toggles fullscreen.
 - `.claude/launch.json` has a `sound-garden` preview entry for the desktop app.
 - Debugging beat timing on a real phone: open `/play?debug` for a readout (beats in, beats passed to the dots,
@@ -49,7 +57,8 @@ Three tiers. CI (`.github/workflows/test.yml`, job `test`, the check merges wait
 first two on every PR and every push to main.
 
 - **Unit, `npm test`** (Node's built-in runner, `test/*.test.mjs`, about 6 s). What the game promises:
-  every tapped, held, arpeggiated, and ambient note is in key for the chord sounding; a tap lands on the
+  every tapped, held, arpeggiated, and ambient note is in key for the chord sounding, through every key,
+  progression and tempo change, and each key change is led into by its V7sus4; a tap lands on the
   first sixteenth at least 30 ms ahead (eighths for bass); the per-step note caps; clock sync picks the
   fastest round trip; the server answers bad URLs with 400 and stays up, refuses paths outside public/,
   keeps a phone's slot through the leave grace, lets the newest socket win (old one closed with 4000),
@@ -83,7 +92,8 @@ public/clock.js      server-clock sync (NTP-style pings) used by screen and phon
 public/game/         the game (from vibenight, nearly unchanged)
   main.js            wires the SDK to band and garden
   shared.js          instrument list and the phone↔screen message shapes
-  music.js           key (D minor), the chord loop, the safe scale for each chord
+  music.js           the chord progressions (written in D), transposing, the safe scale for each chord
+  song.js            the song cycle: which key, progression and tempo play when, and all its knobs (SONG)
   band.js            timing: the 16th-note grid, snapping taps onto it, the backing bed
   audio.js           every sound, synthesized live with Web Audio (no samples), plus the mix chain
   garden.js          all the visuals (canvas 2D)

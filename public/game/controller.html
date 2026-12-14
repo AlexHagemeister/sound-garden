@@ -15,6 +15,7 @@
     .inst.on { border-color: var(--me); color: #fff; background: #1d1d30; box-shadow: 0 0 14px -4px var(--me); }
     #bar { flex: none; display: flex; align-items: center; justify-content: space-between; padding: 4px 12px 0; font-size: 13px; color: #9a9ab4; }
     #chord b { color: #fff; font-size: 19px; margin-right: 4px; }
+    #prog { margin-left: auto; margin-right: 4px; font-size: 12px; letter-spacing: 0.04em; color: #c4c4dc; }
     #dots span { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #2a2a3e; margin-left: 6px; transition: background 0.08s; }
     #dots span.on { background: var(--me); box-shadow: 0 0 10px var(--me); }
     #tip { flex: none; padding: 2px 12px 0; font-size: 12px; color: #7d7d98; min-height: 1.4em; }
@@ -34,7 +35,7 @@
 </head>
 <body>
   <div id="picker"></div>
-  <div id="bar"><span id="chord">Sound Garden</span><span id="dots"><span></span><span></span><span></span><span></span></span></div>
+  <div id="bar"><span id="chord">Sound Garden</span><span id="prog"></span><span id="dots"><span></span><span></span><span></span><span></span></span></div>
   <div id="tip"></div>
   <div id="stage"></div>
   <script type="module">
@@ -291,6 +292,8 @@
         const b = document.createElement('b');
         b.textContent = String(d.chord ?? '').slice(0, 12);
         $('#chord').append(b, document.createTextNode(d.next ? `next ${String(d.next).slice(0, 12)}` : ''));
+        // which progression is playing, and how fast
+        $('#prog').textContent = [String(d.prog ?? '').slice(0, 16), Number(d.bpm) > 0 ? `${Math.round(d.bpm)} bpm` : ''].filter(Boolean).join(' · ');
       }
     });
   </script>
