@@ -225,3 +225,79 @@ test('a new song still starts (and the garden with it) when a stalled tab skips 
   assert.equal(at.bpm, 140);
   assert.equal(band.bpm, 140);
 });
+
+// ---- the drum sequencer ------------------------------------------------------------------
+test('a drum pattern plays on the grid, eighth notes, starting over with every chord', () => {
+  const { band, calls, set } = setup();
+  band.seqSet('p1', 0, 0, true);     // kick on the first step
+  band.seqSet('p1', 3, 3, true);     // hat on the fourth eighth
+  band.seqSet('p1', 15, 1, true);    // snare on the last
+  for (let t = 0; t < STEPS_PER_CHORD * 3 * S; t += 0.025) { set(t); band.tick(); }
+  const hits = calls.filter(c => c.fn === 'drum').map(c => ({ drum: c.m, step: c.at / S }));
+  for (const h of hits) assert.ok(Math.abs(h.step - Math.round(h.step)) < 1e-6, `${h.drum} off the grid at ${h.step}`);
+  const at = drum => hits.filter(h => h.drum === drum).map(h => Math.round(h.step) % STEPS_PER_CHORD);
+  assert.deepEqual([...new Set(at('kick'))], [0]);
+  assert.deepEqual([...new Set(at('hat'))], [6]);
+  assert.deepEqual([...new Set(at('snare'))], [30]);
+  assert.ok(at('kick').length >= 3, 'the loop repeats');
+});
+
+test('a pattern follows a tempo change, keeps playing on another instrument, and ends when the player leaves', () => {
+  const song = createConductor(readSong(new URLSearchParams('tempos=90,140&clear=1&keyEvery=0&progressionEvery=0')));
+  const { band, calls, songs, set } = setup({ song });
+  band.seqSet('p1', 0, 0, true);
+  band.seqSet('p1', 8, 0, true);
+  band.setInstrument('p1', 'pads');   // off to play something else
+  const T = 256 * S;                  // where 90 becomes 140
+  for (let t = 0; t < T + 6; t += 0.025) { set(t); band.tick(); }
+  const six140 = 60 / 140 / STEPS_PER_BEAT;
+  const after = calls.filter(c => c.fn === 'drum' && c.at >= T - 1e-9).map(c => (c.at - T) / six140);
+  assert.ok(after.length >= 4, 'stopped playing after the tempo change');
+  for (const s of after) assert.ok(Math.abs(s - Math.round(s)) < 1e-6 && Math.round(s) % 16 === 0, `kick at ${s} new-tempo steps, not on a bar`);
+  assert.ok(songs.length >= 1);
+  band.removePlayer('p1');
+  const n = calls.filter(c => c.fn === 'drum').length;
+  for (let t = T + 6; t < T + 10; t += 0.025) { set(t); band.tick(); }
+  assert.equal(calls.filter(c => c.fn === 'drum').length, n, 'a gone player kept drumming');
+});
+
+test('the sequencer ignores bad steps and drums, and clears', () => {
+  const { band } = setup();
+  for (const [s, d] of [[-1, 0], [16, 0], [0, 9], [0, -1], [1.5, 0], [0, NaN]]) band.seqSet('p1', s, d, true);
+  band.seqSet('nobody', 0, 0, true);
+  assert.deepEqual(band.pattern('p1'), new Array(16).fill(0));
+  band.seqSet('p1', 2, 4, true);
+  band.seqSet('p1', 2, 0, true);
+  band.seqSet('p1', 2, 4, false);
+  assert.equal(band.pattern('p1')[2], 1);
+  band.seqClear('p1');
+  assert.deepEqual(band.pattern('p1'), new Array(16).fill(0));
+});
+
+test('the sequencer keeps the three-notes-a-step cap, and the same drum from two loops sounds once', () => {
+  const { band, calls, set } = setup();
+  band.addPlayer({ id: 'p2', color: '#fff', index: 1 }, 'drums');
+  for (const d of [0, 1, 3, 4, 2]) band.seqSet('p1', 0, d, true);   // five drums on one step
+  assert.equal(band.pattern('p1')[0].toString(2).split('1').length - 1, 3, 'a fourth drum on a step was taken');
+  band.seqSet('p2', 0, 0, true);                                    // a second kick on the same step
+  for (let t = 0; t < STEPS_PER_CHORD * S; t += 0.025) { set(t); band.tick(); }
+  const first = calls.filter(c => c.fn === 'drum' && Math.abs(c.at) < 1e-9).map(c => c.m);
+  assert.equal(first.filter(m => m === 'kick').length, 1, 'two loops\' kicks stacked on one step');
+  assert.ok(first.length <= 3, `${first.length} drums on one step`);
+});
+
+test('a looping pattern grows plants even with nothing on the bars\' first steps, and only as its own loop', () => {
+  const visuals = [];
+  const { engine } = (() => { const calls = []; const e = { ac: { currentTime: 0 }, strips: { bed: {} }, padVoice: () => ({ release() {}, setNotes() {} }), choirVoice: () => ({ release() {}, setNotes() {}, setVowel() {} }) };
+    for (const fn of ['bell', 'pluck', 'bass', 'lead', 'drone', 'drum']) e[fn] = () => calls.push(fn); return { engine: e }; })();
+  let now = 0;
+  const band = createBand({ engine, clock: { now: () => now, toAudio: t => t }, rng: () => 0.99, onVisual: v => visuals.push(v) });
+  band.start(0);
+  band.addPlayer({ id: 'p1', color: '#fff', index: 0 }, 'bells');
+  band.seqSet('p1', 3, 3, true);   // an off-beat hat, nothing on step 0 or 8
+  visuals.length = 0;
+  for (; now < STEPS_PER_CHORD * 2 * S; now += 0.025) band.tick();
+  const loopPlants = visuals.filter(v => v.kind === 'drum' && v.pid === 'p1');
+  assert.ok(loopPlants.length >= 2, 'the loop grew nothing');
+  assert.ok(loopPlants.every(v => v.loop), 'a loop\'s plants should say they come from the loop');
+});

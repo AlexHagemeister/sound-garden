@@ -154,3 +154,19 @@ test('a very busy room fades only its oldest plants, down to the cap', () => {
   run(4.5);                                  // the 20 oldest over the cap fade out; the rest stay
   assert.equal(garden.stats.live, 200);
 });
+
+test("a drum loop playing under another instrument doesn't relabel its player as drums", () => {
+  const texts = [];
+  const ctx = new Proxy({ measureText: () => ({ width: 0 }), fillText: t => texts.push(String(t)) }, {
+    get(t, k) { return k in t ? t[k] : () => ({ addColorStop() {} }); },
+    set(t, k, v) { t[k] = v; return true; },
+  });
+  const garden = createGarden({ ctx, width: 1920, height: 1080, dpr: 1, canvas: fakeCanvas() }, { rng: seeded(), clearEvery: 0 });
+  garden.addPlayer({ id: 'p1', name: 'Ada', color: '#ff8899', index: 0 }, 'bells');
+  garden.event({ kind: 'drum', inst: 'drums', drum: 'kick', pid: 'p1', color: '#ff8899', at: 0, loop: true });
+  garden.update(0.1, 0.1);
+  texts.length = 0;
+  garden.draw(0.1, 0.1);
+  assert.ok(texts.some(t => t.includes('Bells')), `label reads ${texts.filter(t => /Drums|Bells/.test(t))}`);
+  assert.ok(!texts.some(t => t.includes('Drums')));
+});

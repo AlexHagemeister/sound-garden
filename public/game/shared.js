@@ -5,10 +5,13 @@
 //   { k: 'inst', i }                       picked an instrument
 //   { k: 'n', i, p }                       tapped grid pad p of instrument i
 //   { k: 'xy', i, ph: 's'|'m'|'e', x, y }  XY surface: start / move / end, x and y in 0..1 (y up = 1)
+//   { k: 'seq', i: 'drums', s, d, on }     drum sequencer: drum d (index into the drums' labels) on/off at step s (0..15)
+//   { k: 'seq', i: 'drums', clear: 1 }     clear my pattern;  { k: 'seq', i: 'drums' } just ask for it
 // piece → phone (vn.toPhone):
 //   { k: 'hi', i }                         your starting instrument
-//   { k: 'beat', b, chord, next, prog, bpm } every beat: beat in bar (0..3), current and next chord names,
-//                                          the progression's title, the tempo
+//   { k: 'beat', b, chord, next, prog, bpm, bar } every beat: beat in bar (0..3), current and next chord names,
+//                                          the progression's title, the tempo, the bar number
+//   { k: 'pat', p }                        my drum pattern: 16 steps, each a bitmask of the drums' labels
 
 // Tempo, key and chords live in song.js (the knobs) and music.js (the progressions).
 
