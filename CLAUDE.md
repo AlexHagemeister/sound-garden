@@ -39,6 +39,7 @@ npm run test:all # both, as CI runs them
   `?tempoOrder=random`. `?progressions=sky` plays only Sky, `?keyEvery=0` holds the key,
   `?seed=<n>` repeats a random run. The five progressions are in `public/game/music.js`; a new one
   needs a name, a mode, and chords that end on the V7sus4.
+- `/play?pulse` on a phone brings back the playing surface's beat pulse (off by default: it read as out of step).
 - Keys on the screen: Q toggles the QR code, F toggles fullscreen.
 - `.claude/launch.json` has a `sound-garden` preview entry for the desktop app.
 - Debugging beat timing on a real phone: open `/play?debug` for a readout (beats in, beats passed to the dots,

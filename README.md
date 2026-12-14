@@ -81,8 +81,10 @@ Changes from the original:
   `game/main.js` relays the `seq` and `pat` messages and adds `bar` to beats for
   the phone's playhead.
 - `game/controller.html`: the playing surface (pads and hold-and-drag alike)
-  pulses softly in the player's colour on each beat, stronger on beat 1, and
-  stays still while the screen's sound is off.
+  can pulse softly in the player's colour on each beat, stronger on beat 1, and
+  stays still while the screen's sound is off. Off by default, since it never
+  felt in step with the sound; `/play?pulse` on the phone turns it on
+  (`play.html` passes it to the controller).
 - `game/garden.js`: `renamePlayer()`, so name changes show on screen. When a new
   song starts (every 3 minutes, see below) the garden fades out and starts over
   from its first meadow, so a long session never turns into a mess. Its header

@@ -98,7 +98,8 @@
     }
     connect();
     // Load the controller only now, so its hello can't arrive before the listener above.
-    pad.src = '/game/controller.html?play=1';
+    // ?pulse on the phone's page brings back the beat pulse on the playing surface (off by default)
+    pad.src = `/game/controller.html?play=1${new URLSearchParams(location.search).has('pulse') ? '&pulse' : ''}`;
     // Phones drop sockets when the screen sleeps; reconnect the moment it wakes.
     document.addEventListener('visibilitychange', () => { if (!document.hidden && ws?.readyState > 1) connect(); });
 
