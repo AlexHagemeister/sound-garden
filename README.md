@@ -70,8 +70,10 @@ Changes from the original:
   beat sent to the phones says when it will sound (`at`), so their beat dots light
   on time instead of early. Each beat also says whether the sound is on (`live`).
 - `game/controller.html`: the playing surface (pads and hold-and-drag alike)
-  pulses softly in the player's colour on each beat, stronger on beat 1, and
-  stays still while the screen's sound is off.
+  can pulse softly in the player's colour on each beat, stronger on beat 1, and
+  stays still while the screen's sound is off. Off by default, since it never
+  felt in step with the sound; `/play?pulse` on the phone turns it on
+  (`play.html` passes it to the controller).
 - `game/garden.js`: `renamePlayer()`, so name changes show on screen. Every 5
   minutes the garden fades out and starts over from its first meadow, so a long
   session never turns into a mess (`?clear=<seconds>` on the screen page changes

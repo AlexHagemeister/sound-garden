@@ -51,6 +51,7 @@
     let teardown = () => {};
     // The surface being played pulses on each beat: amp is 1 on beat 1 of the bar, softer on 2 to 4.
     let onPulse = () => {};
+    const PULSE = new URLSearchParams(location.search).has('pulse');
     const PULSE_MS = 480;
     // The phone rebuilds this page when the player pops back to the remote and
     // returns, so remember their pick for this play.
@@ -286,7 +287,8 @@
       else if (d.k === 'beat') {
         const dots = document.querySelectorAll('#dots span');
         dots.forEach((s, i) => s.classList.toggle('on', i === d.b));
-        if (d.live !== false) onPulse(d.b === 0 ? 1 : 0.5);   // live: the screen's sound is running
+        // the surface's beat pulse is off unless asked for (/play?pulse): it never felt in step with the sound
+        if (PULSE && d.live !== false) onPulse(d.b === 0 ? 1 : 0.5);   // live: the screen's sound is running
         $('#chord').innerHTML = '';
         const b = document.createElement('b');
         b.textContent = String(d.chord ?? '').slice(0, 12);
