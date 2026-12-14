@@ -21,7 +21,8 @@ directions at once, and main is the version that always works for a room (see
 npm install      # the test drives your installed Google Chrome; no browser download
 npm start        # http://localhost:8370/ is the screen; phones join at http://<LAN IP>:8370/play
 npm test         # unit tests, a few seconds: music, band timing, clock sync, server
-npm run e2e      # browser smoke test: one headless screen plus two phones tap, drag, and count notes
+npm run e2e      # browser smoke test: one headless screen plus two phones tap, drag, paint a drum
+                 # sequence, and count notes
                  # (starts its own server on a spare port; URL=... points it at a running one instead;
                  #  exits 1 on a page error or if no notes grew)
 npm run test:all # both, as CI runs them
@@ -50,7 +51,7 @@ npm run test:all # both, as CI runs them
 - Never point a test at the live server on 8370 when Alex may be playing: test phones join his game,
   and only the first screen's beats reach phones. The test tools start their own server on a spare
   port (`tools/test-server.mjs`) unless given `URL=`, so the default is safe.
-- To check that a change works, run `npm run e2e` and look at the screenshots it saves (`/tmp/sg-screen.png`, `/tmp/sg-phone.png`). A clean run prints `errors: none`, and the `after` line shows the note count going up. Phones need the same Wi-Fi as the laptop, and real audio can only be judged by ear, so say what the test can't cover.
+- To check that a change works, run `npm run e2e` and look at the screenshots it saves (`/tmp/sg-screen.png`, `/tmp/sg-phone.png`, `/tmp/sg-seq.png` for the drum sequencer). A clean run prints `errors: none`, the `after` line shows the note count going up, and the `sequencer` line shows the painted pattern and drums played. Phones need the same Wi-Fi as the laptop, and real audio can only be judged by ear, so say what the test can't cover.
 
 ## Testing
 
@@ -59,7 +60,9 @@ first two on every PR and every push to main.
 
 - **Unit, `npm test`** (Node's built-in runner, `test/*.test.mjs`, about 6 s). What the game promises:
   every tapped, held, arpeggiated, and ambient note is in key for the chord sounding, through every key,
-  progression and tempo change, and each key change is led into by its V7sus4; a tap lands on the
+  progression and tempo change, and each key change is led into by its V7sus4; a drum pattern plays on the
+  grid's eighth notes, starts over with each chord, follows tempo changes, keeps the three-a-step cap, and ends
+  when its player leaves; a tap lands on the
   first sixteenth at least 30 ms ahead (eighths for bass); the per-step note caps; clock sync picks the
   fastest round trip; the server answers bad URLs with 400 and stays up, refuses paths outside public/,
   keeps a phone's slot through the leave grace, lets the newest socket win (old one closed with 4000),
