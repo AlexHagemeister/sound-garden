@@ -1,6 +1,6 @@
 // Headless smoke test: one screen and two phones join, tap and drag, and the
 // garden should count the notes. Needs Google Chrome; starts its own server.
-//   npm run e2e        (screenshots go to $OUT, default /tmp: sg-screen.png, sg-phone.png)
+//   npm run e2e        (screenshots go to $OUT, default /tmp: sg-screen.png, sg-phone.png, sg-seq.png)
 // URL=http://host:port points it at a running server instead. Exits 1 on any page error, or if
 // the taps grew no notes.
 
@@ -50,6 +50,29 @@ const after = await frame.evaluate(() => ({ players: [...window.__sg.band.player
 console.log('after', JSON.stringify(after));
 const chord = await phones[0].frames().find(f => f.url().includes('controller.html')).textContent('#chord');
 console.log('phone0 chord bar:', chord);
+// the drum sequencer: phone 1 picks drums, switches to Sequence, paints a beat; the screen should play it
+{
+  const ph = phones[1];
+  const pf = ph.frames().find(f => f.url().includes('controller.html'));
+  await pf.click('.inst[data-id="drums"]');
+  await pf.click('.modes button:has-text("Sequence")');
+  await frame.evaluate(() => { const e = window.__sg.engine; window.__drums = 0; const d = e.drum; e.drum = (...a) => { window.__drums++; return d(...a); }; });
+  for (const [s, d] of [[0, 0], [4, 0], [8, 0], [12, 0], [2, 1], [10, 1], [6, 3], [14, 3]]) await pf.click(`.cell[data-s="${s}"][data-d="${d}"]`);
+  await screen.waitForTimeout(3500);
+  const id = await ph.evaluate(() => localStorage.getItem('sg-id'));
+  const seq = await frame.evaluate(id => ({ pattern: window.__sg.band.pattern(id), drums: window.__drums }), id);
+  const lit = await pf.$$eval('.cell.on', cs => cs.length);
+  console.log('sequencer', JSON.stringify(seq), 'cells lit on phone', lit);
+  if (seq.pattern.filter(Boolean).length !== 8 || lit !== 8) errs.push('the sequencer pattern did not reach the screen and back');
+  if (!(seq.drums > 0)) errs.push('the sequencer pattern never played');
+  await ph.screenshot({ path: `${OUT}/sg-seq.png` });
+  // the screen reloads: its players start fresh with no loops, and the phone must show that
+  await screen.reload();
+  await screen.waitForTimeout(3000);
+  const stale = await pf.$$eval('.cell.on', cs => cs.length);
+  console.log('after a screen reload, cells lit on phone', stale);
+  if (stale !== 0) errs.push('the phone still shows a loop the screen forgot');
+}
 await screen.screenshot({ path: `${OUT}/sg-screen.png` });
 await phones[0].screenshot({ path: `${OUT}/sg-phone.png` });
 if (after.stats.notes <= before.stats.notes) errs.push('no new notes: the taps never reached the game');
