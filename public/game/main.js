@@ -44,7 +44,7 @@ const band = createBand({
     // scheduled ahead, so phones can wait and light it on time instead of early.
     const at = Math.round(performance.timeOrigin + b.at * 1000 + (ac.outputLatency || ac.baseLatency || 0) * 1000);
     // live: the sound is on, so phones pulse with it (before the first click, beats tick in silence)
-    if (vn.players.length) vn.toPhone('*', { k: 'beat', b: b.beat, chord: b.chord, next: b.next, prog: b.progression, at, live: ac.state === 'running' });
+    if (vn.players.length) vn.toPhone('*', { k: 'beat', b: b.beat, chord: b.chord, next: b.next, prog: b.progression, bpm: b.bpm, at, live: ac.state === 'running' });
   },
 });
 

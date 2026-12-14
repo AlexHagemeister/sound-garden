@@ -8,12 +8,18 @@ export const STEPS_PER_BAR = 16;
 export const BARS_PER_CHORD = 2;
 export const STEPS_PER_CHORD = STEPS_PER_BAR * BARS_PER_CHORD;
 
-// Note names for display, one spelling per pitch class.
+// Note names for display. A key spells its notes the way its key signature does: the minor
+// keys A, E, B, F♯, C♯ and G♯ with sharps, the rest (D, G, C, F, B♭, E♭) with flats.
+export const HOME = 2;   // the progressions are written in D
 export const NOTE_NAMES = ['C', 'D♭', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
+export const SHARP_NAMES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
+const SHARP_KEYS = new Set([9, 4, 11, 6, 1, 8]);
+/** The name of pitch class `pc` in the key whose home note is `key`. */
+export const spell = (pc, key) => (SHARP_KEYS.has(key) ? SHARP_NAMES : NOTE_NAMES)[pc];
 
 // A chord: its root, its quality (for the name), its tones (what pads, choir and arp
 // may voice) and its safe scale (the five notes taps land on).
-const chord = (root, q, tones, scale) => ({ name: NOTE_NAMES[root] + q, root, q, tones, scale });
+const chord = (root, q, tones, scale, key = HOME) => ({ name: spell(root, key) + q, root, q, tones, scale });
 
 // The progressions, all written with D as home. song.js moves them to other keys. Every
 // one ends on A7sus4, the chord that leads home to D: when the key changes, that last
@@ -64,19 +70,18 @@ export const PROGRESSIONS = {
     A7SUS4,
   ] },
 };
-export const HOME = 2;   // the progressions are written in D
 
-/** A chord moved up by `semis` semitones (names respelled), cached so each is one object. */
+/** A chord moved from D to the key whose home note is `key`, named as that key spells it; cached. */
 const moved = new Map();
-export function transpose(c, semis) {
-  const s = ((semis % 12) + 12) % 12;
+export function transpose(c, key) {
+  const s = (((key - HOME) % 12) + 12) % 12;
   if (!s) return c;
   let byChord = moved.get(c);
   if (!byChord) moved.set(c, byChord = new Map());
-  let t = byChord.get(s);
+  let t = byChord.get(key);
   if (!t) {
     const up = pc => (pc + s) % 12;
-    byChord.set(s, t = chord(up(c.root), c.q, c.tones.map(up), c.scale.map(up)));
+    byChord.set(key, t = chord(up(c.root), c.q, c.tones.map(up), c.scale.map(up), key));
   }
   return t;
 }

@@ -188,5 +188,40 @@ test('through key, progression and tempo changes, every note is in key and on th
     assert.ok([...bpms].some(b => Math.abs(gap - 60 / b) < 1e-6), `beat ${i}: gap ${gap} s is no tempo's beat`);
   }
   // each new song starts on a beat 1, where a loop starts
-  for (const x of songs) assert.ok(beats.some(b => Math.abs(b.at - x.at) < 1e-9 && b.beat === 0), `song at ${x.at} not on a downbeat`);
+  // (songs are announced a loop ahead, so the last may start after the run ends)
+  for (const x of songs.filter(x => x.at < END - 1)) assert.ok(beats.some(b => Math.abs(b.at - x.at) < 1e-9 && b.beat === 0), `song at ${x.at} not on a downbeat`);
+});
+
+// A song that changes tempo at its first loop end (Drift at 90, 8 chords = 256 steps), then
+// at 140. Where that change lands, in seconds.
+function tempoChange() {
+  const song = createConductor(readSong(new URLSearchParams('tempos=90,140&clear=1&keyEvery=0&progressionEvery=0')));
+  const T = 256 * (60 / 90 / STEPS_PER_BEAT);
+  return { song, T };
+}
+
+test('a tap just after a tempo change lands on the new grid, even if the scheduler ran late', () => {
+  const { song, T } = tempoChange();
+  const { band, calls, set } = setup({ song });
+  for (let t = 0; t < T - 0.4; t += 0.025) { set(t); band.tick(); }   // the last tick comes 0.4 s early …
+  set(T + 0.01);                                                    // … and the next is late: a tap first
+  band.tap('p1', 'bells', 0);
+  const { at } = calls.find(c => c.fn === 'bell' && c.at > T - 0.1);
+  const six = 60 / 140 / STEPS_PER_BEAT;
+  const steps = (at - T) / six;
+  assert.ok(Math.abs(steps - Math.round(steps)) < 1e-6, `sounded ${steps.toFixed(3)} new-tempo steps after the change, off the grid`);
+  assert.ok(at >= T + 0.01 + 0.03 - 1e-9 && at < T + 0.04 + six, 'not the first step 30 ms ahead');
+});
+
+test('a new song still starts (and the garden with it) when a stalled tab skips past its start', () => {
+  // 45 s songs: the second song starts at the third loop (step 512) and is announced at the second (256)
+  const song = createConductor(readSong(new URLSearchParams('tempos=90,140&clear=45&keyEvery=0&progressionEvery=0')));
+  const six = 60 / 90 / STEPS_PER_BEAT;
+  const { band, songs, set } = setup({ song });
+  for (let t = 0; t < 256 * six - 1; t += 0.025) { set(t); band.tick(); }
+  set(512 * six + 2); band.tick();   // the tab was hidden over both
+  const at = songs.find(x => x.step === 512);
+  assert.ok(at, 'no new song');
+  assert.equal(at.bpm, 140);
+  assert.equal(band.bpm, 140);
 });

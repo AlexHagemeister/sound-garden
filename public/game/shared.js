@@ -7,7 +7,8 @@
 //   { k: 'xy', i, ph: 's'|'m'|'e', x, y }  XY surface: start / move / end, x and y in 0..1 (y up = 1)
 // piece → phone (vn.toPhone):
 //   { k: 'hi', i }                         your starting instrument
-//   { k: 'beat', b, chord, next, prog }    every beat: beat in bar (0..3), current and next chord names, the progression's title
+//   { k: 'beat', b, chord, next, prog, bpm } every beat: beat in bar (0..3), current and next chord names,
+//                                          the progression's title, the tempo
 
 // Tempo, key and chords live in song.js (the knobs) and music.js (the progressions).
 

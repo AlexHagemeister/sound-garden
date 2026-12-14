@@ -144,7 +144,8 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300 } = {}) {
   }
 
   // ---- events from the band ------------------------------------------------------------
-  function event(ev) { pending.push(ev); }
+  // a new song: start fading FADE early, so the wipe lands on its first beat
+  function event(ev) { pending.push(ev.kind === 'song' ? { ...ev, at: ev.at - FADE } : ev); }
 
   function apply(ev, now) {
     if (ev.kind === 'beat') { beat = ev.beat; pulse = ev.beat === 0 ? 1 : 0.6; return; }

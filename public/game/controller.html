@@ -292,7 +292,8 @@
         const b = document.createElement('b');
         b.textContent = String(d.chord ?? '').slice(0, 12);
         $('#chord').append(b, document.createTextNode(d.next ? `next ${String(d.next).slice(0, 12)}` : ''));
-        $('#prog').textContent = String(d.prog ?? '').slice(0, 16);   // which progression is playing
+        // which progression is playing, and how fast
+        $('#prog').textContent = [String(d.prog ?? '').slice(0, 16), Number(d.bpm) > 0 ? `${Math.round(d.bpm)} bpm` : ''].filter(Boolean).join(' · ');
       }
     });
   </script>

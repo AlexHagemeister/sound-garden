@@ -29,6 +29,7 @@ export function createBand({ engine, clock, rng = Math.random, song = createCond
   const sixOf = bpm => 60 / bpm / STEPS_PER_BEAT;
   let seg = { step: 0, t0: 0, six: sixOf(song.loopAt(0).bpm), bpm: song.loopAt(0).bpm };
   let prevSeg = null;
+  let announced = 0;              // the newest song onSong has told about
   let nextStep = 0;
   let running = false;
   let lastPlayerNote = -Infinity;
@@ -56,6 +57,7 @@ export function createBand({ engine, clock, rng = Math.random, song = createCond
     const bpm = song.loopAt(0).bpm;
     seg = { step: 0, t0: at, six: sixOf(bpm), bpm };
     prevSeg = null;
+    announced = 0;
     nextStep = 0;
     running = true;
   }
@@ -68,14 +70,12 @@ export function createBand({ engine, clock, rng = Math.random, song = createCond
     if (stepTime(nextStep) < now - 0.5) {
       nextStep = gridStep(now);
       const bpm = song.loopAt(nextStep).bpm;   // skipped over a tempo change: catch up
-      if (bpm !== seg.bpm) changeTempo(nextStep, bpm);
+      if (bpm !== seg.bpm) changeTempo(nextStep, bpm);   // (the loop below announces a skipped song)
     }
     while (stepTime(nextStep) < now + LOOKAHEAD) {
       const loop = song.loopAt(nextStep);
       if (loop.start === nextStep && loop.bpm !== seg.bpm) changeTempo(nextStep, loop.bpm);
-      if (loop.start === nextStep && loop.newSong) {
-        onSong({ at: stepTime(nextStep), step: nextStep, bpm: loop.bpm, key: song.keyName(loop), progression: loop.progression, index: loop.song });
-      }
+      announceSongs(loop);
       scheduleStep(nextStep, stepTime(nextStep));
       nextStep++;
     }
@@ -87,6 +87,36 @@ export function createBand({ engine, clock, rng = Math.random, song = createCond
       const n = gridStep(now + 0.05);
       const at = audioAt(stepTime(n));
       if (at != null) bed = engine.padVoice(voicing(song.chordAt(n), 60, 4), at, { dest: engine.strips.bed, bright: 0.32, level: 0.85, attack: 2.4 });
+    }
+  }
+
+  /**
+   * Say when a new song starts, a loop ahead: the tempo holds until then, so its time is
+   * known exactly, and the garden can start fading early. A song skipped over by a stall
+   * is announced as soon as the band catches up.
+   */
+  function announceSongs(loop) {
+    const following = song.loopAt(loop.start + loop.len);
+    for (const l of [loop, following]) {
+      if (l.song <= announced) continue;
+      announced = l.song;
+      onSong({ at: stepTime(l.start), step: l.start, bpm: l.bpm, key: song.keyName(l), progression: song.title(l), index: l.song });
+    }
+  }
+
+  /**
+   * Make the grid's tempo right up to LOOKAHEAD from now, without playing anything, so a tap
+   * placed before the next tick lands on the new grid even if the scheduler is running late.
+   */
+  function tempoUpTo(now) {
+    let n = nextStep;
+    for (;;) {
+      const loop = song.loopAt(n);
+      const s = loop.start === n ? n : loop.start + loop.len;   // the next loop start at or after n
+      if (stepTime(s) >= now + LOOKAHEAD) return;
+      const bpm = song.loopAt(s).bpm;
+      if (bpm !== seg.bpm) changeTempo(s, bpm);
+      n = s + 1;
     }
   }
 
@@ -104,7 +134,7 @@ export function createBand({ engine, clock, rng = Math.random, song = createCond
     const chord = song.chordAt(n);
     if (n % STEPS_PER_CHORD === 0) changeChord(n, t, at, chord);
     if (n % STEPS_PER_BEAT === 0) {
-      onBeat({ at: t, beat: (n / STEPS_PER_BEAT) % 4, bar: Math.floor(n / STEPS_PER_BAR), chord: chord.name, next: song.nextChordAt(n).name, progression: song.title(song.loopAt(n)) });
+      onBeat({ at: t, beat: (n / STEPS_PER_BEAT) % 4, bar: Math.floor(n / STEPS_PER_BAR), chord: chord.name, next: song.nextChordAt(n).name, progression: song.title(song.loopAt(n)), bpm: segFor(n).bpm });
     }
     // arpeggiators
     for (const pl of players.values()) {
@@ -208,6 +238,7 @@ export function createBand({ engine, clock, rng = Math.random, song = createCond
     if (!pl || !def || def.mode !== 'grid' || !(pad >= 0 && pad < padCount(def))) return;
     pl.inst = inst;
     const now = clock.now();
+    if (running) tempoUpTo(now);
     lastPlayerNote = now;
     let n = gridStep(now + 0.03, inst === 'bass' ? 2 : 1);
     // no machine-gunning: the same pad once per step, at most three notes per step
@@ -230,7 +261,7 @@ export function createBand({ engine, clock, rng = Math.random, song = createCond
     }
     if (inst === 'bells') { m = scaleNote(chord, 64, pad); if (at != null) engine.bell(m, at, { pan: pl.pan }); }
     else if (inst === 'pluck') { m = scaleNote(chord, 55, pad); if (at != null) engine.pluck(m, at, { pan: pl.pan }); }
-    else if (inst === 'bass') { m = bassNote(chord, pad); if (at != null) engine.bass(m, at, { owner: id }); }
+    else if (inst === 'bass') { m = bassNote(chord, pad); if (at != null) engine.bass(m, at, { owner: id, len: segFor(n).six * STEPS_PER_BEAT * 0.95 }); }
     onVisual({ kind: 'note', inst, pid: id, color: pl.color, pitch: pitch01(inst, m), at: t });
   }
 
@@ -240,6 +271,7 @@ export function createBand({ engine, clock, rng = Math.random, song = createCond
     const def = INST[inst];
     if (!pl || !def || def.mode !== 'xy') return;
     const now = clock.now();
+    if (running) tempoUpTo(now);
     x = clamp01(x); y = clamp01(y);
     if (ph === 'e') { if (pl.held?.inst === inst) letGo(pl, now); return; }
     lastPlayerNote = now;

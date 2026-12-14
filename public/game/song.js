@@ -7,7 +7,7 @@
 //
 // Time here is counted in grid steps (sixteenth notes), which is what the band plays
 // on. Changes land only where a loop of the progression starts over.
-import { PROGRESSIONS, HOME, STEPS_PER_BEAT, STEPS_PER_CHORD, NOTE_NAMES, transpose } from './music.js';
+import { PROGRESSIONS, HOME, STEPS_PER_BEAT, STEPS_PER_CHORD, spell, transpose } from './music.js';
 
 // A cycle steps through `values`, starting at `start`, `step` places at a time (wrapping
 // round), or picks at random (never the same twice running) with order 'random'. Its
@@ -89,7 +89,7 @@ export function createConductor(settings = FIXED, rng = Math.random) {
       while (loops.length <= loop.index + 1) decide();
       const next = loops[loop.index + 1];
       const src = PROGRESSIONS[loop.progression].chords;
-      loop.chords = src.map((c, i) => transpose(c, (i === src.length - 1 ? next.key : loop.key) - HOME));
+      loop.chords = src.map((c, i) => transpose(c, i === src.length - 1 ? next.key : loop.key));
     }
     return loop.chords;
   }
@@ -115,21 +115,26 @@ export function createConductor(settings = FIXED, rng = Math.random) {
     /** The chord after the one sounding at step n. */
     nextChordAt: n => chordAt((Math.floor(Math.max(0, n) / STEPS_PER_CHORD) + 1) * STEPS_PER_CHORD),
     /** e.g. "G minor" */
-    keyName: loop => `${NOTE_NAMES[loop.key]} ${loop.mode}`,
+    keyName: loop => `${spell(loop.key, loop.key)} ${loop.mode}`,
     /** e.g. "Sky" */
     title: loop => PROGRESSIONS[loop.progression].title,
     get settings() { return settings; },
   };
 }
 
-/** A repeatable random number generator, for ?seed= and the tests. */
+/** A repeatable random number generator (mulberry32), for ?seed= and the tests. */
 export function seeded(seed) {
-  let s = Math.floor(Math.abs(Number(seed) || 1)) % 2 ** 31 || 1;
-  return () => ((s = (s * 1103515245 + 12345) % 2 ** 31) / 2 ** 31);
+  let a = Math.floor(Math.abs(Number(seed) || 1)) >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
 }
 
 const LETTERS = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
-/** "D", "Bb", "F#", "E♭" → pitch class, or null. */
+/** "D", "Bb", "F♯", "E♭" (or "F#", which a URL needs as F%23) → pitch class, or null. */
 export function keyFromName(s) {
   const m = /^([A-Ga-g])([b♭#♯]?)$/.exec(String(s ?? '').trim());
   if (!m) return null;
@@ -142,7 +147,8 @@ export function keyFromName(s) {
  *   ?tempo=100              where it starts       ?tempos=80,100,120   the values to cycle
  *   ?tempoStep=3            places per move       ?tempoEvery=2        how many loops/songs per move (0 never)
  *   ?tempoClock=loop|song   what it counts        ?tempoOrder=random   pick at random instead of stepping
- * keys by name (?key=G, ?keys=D,G,C), progressions by name (?progression=sky, ?progressions=sky,lament).
+ * keys by name (?key=G, ?keys=D,Bb,G, sharps as ♯ or %23: ?key=F%23), progressions by name
+ * (?progression=sky, ?progressions=sky,lament).
  * ?clear=<seconds> is how long a song lasts (0: one song forever).
  * Anything that doesn't parse is ignored.
  */
@@ -165,7 +171,11 @@ export function readSong(params, base = SONG) {
     const start = params.get(name);
     if (start != null) {
       const v = parse(start.trim());
-      if (v != null) { if (!next.values.includes(v)) next.values = [...next.values, v]; next.start = v; }
+      if (v != null) {
+        // a start that isn't in the list joins it, in order if the list is numbers (?tempo=95)
+        if (!next.values.includes(v)) next.values = [...next.values, v].sort((a, b) => (typeof a === 'number' && typeof b === 'number' ? a - b : 0));
+        next.start = v;
+      }
     }
     const int = k => { const raw = params.get(name + k); const n = Number(raw); return raw?.trim() && Number.isInteger(n) ? n : null; };
     if (int('Step') != null) next.step = int('Step');

@@ -115,3 +115,24 @@ test('URL settings: lists, starts, steps, clocks, and junk ignored', () => {
   assert.equal(keyFromName('c#'), 1);
   assert.equal(keyFromName('X'), null);
 });
+
+test('keys are spelled the way their key signatures spell them', () => {
+  const song = createConductor(readSong(new URLSearchParams('keyEvery=1&progressionEvery=0&clear=0')));
+  const ls = loops(song, 12);
+  assert.deepEqual(ls.map(l => song.keyName(l)), [
+    'D minor', 'G minor', 'C minor', 'F minor', 'B♭ minor', 'E♭ minor',
+    'G♯ minor', 'C♯ minor', 'F♯ minor', 'B minor', 'E minor', 'A minor',
+  ]);
+  // the chord leading into F♯ minor is C♯7sus4, and F♯ minor's chords use sharps
+  const intoFsharp = ls[7];
+  assert.equal(song.chordAt(intoFsharp.start + intoFsharp.len - 1).name, 'C♯7sus4');
+  assert.equal(song.chordAt(ls[8].start + STEPS_PER_CHORD).name, 'Dmaj9');   // Drift's VI in F♯ minor
+  assert.equal(song.chordAt(ls[6].start + STEPS_PER_CHORD).name, 'Emaj9');   // and in G♯ minor
+});
+
+test('a start tempo that is not in the list joins it in order', () => {
+  const s = readSong(new URLSearchParams('tempo=95'));
+  assert.deepEqual(s.cycles.tempo.values, [80, 90, 95, 100, 110, 120, 130, 140]);
+  const song = createConductor({ ...s, seconds: 1 });
+  assert.deepEqual(loops(song, 3).map(l => l.bpm), [95, 110, 130]);
+});
