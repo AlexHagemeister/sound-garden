@@ -70,7 +70,7 @@ Changes from the original:
 - `game/main.js`: a click or keypress on the screen starts the audio, and each
   beat sent to the phones says when it will sound (`at`), so their beat dots light
   on time instead of early. Each beat also says whether the sound is on (`live`).
-- Drum sequencer (`exp/songs`): a Pads | Sequence switch on the drums. Sequence
+- Drum sequencer: a Pads | Sequence switch on the drums. Sequence
   is a two-bar loop of eighth notes, nine drums with kick and snare at the
   bottom; tap or drag to paint. The screen plays each player's pattern on its own
   grid (`game/band.js` `seqSet`/`seqClear`/`pattern`), so it's exactly in time and
@@ -91,7 +91,7 @@ Changes from the original:
   shows the key and tempo the band says are playing.
   Players' plants stay about 10 seconds once grown (or let go), then fade away
   over 4, so new notes always show; only the ambient meadow piles up.
-- The song cycle (new `game/song.js`, on the `exp/songs` branch). The original
+- The song cycle (new `game/song.js`). The original
   plays one 8-chord loop in D minor at 90 bpm forever. Now the key walks down the
   circle of fifths (one step every 2 loops), the progression takes turns among five
   (`game/music.js`: the original Drift plus Sky, Lament, Dorian and Pendulum,
