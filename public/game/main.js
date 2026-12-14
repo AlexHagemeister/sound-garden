@@ -1,14 +1,18 @@
 // Sound Garden: every phone is an instrument, the projector is the band and the garden.
 import vn from '/sdk/vibenight.js';
-import { BPM, INST } from './shared.js';
+import { INST } from './shared.js';
 import { createEngine } from './audio.js';
 import { createBand } from './band.js';
+import { createConductor, readSong, seeded } from './song.js';
 import { createGarden } from './garden.js';
 
 const params = new URLSearchParams(location.search);
 const c = vn.canvas({ background: '#04061a' });
 const ac = vn.audio();
-const engine = createEngine(ac, { bpm: BPM });
+// The song cycle: SONG in song.js, with anything the URL sets (?clear=, ?tempos=, ?key= …).
+// ?seed=<n> makes the random choices repeatable.
+const song = createConductor(readSong(params), params.has('seed') ? seeded(params.get('seed')) : Math.random);
+const engine = createEngine(ac, { bpm: song.loopAt(0).bpm });
 
 // Song time runs on the performance clock; audio is scheduled by mapping it onto
 // the AudioContext clock (smoothed, because currentTime moves in render quanta).
@@ -24,23 +28,23 @@ const clock = {
   toAudio: t => (offset == null ? null : Math.max(ac.currentTime, t + offset)),
 };
 
-// ?clear=<seconds> sets how often the garden starts over (default 5 minutes, 0 never; junk means the default).
-const clearParam = Number(params.get('clear') ?? NaN);
-const clearEvery = params.get('clear')?.trim() && Number.isFinite(clearParam) && clearParam >= 0 ? clearParam : 300;
-const garden = createGarden(c, { clearEvery });
+// The garden starts over when a new song does (?clear=<seconds> sets how long a song is,
+// read by readSong), so it keeps no clock of its own.
+const garden = createGarden(c, { clearEvery: 0 });
 garden.seedGarden();
 
 const band = createBand({
-  engine, clock,
+  engine, clock, song,
   onVisual: ev => garden.event(ev),
   onChord: ch => garden.event({ kind: 'chord', ...ch }),
+  onSong: sg => garden.event({ kind: 'song', ...sg }),
   onBeat: b => {
     garden.event({ kind: 'beat', ...b });
     // at: when this beat leaves the speakers (epoch ms, this machine). The beat is
     // scheduled ahead, so phones can wait and light it on time instead of early.
     const at = Math.round(performance.timeOrigin + b.at * 1000 + (ac.outputLatency || ac.baseLatency || 0) * 1000);
     // live: the sound is on, so phones pulse with it (before the first click, beats tick in silence)
-    if (vn.players.length) vn.toPhone('*', { k: 'beat', b: b.beat, chord: b.chord, next: b.next, at, live: ac.state === 'running' });
+    if (vn.players.length) vn.toPhone('*', { k: 'beat', b: b.beat, chord: b.chord, next: b.next, prog: b.progression, bpm: b.bpm, at, live: ac.state === 'running' });
   },
 });
 

@@ -7,10 +7,10 @@
 //   { k: 'xy', i, ph: 's'|'m'|'e', x, y }  XY surface: start / move / end, x and y in 0..1 (y up = 1)
 // piece → phone (vn.toPhone):
 //   { k: 'hi', i }                         your starting instrument
-//   { k: 'beat', b, chord, next }          every beat: beat in bar (0..3), current and next chord names
+//   { k: 'beat', b, chord, next, prog, bpm } every beat: beat in bar (0..3), current and next chord names,
+//                                          the progression's title, the tempo
 
-export const BPM = 90;
-export const KEY_NAME = 'D minor';
+// Tempo, key and chords live in song.js (the knobs) and music.js (the progressions).
 
 // mode 'grid': cols × rows pads, pad 0 bottom-left, rising to the right then up.
 // mode 'xy': a held surface; x and y shape the sound while you hold.
