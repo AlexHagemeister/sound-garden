@@ -103,5 +103,13 @@ Changes from the original:
   holds the tempo or key; `game/main.js` builds the song from the URL. The
   progression's name shows in the screen's header and, via the beat message
   (`prog`), on each phone's chord bar (`game/controller.html`).
+- Breath, the transition between songs. For a new song's first 4 bars the drum loops
+  rest, so its chords and tempo can settle, then they come back on beat 1; live drum
+  taps still play. `game/song.js` holds the setting (`TRANSITION`, `?breath=<bars>`,
+  `?transition=none`) and `game/band.js` rests the loops and puts the bars left on each
+  beat (`rest`), which `game/main.js` passes on to the phones (`game/shared.js` lists it). In `game/garden.js` the new meadow sprouts plant by plant during the
+  rest while a ring fills round the moon, and light rolls across the meadow when the
+  drums return. The phone's sequencer (`game/controller.html`) dims and counts down.
+  The `?demo` drummer now plays a painted loop instead of taps, so it rests too.
 - It runs until you stop it, with no 90-second timer. The sky still warms from
   night to pre-dawn over the first 90 seconds, then stays.
