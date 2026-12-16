@@ -107,7 +107,7 @@ Changes from the original:
   rest, so its chords and tempo can settle, then they come back on beat 1; live drum
   taps still play. `game/song.js` holds the setting (`TRANSITION`, `?breath=<bars>`,
   `?transition=none`) and `game/band.js` rests the loops and puts the bars left on each
-  beat (`rest`). In `game/garden.js` the new meadow sprouts plant by plant during the
+  beat (`rest`), which `game/main.js` passes on to the phones (`game/shared.js` lists it). In `game/garden.js` the new meadow sprouts plant by plant during the
   rest while a ring fills round the moon, and light rolls across the meadow when the
   drums return. The phone's sequencer (`game/controller.html`) dims and counts down.
   The `?demo` drummer now plays a painted loop instead of taps, so it rests too.

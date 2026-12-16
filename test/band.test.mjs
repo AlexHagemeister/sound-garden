@@ -364,3 +364,29 @@ test('loops do not rest at the very first song, or when the key or progression c
   assert.equal(all[0], 0);
   for (let i = 1; i < all.length; i++) assert.ok(Math.abs(all[i] - all[i - 1] - 60 / 90) < 1e-6, `a gap at ${all[i]}`);
 });
+
+test('a long rest never swallows a short song: the loops always get its last two bars', () => {
+  // Lament is 8 bars, and with clear=1 every song is one loop of it
+  const song = createConductor(readSong(new URLSearchParams('clear=1&progressions=lament&tempos=140&keyEvery=0')));
+  const { band, calls, songs, set } = setup({ song, restBars: 8 });
+  for (let s = 0; s < 16; s += 2) band.seqSet('p1', s, 0, true);
+  for (let t = 0; t < 24 * bar140; t += 0.025) { set(t); band.tick(); }
+  for (const start of [8, 16]) {
+    const inSong = kicks(calls).filter(at => at >= start * bar140 - 1e-6 && at < (start + 8) * bar140 - 1e-6);
+    assert.equal(inSong.length, 8, `the song at bar ${start} had ${inSong.length} kicks`);
+    assert.ok(Math.abs(inSong[0] - (start + 6) * bar140) < 1e-6);
+  }
+  assert.ok(Math.abs(songs[0].rest - 6 * bar140) < 1e-6, 'the screen is told a different end');
+});
+
+test("the ambience stays back while a loop rests: no shaker of its own fills the gap", () => {
+  const shakersInRest = loop => {
+    const { song, T } = tempoChange();
+    const { band, calls, set } = setup({ song, restBars: 8 });
+    if (loop) band.seqSet('p1', 0, 0, true);
+    for (let t = 0; t < T + 8 * bar140; t += 0.025) { set(t); band.tick(); }
+    return calls.filter(c => c.fn === 'drum' && c.m === 'shaker' && c.at >= T - 1e-6).length;
+  };
+  assert.ok(shakersInRest(false) > 0, 'an empty room has its shimmer (or this test proves nothing)');
+  assert.equal(shakersInRest(true), 0);
+});

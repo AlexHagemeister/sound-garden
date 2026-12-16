@@ -48,8 +48,10 @@ export function createBand({ engine, clock, rng = Math.random, song = createCond
   /** Bars until the drum loops come back, counting the one step n is in; 0 when they aren't resting. */
   const restAt = n => {
     const loop = song.loopAt(n);
-    return loop.newSong ? Math.max(0, Math.ceil(restBars - (n - loop.start) / STEPS_PER_BAR)) : 0;
+    return loop.newSong ? Math.max(0, Math.ceil(restIn(loop) - (n - loop.start) / STEPS_PER_BAR)) : 0;
   };
+  // a short song still gets its loops: they're back for at least the last two bars of its first loop
+  const restIn = loop => Math.min(restBars, loop.len / STEPS_PER_BAR - 2);
 
   const segFor = n => (prevSeg && n < seg.step ? prevSeg : seg);
   const stepTime = n => { const g = segFor(n); return g.t0 + (n - g.step) * g.six; };
@@ -114,7 +116,7 @@ export function createBand({ engine, clock, rng = Math.random, song = createCond
     for (const l of [loop, following]) {
       if (l.song <= announced) continue;
       announced = l.song;
-      onSong({ at: stepTime(l.start), step: l.start, bpm: l.bpm, key: song.keyName(l), progression: song.title(l), index: l.song, rest: restBars * STEPS_PER_BAR * sixOf(l.bpm) });
+      onSong({ at: stepTime(l.start), step: l.start, bpm: l.bpm, key: song.keyName(l), progression: song.title(l), index: l.song, rest: restIn(l) * STEPS_PER_BAR * sixOf(l.bpm) });
     }
   }
 

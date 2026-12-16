@@ -208,5 +208,5 @@ test('a song heard of only after its rest is over still starts the garden again'
   garden.event({ kind: 'song', at: 10, rest: 8 });      // the tab was hidden through all of it
   run(4);
   assert.equal(garden.stats.notes, 0);
-  assert.ok(garden.stats.live + garden.stats.baked >= 20, 'bare ground');
+  assert.ok(garden.stats.live + garden.stats.baked >= 20, 'the fresh meadow never came');
 });
