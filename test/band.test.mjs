@@ -23,10 +23,11 @@ function fakeEngine() {
     choirVoice: (m, h, at) => { calls.push({ fn: 'choirVoice', m: [m, h], at }); return { setNotes(n, t) { calls.push({ fn: 'choirVoice.setNotes', m: n, at: t }); }, setVowel() {}, release() {} }; },
   };
   for (const fn of ['bell', 'pluck', 'bass', 'lead', 'drone', 'drum']) engine[fn] = (m, at) => calls.push({ fn, m, at });
+  engine.sweep = (at, peak, wash, o) => calls.push({ fn: 'sweep', at, peak, wash, level: o.level });
   return { engine, calls };
 }
 
-function setup({ start = 0, song, restBars } = {}) {
+function setup({ start = 0, song, restBars, riseBars, riseLevel } = {}) {
   let now = start;
   const clock = { now: () => now, toAudio: t => t };
   const { engine, calls } = fakeEngine();
@@ -35,7 +36,7 @@ function setup({ start = 0, song, restBars } = {}) {
   let seed = 42;
   const rng = () => ((seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31);
   const songs = [];
-  const band = createBand({ engine, clock, rng, song, restBars, onBeat: b => beats.push(b), onSong: x => songs.push(x) });
+  const band = createBand({ engine, clock, rng, song, restBars, riseBars, riseLevel, onBeat: b => beats.push(b), onSong: x => songs.push(x) });
   band.start(start);
   band.addPlayer({ id: 'p1', color: '#fff', index: 0 }, 'bells');
   return { band, calls, beats, songs, set: t => { now = t; } };
@@ -389,4 +390,29 @@ test("the ambience stays back while a loop rests: no shaker of its own fills the
   };
   assert.ok(shakersInRest(false) > 0, 'an empty room has its shimmer (or this test proves nothing)');
   assert.equal(shakersInRest(true), 0);
+});
+
+// ---- the noise that rises into a new song and washes out over the rest --------------------
+test('the noise rises over the old song\'s last bars, peaks on the new one\'s first beat, and is gone when the drums return', () => {
+  for (const riseBars of [1, 2, 4, 8]) {
+    const { song, T } = tempoChange();
+    const { band, calls, songs, set } = setup({ song, restBars: 4, riseBars, riseLevel: 0.5 });
+    for (let t = 0; t < T + 6 * bar140; t += 0.025) { set(t); band.tick(); }
+    const sweeps = calls.filter(c => c.fn === 'sweep');
+    assert.equal(sweeps.length, 1, 'once per song change');
+    const [s] = sweeps;
+    assert.ok(Math.abs(s.peak - T) < 1e-6 && Math.abs(s.peak - songs[0].at) < 1e-6, `peaked at ${s.peak}, not ${T}`);
+    assert.ok(Math.abs(s.at - (T - riseBars * 4 * (60 / 90))) < 1e-6, `rose from ${s.at}`);
+    assert.ok(Math.abs(s.wash - 4 * bar140) < 1e-6, `washed out over ${s.wash}`);
+    assert.equal(s.level, 0.5);
+  }
+});
+
+test('no noise inside a song, or when it is turned off', () => {
+  const inside = setup({ song: createConductor(readSong(new URLSearchParams('clear=0&keyEvery=1&progressionEvery=1'))), restBars: 4, riseBars: 4 });
+  for (let t = 0; t < 100; t += 0.025) { inside.set(t); inside.band.tick(); }
+  const { song, T } = tempoChange();
+  const off = setup({ song, restBars: 4, riseBars: 0 });
+  for (let t = 0; t < T + 2; t += 0.025) { off.set(t); off.band.tick(); }
+  assert.equal([...inside.calls, ...off.calls].filter(c => c.fn === 'sweep').length, 0);
 });
