@@ -42,7 +42,7 @@ npm run test:all # both, as CI runs them
 - Breath, the transition between songs: the drum loops rest for the new song's first 4 bars, then come back on
   beat 1. Live drum taps still play. A soft noise rises over the old song's last 4 bars, peaks on the new song's
   first beat and washes out during the rest. A ring fills round the moon, the new meadow sprouts, and phones count down.
-  `?breath=<bars>` sets the length (1 to 8, always leaving the loops two bars of the shortest progression), `?rise=<bars>` the noise's rise (0 to 8, 0 is no noise) and `?riseLevel=` its loudness (0 to 2, default 1);
+  `?breath=<bars>` sets the length (1 to 8, always leaving the loops two bars of the shortest progression), `?rise=<bars>` the noise's rise (0 to 8, 0 is no noise) and `?riseLevel=` its loudness (0 to 2, default 0.5);
   `?transition=none` turns it all off. The knob is `TRANSITION` in
   `public/game/song.js`. To hear it soon: `/?demo&clear=1&progressions=lament` changes song every 14 to 24 s.
 - `/play?pulse` on a phone brings back the playing surface's beat pulse (off by default: it read as out of step).

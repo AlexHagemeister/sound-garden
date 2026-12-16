@@ -147,7 +147,7 @@ test('the transition can be set from the URL, and nonsense is ignored', () => {
   const all = q => readTransition(new URLSearchParams(q));
   assert.equal(all('rise=2').rise, 2);
   assert.equal(all('rise=0').rise, 0);
-  assert.equal(all('riseLevel=0.5').riseLevel, 0.5);
+  assert.equal(all('riseLevel=1.5').riseLevel, 1.5);
   assert.equal(all('transition=none').rise, 0, 'none means no noise either');
   for (const q of ['rise=x', 'rise=9', 'rise=-1', 'riseLevel=3', 'riseLevel=', 'riseLevel=loud']) assert.deepEqual(all(q), all(''), q);
 });

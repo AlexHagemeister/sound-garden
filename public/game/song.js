@@ -32,7 +32,7 @@ export const SONG = {
 //           tempo can settle before the beat comes back (on beat 1 of a bar). A soft noise
 //           swells over the old song's last `rise` bars, peaks on the new song's first beat,
 //           and washes out while the drums rest. `riseLevel` is how loud it is.
-export const TRANSITION = { type: 'breath', bars: 4, rise: 4, riseLevel: 1 };
+export const TRANSITION = { type: 'breath', bars: 4, rise: 4, riseLevel: 0.5 };
 
 /**
  * TRANSITION with anything the URL sets: ?transition=none|breath, ?breath=<bars> and ?rise=<bars>
