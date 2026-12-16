@@ -1,6 +1,7 @@
 // Headless smoke test: one screen and two phones join, tap and drag, and the
 // garden should count the notes. Needs Google Chrome; starts its own server.
-//   npm run e2e        (screenshots go to $OUT, default /tmp: sg-screen.png, sg-phone.png, sg-seq.png)
+//   npm run e2e        (screenshots go to $OUT, default /tmp: sg-screen.png, sg-phone.png, sg-seq.png,
+//                   and sg-rest.png, sg-rest-phone.png, sg-back.png for a song change)
 // URL=http://host:port points it at a running server instead. Exits 1 on any page error, or if
 // the taps grew no notes.
 
@@ -74,6 +75,42 @@ console.log('phone0 chord bar:', chord);
   if (stale !== 0) errs.push('the phone still shows a loop the screen forgot');
 }
 await screen.screenshot({ path: `${OUT}/sg-screen.png` });
+// a song change: the drum loops rest, screen and phone count down, and the drums come back.
+// Lament at 140 is the shortest loop, so ?clear=1 changes song about 14 s in, with a 7 s rest.
+{
+  const ph = phones[1];
+  const pf = ph.frames().find(f => f.url().includes('controller.html'));
+  await screen.goto(B + '/?clear=1&progressions=lament&tempos=140');
+  await screen.waitForTimeout(1500);
+  await screen.mouse.click(800, 450);
+  const fr = screen.frames().find(f => f.url().includes('/game/index.html'));
+  // when each drum loop hit and each beat sounds, in song time
+  await fr.evaluate(() => { const { engine: e, ac, clock } = window.__sg; window.__hits = []; const d = e.drum; e.drum = (name, at, o) => { if (name === 'kick') window.__hits.push(clock.now() + at - ac.currentTime); return d(name, at, o); }; window.__sweeps = []; const sw = e.sweep; e.sweep = (at, peak, wash, o) => { window.__sweeps.push({ rise: peak - at, wash, peak: clock.now() + peak - ac.currentTime }); return sw(at, peak, wash, o); }; });
+  for (const s of [0, 2, 4, 6, 8, 10, 12, 14]) await pf.click(`.cell[data-s="${s}"][data-d="0"]`);
+  try {
+    await pf.waitForSelector('.seq.rest', { timeout: 20000 });
+    const t0 = Date.now();
+    await screen.waitForTimeout(3400);
+    const tip = await pf.textContent('#tip .txt');
+    await screen.screenshot({ path: `${OUT}/sg-rest.png` });
+    await ph.screenshot({ path: `${OUT}/sg-rest-phone.png` });
+    await pf.waitForSelector('.seq:not(.rest)', { timeout: 12000 });
+    const rested = Date.now() - t0;
+    await screen.waitForTimeout(350);
+    await screen.screenshot({ path: `${OUT}/sg-back.png` });
+    await screen.waitForTimeout(1500);
+    const { hits, sweeps } = await fr.evaluate(() => ({ hits: window.__hits, sweeps: window.__sweeps }));
+    const gap = Math.max(...hits.slice(1).map((h, i) => h - hits[i]));
+    console.log(`song change: phone said "${tip}", dimmed ${rested} ms; longest gap between kicks ${gap.toFixed(2)} s (${hits.length} kicks)`);
+    if (!/drums back in \d/.test(tip)) errs.push('the phone did not count down the rest');
+    if (Math.abs(gap - (16 + 1) * (60 / 140)) > 0.1) errs.push(`the drum loop should rest 4 bars (a 7.29 s gap), not ${gap.toFixed(2)} s`);
+    // the noise rises for 4 bars, peaks on the new song's first beat (one beat after the last kick) and washes out over the rest
+    const sw = sweeps[0];
+    const last = hits.filter(h => h < (sw?.peak ?? 0) - 0.1).pop();
+    console.log('noise', JSON.stringify(sw), 'peaks', sw ? (sw.peak - last).toFixed(2) : '-', 's after the last kick');
+    if (!sw || Math.abs(sw.rise - 6.86) > 0.1 || Math.abs(sw.wash - 6.86) > 0.1 || Math.abs(sw.peak - last - 60 / 140) > 0.1) errs.push('the noise between songs is missing or mistimed');
+  } catch (e) { errs.push('song change: ' + e.message.split('\n')[0]); }
+}
 await phones[0].screenshot({ path: `${OUT}/sg-phone.png` });
 if (after.stats.notes <= before.stats.notes) errs.push('no new notes: the taps never reached the game');
 console.log('errors:', errs.length ? errs : 'none');

@@ -23,10 +23,11 @@ function fakeEngine() {
     choirVoice: (m, h, at) => { calls.push({ fn: 'choirVoice', m: [m, h], at }); return { setNotes(n, t) { calls.push({ fn: 'choirVoice.setNotes', m: n, at: t }); }, setVowel() {}, release() {} }; },
   };
   for (const fn of ['bell', 'pluck', 'bass', 'lead', 'drone', 'drum']) engine[fn] = (m, at) => calls.push({ fn, m, at });
+  engine.sweep = (at, peak, wash, o) => calls.push({ fn: 'sweep', at, peak, wash, level: o.level });
   return { engine, calls };
 }
 
-function setup({ start = 0, song } = {}) {
+function setup({ start = 0, song, restBars, riseBars, riseLevel } = {}) {
   let now = start;
   const clock = { now: () => now, toAudio: t => t };
   const { engine, calls } = fakeEngine();
@@ -35,7 +36,7 @@ function setup({ start = 0, song } = {}) {
   let seed = 42;
   const rng = () => ((seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31);
   const songs = [];
-  const band = createBand({ engine, clock, rng, song, onBeat: b => beats.push(b), onSong: x => songs.push(x) });
+  const band = createBand({ engine, clock, rng, song, restBars, riseBars, riseLevel, onBeat: b => beats.push(b), onSong: x => songs.push(x) });
   band.start(start);
   band.addPlayer({ id: 'p1', color: '#fff', index: 0 }, 'bells');
   return { band, calls, beats, songs, set: t => { now = t; } };
@@ -300,4 +301,118 @@ test('a looping pattern grows plants even with nothing on the bars\' first steps
   const loopPlants = visuals.filter(v => v.kind === 'drum' && v.pid === 'p1');
   assert.ok(loopPlants.length >= 2, 'the loop grew nothing');
   assert.ok(loopPlants.every(v => v.loop), 'a loop\'s plants should say they come from the loop');
+});
+
+// ---- breath: drum loops rest while a new song settles in ---------------------------------
+// The first song is Drift at 90 (256 steps); the next starts at T, at 140.
+const RESTS = [1, 2, 4];
+const bar140 = 4 * (60 / 140);
+const kicks = calls => calls.filter(c => c.fn === 'drum' && c.m === 'kick').map(c => c.at);
+
+for (const restBars of RESTS) {
+  test(`at a new song the drum loops rest exactly ${restBars} bar(s), then come back on the beat at the new tempo`, () => {
+    const { song, T } = tempoChange();
+    const { band, calls, beats, songs, set } = setup({ song, restBars });
+    for (let s = 0; s < 16; s += 2) band.seqSet('p1', s, 0, true);   // a kick on every beat
+    for (let t = 0; t < T + (restBars + 2) * bar140; t += 0.025) { set(t); band.tick(); }
+    const all = kicks(calls);
+    const back = T + restBars * bar140;
+    assert.ok(all.some(at => Math.abs(at - (T - 60 / 90)) < 1e-6), 'the old song lost its last beat');
+    assert.deepEqual(all.filter(at => at > T - 1e-6 && at < back - 1e-6), [], 'a loop played during the rest');
+    const after = all.filter(at => at >= back - 1e-6);
+    assert.ok(Math.abs(after[0] - back) < 1e-6, `came back at ${after[0]}, not ${back}`);
+    assert.ok(Math.abs(after[1] - after[0] - 60 / 140) < 1e-6, 'not at the new tempo');
+    // the countdown the phones show: whole bars left, down to 0 on the beat the loops return
+    const counts = beats.filter(b => b.at >= T - 1e-6 && b.at <= back + 1e-6).map(b => b.rest);
+    assert.deepEqual(counts, [...Array.from({ length: restBars * 4 }, (_, i) => restBars - Math.floor(i / 4)), 0]);
+    assert.ok(Math.abs(songs[0].at + songs[0].rest - back) < 1e-6, 'the screen is told a different end');
+  });
+}
+
+test('after a four-bar rest a loop starts over from its own first step', () => {
+  const { song, T } = tempoChange();
+  const { band, calls, set } = setup({ song, restBars: 4 });
+  band.seqSet('p1', 0, 0, true);
+  band.seqSet('p1', 8, 1, true);     // snare opens the second bar
+  for (let t = 0; t < T + 6 * bar140; t += 0.025) { set(t); band.tick(); }
+  const first = calls.filter(c => c.fn === 'drum' && ['kick', 'snare'].includes(c.m) && c.at >= T - 1e-6)[0];
+  assert.equal(first.m, 'kick');
+});
+
+test('during the rest live drum taps still sound, and loops can be edited and are kept', () => {
+  const { song, T } = tempoChange();
+  const { band, calls, set } = setup({ song, restBars: 4 });
+  band.seqSet('p1', 0, 0, true);
+  for (let t = 0; t < T + bar140; t += 0.025) { set(t); band.tick(); }
+  const n = calls.length;
+  band.tap('p1', 'drums', 1);
+  assert.equal(calls.slice(n).filter(c => c.fn === 'drum' && c.m === 'snare').length, 1, 'a live tap was swallowed');
+  band.seqSet('p1', 4, 2, true);
+  assert.deepEqual([band.pattern('p1')[0], band.pattern('p1')[4]], [1, 4]);
+  for (let t = T + bar140; t < T + 6 * bar140; t += 0.025) { set(t); band.tick(); }
+  const clap = calls.find(c => c.fn === 'drum' && c.m === 'clap');
+  assert.ok(Math.abs(clap.at - (T + 4.5 * bar140)) < 1e-6, 'the edit is not in the loop that came back');
+});
+
+test('loops do not rest at the very first song, or when the key or progression changes inside a song', () => {
+  const song = createConductor(readSong(new URLSearchParams('clear=0&keyEvery=1&progressionEvery=1')));
+  const { band, calls, beats, set } = setup({ song, restBars: 4 });
+  for (let s = 0; s < 16; s += 2) band.seqSet('p1', s, 0, true);
+  const END = 100;                   // crosses two loop starts at 90 bpm
+  for (let t = 0; t < END; t += 0.025) { set(t); band.tick(); }
+  assert.ok(new Set(beats.map(b => b.progression)).size >= 2, 'no progression change in the run');
+  const all = kicks(calls);
+  assert.equal(all[0], 0);
+  for (let i = 1; i < all.length; i++) assert.ok(Math.abs(all[i] - all[i - 1] - 60 / 90) < 1e-6, `a gap at ${all[i]}`);
+});
+
+test('a long rest never swallows a short song: the loops always get its last two bars', () => {
+  // Lament is 8 bars, and with clear=1 every song is one loop of it
+  const song = createConductor(readSong(new URLSearchParams('clear=1&progressions=lament&tempos=140&keyEvery=0')));
+  const { band, calls, songs, set } = setup({ song, restBars: 8 });
+  for (let s = 0; s < 16; s += 2) band.seqSet('p1', s, 0, true);
+  for (let t = 0; t < 24 * bar140; t += 0.025) { set(t); band.tick(); }
+  for (const start of [8, 16]) {
+    const inSong = kicks(calls).filter(at => at >= start * bar140 - 1e-6 && at < (start + 8) * bar140 - 1e-6);
+    assert.equal(inSong.length, 8, `the song at bar ${start} had ${inSong.length} kicks`);
+    assert.ok(Math.abs(inSong[0] - (start + 6) * bar140) < 1e-6);
+  }
+  assert.ok(Math.abs(songs[0].rest - 6 * bar140) < 1e-6, 'the screen is told a different end');
+});
+
+test("the ambience stays back while a loop rests: no shaker of its own fills the gap", () => {
+  const shakersInRest = loop => {
+    const { song, T } = tempoChange();
+    const { band, calls, set } = setup({ song, restBars: 8 });
+    if (loop) band.seqSet('p1', 0, 0, true);
+    for (let t = 0; t < T + 8 * bar140; t += 0.025) { set(t); band.tick(); }
+    return calls.filter(c => c.fn === 'drum' && c.m === 'shaker' && c.at >= T - 1e-6).length;
+  };
+  assert.ok(shakersInRest(false) > 0, 'an empty room has its shimmer (or this test proves nothing)');
+  assert.equal(shakersInRest(true), 0);
+});
+
+// ---- the noise that rises into a new song and washes out over the rest --------------------
+test('the noise rises over the old song\'s last bars, peaks on the new one\'s first beat, and is gone when the drums return', () => {
+  for (const riseBars of [1, 2, 4, 8]) {
+    const { song, T } = tempoChange();
+    const { band, calls, songs, set } = setup({ song, restBars: 4, riseBars, riseLevel: 0.5 });
+    for (let t = 0; t < T + 6 * bar140; t += 0.025) { set(t); band.tick(); }
+    const sweeps = calls.filter(c => c.fn === 'sweep');
+    assert.equal(sweeps.length, 1, 'once per song change');
+    const [s] = sweeps;
+    assert.ok(Math.abs(s.peak - T) < 1e-6 && Math.abs(s.peak - songs[0].at) < 1e-6, `peaked at ${s.peak}, not ${T}`);
+    assert.ok(Math.abs(s.at - (T - riseBars * 4 * (60 / 90))) < 1e-6, `rose from ${s.at}`);
+    assert.ok(Math.abs(s.wash - 4 * bar140) < 1e-6, `washed out over ${s.wash}`);
+    assert.equal(s.level, 0.5);
+  }
+});
+
+test('no noise inside a song, or when it is turned off', () => {
+  const inside = setup({ song: createConductor(readSong(new URLSearchParams('clear=0&keyEvery=1&progressionEvery=1'))), restBars: 4, riseBars: 4 });
+  for (let t = 0; t < 100; t += 0.025) { inside.set(t); inside.band.tick(); }
+  const { song, T } = tempoChange();
+  const off = setup({ song, restBars: 4, riseBars: 0 });
+  for (let t = 0; t < T + 2; t += 0.025) { off.set(t); off.band.tick(); }
+  assert.equal([...inside.calls, ...off.calls].filter(c => c.fn === 'sweep').length, 0);
 });

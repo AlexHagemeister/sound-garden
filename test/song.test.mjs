@@ -3,7 +3,7 @@
 // into by its own V chord, so it needs no transition.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SONG, FIXED, createConductor, readSong, seeded, keyFromName } from '../public/game/song.js';
+import { SONG, FIXED, createConductor, readSong, readTransition, seeded, keyFromName } from '../public/game/song.js';
 import { PROGRESSIONS, STEPS_PER_CHORD, scaleNote, bassNote, voicing, chordNotes } from '../public/game/music.js';
 
 const pc = m => ((m % 12) + 12) % 12;
@@ -135,4 +135,19 @@ test('a start tempo that is not in the list joins it in order', () => {
   assert.deepEqual(s.cycles.tempo.values, [80, 90, 95, 100, 110, 120, 130, 140]);
   const song = createConductor({ ...s, seconds: 1 });
   assert.deepEqual(loops(song, 3).map(l => l.bpm), [95, 110, 130]);
+});
+
+test('the transition can be set from the URL, and nonsense is ignored', () => {
+  const read = q => readTransition(new URLSearchParams(q)).bars;
+  assert.ok(read('') > 0, 'on by default');
+  assert.equal(read('transition=none'), 0);
+  assert.equal(read('breath=0'), 0);
+  assert.equal(read('breath=2'), 2);
+  for (const q of ['breath=', 'breath=x', 'breath=-1', 'breath=1.5', 'breath=99', 'transition=kazoo']) assert.equal(read(q), read(''), q);
+  const all = q => readTransition(new URLSearchParams(q));
+  assert.equal(all('rise=2').rise, 2);
+  assert.equal(all('rise=0').rise, 0);
+  assert.equal(all('riseLevel=1.5').riseLevel, 1.5);
+  assert.equal(all('transition=none').rise, 0, 'none means no noise either');
+  for (const q of ['rise=x', 'rise=9', 'rise=-1', 'riseLevel=3', 'riseLevel=', 'riseLevel=loud']) assert.deepEqual(all(q), all(''), q);
 });

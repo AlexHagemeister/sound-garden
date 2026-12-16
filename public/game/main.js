@@ -3,7 +3,7 @@ import vn from '/sdk/vibenight.js';
 import { INST } from './shared.js';
 import { createEngine } from './audio.js';
 import { createBand } from './band.js';
-import { createConductor, readSong, seeded } from './song.js';
+import { createConductor, readSong, readTransition, seeded } from './song.js';
 import { createGarden } from './garden.js';
 
 const params = new URLSearchParams(location.search);
@@ -12,6 +12,8 @@ const ac = vn.audio();
 // The song cycle: SONG in song.js, with anything the URL sets (?clear=, ?tempos=, ?key= …).
 // ?seed=<n> makes the random choices repeatable.
 const song = createConductor(readSong(params), params.has('seed') ? seeded(params.get('seed')) : Math.random);
+// Between songs: TRANSITION in song.js, with ?transition=none, ?breath=, ?rise= and ?riseLevel=
+const transition = readTransition(params);
 const engine = createEngine(ac, { bpm: song.loopAt(0).bpm });
 
 // Song time runs on the performance clock; audio is scheduled by mapping it onto
@@ -35,6 +37,7 @@ garden.seedGarden();
 
 const band = createBand({
   engine, clock, song,
+  restBars: transition.bars, riseBars: transition.rise, riseLevel: transition.riseLevel,
   onVisual: ev => garden.event(ev),
   onChord: ch => garden.event({ kind: 'chord', ...ch }),
   onSong: sg => garden.event({ kind: 'song', ...sg }),
@@ -44,7 +47,7 @@ const band = createBand({
     // scheduled ahead, so phones can wait and light it on time instead of early.
     const at = Math.round(performance.timeOrigin + b.at * 1000 + (ac.outputLatency || ac.baseLatency || 0) * 1000);
     // live: the sound is on, so phones pulse with it (before the first click, beats tick in silence)
-    if (vn.players.length) vn.toPhone('*', { k: 'beat', b: b.beat, chord: b.chord, next: b.next, prog: b.progression, bpm: b.bpm, bar: b.bar, at, live: ac.state === 'running' });
+    if (vn.players.length) vn.toPhone('*', { k: 'beat', b: b.beat, chord: b.chord, next: b.next, prog: b.progression, bpm: b.bpm, bar: b.bar, rest: b.rest, at, live: ac.state === 'running' });
   },
 });
 
