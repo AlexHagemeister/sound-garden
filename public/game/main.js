@@ -32,7 +32,9 @@ const clock = {
 
 // The garden starts over when a new song does (?clear=<seconds> sets how long a song is,
 // read by readSong), so it keeps no clock of its own.
-const garden = createGarden(c, { clearEvery: 0 });
+// ?dim=<0 to 0.8> tries a different brightness for the plants (DIM in garden.js; higher is darker).
+const dim = parseFloat(params.get('dim'));
+const garden = createGarden(c, { clearEvery: 0, dim: dim >= 0 && dim <= 0.8 ? dim : undefined });
 garden.seedGarden();
 
 const band = createBand({

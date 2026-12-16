@@ -25,10 +25,12 @@ const MEADOW = ['daisy', 'daisy', 'bell', 'bell', 'mushroom', 'fern', 'lily', 't
 const WAVE = 1.8;                       // seconds the light takes to cross the meadow when the drums come back
 const MOON_X = 0.8;                     // where the moon hangs, across the screen
 const HAZE = '#17223f';                 // the night air: plants further back are tinted towards it, never see-through
+const NIGHT = '#0a1226';               // what every plant is dimmed towards, so it sits in the dark instead of sticking out
+const DIM = 0.25;                      // how much (0..1). Glows aren't dimmed: they're what lights the garden up
 const SLICES = 24;                      // the meadow is drawn back to front in this many strips of grass, plants between them
 const BAKES = 4;                        // layers of old meadow plants, each at its own depth among the strips
 
-export function createGarden(c, { rng = Math.random, clearEvery = 300 } = {}) {
+export function createGarden(c, { rng = Math.random, clearEvery = 300, dim = DIM } = {}) {
   if (clearEvery > 0) clearEvery = Math.max(clearEvery, 2 * FADE);   // never shorter than its own fade
   const ctx = c.ctx;
   const plants = [];
@@ -100,7 +102,7 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300 } = {}) {
     const far = clamp((1 - p.z) * 0.62 + (p.ambient ? 0.12 : 0), 0, 0.7);
     const tone = (p.seed - 0.5) * 0.3;
     const base = tone > 0 ? blend(p.color, '#ffffff', tone) : blend(p.color, '#1a1036', -tone);
-    const c = (to, t) => blend(blend(base, to, t), HAZE, far);
+    const c = (to, t) => blend(blend(blend(base, to, t), HAZE, far), NIGHT, dim);
     return {
       stem: c('#0b2a1c', 0.66), stemLit: c('#3f7a5c', 0.5),
       leaf: c('#2a7350', 0.62), leafDark: c('#0c3226', 0.74), vein: c('#4f9a72', 0.6),

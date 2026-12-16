@@ -93,7 +93,7 @@ Changes from the original:
   over 4, so new notes always show; only the ambient meadow piles up.
 - Depth, in `game/garden.js`. The original drew every plant part see-through and half the
   grass over all the plants. Now plants and grass are solid and drawn together from back to
-  front, distant plants are tinted towards the night sky instead of being see-through, and
+  front, dimmed a little towards the night (`?dim=<0 to 0.8>`), distant plants are tinted towards the night sky instead of being see-through, and
   old meadow plants keep their place in depth. Leaves, petals, bells, caps and ferns
   have a lit side facing the moon, a shaded side and some detail (veins, creases, the inside
   of a bell), and each plant lights the ground at its foot. A player's plant shrinks back into
