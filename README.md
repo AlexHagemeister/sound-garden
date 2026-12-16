@@ -110,6 +110,9 @@ Changes from the original:
   beat (`rest`), which `game/main.js` passes on to the phones (`game/shared.js` lists it). In `game/garden.js` the new meadow sprouts plant by plant during the
   rest while a ring fills round the moon, and light rolls across the meadow when the
   drums return. The phone's sequencer (`game/controller.html`) dims and counts down.
+  A soft noise rises over the old song's last 4 bars, peaks on the new song's first
+  beat and washes out during the rest (`sweep()` in `game/audio.js`, timed by
+  `game/band.js`; `?rise=<bars>`, `?riseLevel=<0 to 2>`).
   The `?demo` drummer now plays a painted loop instead of taps, so it rests too.
 - It runs until you stop it, with no 90-second timer. The sky still warms from
   night to pre-dawn over the first 90 seconds, then stays.

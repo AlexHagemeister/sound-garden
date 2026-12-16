@@ -29,16 +29,24 @@ export const SONG = {
 
 // What happens where one song becomes the next.
 //   breath: the drum loops rest for the new song's first `bars` bars, so its chords and
-//           tempo can settle before the beat comes back (on beat 1 of a bar).
-export const TRANSITION = { type: 'breath', bars: 4 };
+//           tempo can settle before the beat comes back (on beat 1 of a bar). A soft noise
+//           swells over the old song's last `rise` bars, peaks on the new song's first beat,
+//           and washes out while the drums rest. `riseLevel` is how loud it is.
+export const TRANSITION = { type: 'breath', bars: 4, rise: 4, riseLevel: 1 };
 
-/** TRANSITION with anything the URL sets: ?transition=none|breath, ?breath=<bars> (1 to 8, the shortest loop; 0 is none). */
+/**
+ * TRANSITION with anything the URL sets: ?transition=none|breath, ?breath=<bars> and ?rise=<bars>
+ * (1 to 8, the shortest loop; 0 is none), ?riseLevel=<0 to 2>.
+ */
 export function readTransition(params, base = TRANSITION) {
   const type = ['none', 'breath'].includes(params.get('transition')) ? params.get('transition') : base.type;
-  const raw = params.get('breath');
-  const n = Number(raw);
-  const bars = raw?.trim() && Number.isInteger(n) && n >= 0 && n <= 8 ? n : base.bars;
-  return { type, bars: type === 'breath' ? bars : 0 };
+  const num = (name, fallback, max, whole) => {
+    const raw = params.get(name);
+    const n = Number(raw);
+    return raw?.trim() && n >= 0 && n <= max && (!whole || Number.isInteger(n)) ? n : fallback;
+  };
+  if (type === 'none') return { type, bars: 0, rise: 0, riseLevel: 0 };
+  return { type, bars: num('breath', base.bars, 8, true), rise: num('rise', base.rise, 8, true), riseLevel: num('riseLevel', base.riseLevel, 2) };
 }
 
 /** One song forever: the original fixed groove (D minor, Drift, 90 bpm). */

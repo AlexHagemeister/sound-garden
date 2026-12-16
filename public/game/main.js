@@ -12,6 +12,8 @@ const ac = vn.audio();
 // The song cycle: SONG in song.js, with anything the URL sets (?clear=, ?tempos=, ?key= …).
 // ?seed=<n> makes the random choices repeatable.
 const song = createConductor(readSong(params), params.has('seed') ? seeded(params.get('seed')) : Math.random);
+// Between songs: TRANSITION in song.js, with ?transition=none, ?breath=, ?rise= and ?riseLevel=
+const transition = readTransition(params);
 const engine = createEngine(ac, { bpm: song.loopAt(0).bpm });
 
 // Song time runs on the performance clock; audio is scheduled by mapping it onto
@@ -35,7 +37,7 @@ garden.seedGarden();
 
 const band = createBand({
   engine, clock, song,
-  restBars: readTransition(params).bars,   // ?transition=none, ?breath=<bars>
+  restBars: transition.bars, riseBars: transition.rise, riseLevel: transition.riseLevel,
   onVisual: ev => garden.event(ev),
   onChord: ch => garden.event({ kind: 'chord', ...ch }),
   onSong: sg => garden.event({ kind: 'song', ...sg }),
