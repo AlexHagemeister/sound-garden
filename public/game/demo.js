@@ -11,6 +11,13 @@ export function startDemo({ band, garden, vn }) {
     return p.id;
   });
   const id = inst => ids[INSTS.indexOf(inst)];
+  // drums: a laid-back groove, painted in the sequencer (so it rests between songs like anyone's loop)
+  for (let s = 0; s < 16; s++) {
+    const e = s % 8;                                   // eighth note in the bar
+    if (e === 0 || e === 5) band.seqSet(id('drums'), s, 0, true);
+    if (e === 2 || e === 6) band.seqSet(id('drums'), s, s === 14 ? 2 : 1, true);
+    band.seqSet(id('drums'), s, e === 7 ? 4 : 3, true);
+  }
   let last = -1;
   let walk = 4;
   setInterval(() => {
@@ -18,10 +25,6 @@ export function startDemo({ band, garden, vn }) {
     if (s === last) return;
     last = s;
     const t = s % 16;
-    // drums: a laid-back groove
-    if (t === 0 || t === 10) band.tap(id('drums'), 'drums', 0);
-    if (t === 4 || t === 12) band.tap(id('drums'), 'drums', t === 12 && s % 32 > 16 ? 2 : 1);
-    if (t % 2 === 0) band.tap(id('drums'), 'drums', t === 14 ? 4 : 3);
     // bass on the beat, mostly roots
     if (t % 8 === 0 || t === 14) band.tap(id('bass'), 'bass', t === 14 ? 2 : (s % 64 < 32 ? 0 : 1));
     // bells wander

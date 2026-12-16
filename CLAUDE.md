@@ -39,6 +39,10 @@ npm run test:all # both, as CI runs them
   `?tempoOrder=random`. `?progressions=sky` plays only Sky, `?keyEvery=0` holds the key,
   `?seed=<n>` repeats a random run. The five progressions are in `public/game/music.js`; a new one
   needs a name, a mode, and chords that end on the V7sus4.
+- Breath, the transition between songs: the drum loops rest for the new song's first 4 bars, then come back on
+  beat 1. Live drum taps still play. A ring fills round the moon, the new meadow sprouts, and phones count down.
+  `?breath=<bars>` sets the length (1 to 8), `?transition=none` turns it off. The knob is `TRANSITION` in
+  `public/game/song.js`. To hear it soon: `/?demo&clear=1&progressions=lament` changes song every 14 to 24 s.
 - `/play?pulse` on a phone brings back the playing surface's beat pulse (off by default: it read as out of step).
 - Keys on the screen: Q toggles the QR code, F toggles fullscreen.
 - `.claude/launch.json` has a `sound-garden` preview entry for the desktop app.
@@ -51,7 +55,7 @@ npm run test:all # both, as CI runs them
 - Never point a test at the live server on 8370 when Alex may be playing: test phones join his game,
   and only the first screen's beats reach phones. The test tools start their own server on a spare
   port (`tools/test-server.mjs`) unless given `URL=`, so the default is safe.
-- To check that a change works, run `npm run e2e` and look at the screenshots it saves (`/tmp/sg-screen.png`, `/tmp/sg-phone.png`, `/tmp/sg-seq.png` for the drum sequencer). A clean run prints `errors: none`, the `after` line shows the note count going up, and the `sequencer` line shows the painted pattern and drums played. Phones need the same Wi-Fi as the laptop, and real audio can only be judged by ear, so say what the test can't cover.
+- To check that a change works, run `npm run e2e` and look at the screenshots it saves (`/tmp/sg-screen.png`, `/tmp/sg-phone.png`, `/tmp/sg-seq.png` for the drum sequencer, `/tmp/sg-rest.png`, `/tmp/sg-rest-phone.png` and `/tmp/sg-back.png` for a song change). A clean run prints `errors: none`, the `after` line shows the note count going up, the `sequencer` line shows the painted pattern and drums played, and the `song change` line shows how long the drum loop rested. Phones need the same Wi-Fi as the laptop, and real audio can only be judged by ear, so say what the test can't cover.
 
 ## Testing
 
@@ -61,8 +65,8 @@ first two on every PR and every push to main.
 - **Unit, `npm test`** (Node's built-in runner, `test/*.test.mjs`, about 6 s). What the game promises:
   every tapped, held, arpeggiated, and ambient note is in key for the chord sounding, through every key,
   progression and tempo change, and each key change is led into by its V7sus4; a drum pattern plays on the
-  grid's eighth notes, starts over with each chord, follows tempo changes, keeps the three-a-step cap, and ends
-  when its player leaves; a tap lands on the
+  grid's eighth notes, starts over with each chord, follows tempo changes, keeps the three-a-step cap, rests
+  for a new song's first bars and comes back on beat 1, and ends when its player leaves; a tap lands on the
   first sixteenth at least 30 ms ahead (eighths for bass); the per-step note caps; clock sync picks the
   fastest round trip; the server answers bad URLs with 400 and stays up, refuses paths outside public/,
   keeps a phone's slot through the leave grace, lets the newest socket win (old one closed with 4000),

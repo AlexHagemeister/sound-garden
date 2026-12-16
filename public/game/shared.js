@@ -9,8 +9,9 @@
 //   { k: 'seq', i: 'drums', clear: 1 }     clear my pattern;  { k: 'seq', i: 'drums' } just ask for it
 // piece → phone (vn.toPhone):
 //   { k: 'hi', i }                         your starting instrument
-//   { k: 'beat', b, chord, next, prog, bpm, bar } every beat: beat in bar (0..3), current and next chord names,
-//                                          the progression's title, the tempo, the bar number
+//   { k: 'beat', b, chord, next, prog, bpm, bar, rest } every beat: beat in bar (0..3), current and next chord names,
+//                                          the progression's title, the tempo, the bar number,
+//                                          bars until the drum loops come back (0: they're playing)
 //   { k: 'pat', p }                        my drum pattern: 16 steps, each a bitmask of the drums' labels
 
 // Tempo, key and chords live in song.js (the knobs) and music.js (the progressions).

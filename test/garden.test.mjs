@@ -170,3 +170,43 @@ test("a drum loop playing under another instrument doesn't relabel its player as
   assert.ok(texts.some(t => t.includes('Bells')), `label reads ${texts.filter(t => /Drums|Bells/.test(t))}`);
   assert.ok(!texts.some(t => t.includes('Drums')));
 });
+
+// ---- a new song with a rest (the drum loops are silent for its first bars) -----------------
+test('with a rest, the new meadow grows in across it and is all there when the drums return', () => {
+  const { garden, run } = setup(0);
+  run(5);
+  garden.event({ kind: 'song', at: 10, rest: 8 });      // starts at 10 s, drums back at 18 s
+  const all = () => garden.stats.live + garden.stats.baked;
+  const meadow = all();
+  run(5.2);
+  assert.ok(all() <= 2, `the old meadow is gone as the song starts (${all()} plants)`);
+  run(3.8);
+  assert.ok(all() > 5 && all() < meadow - 5, `half way, it is part grown (${all()} of ${meadow})`);
+  run(4);
+  assert.equal(all(), meadow);
+  run(10);
+  assert.equal(all(), meadow, 'and it stays that size');
+});
+
+test('notes played during a rest grow their plants as usual', () => {
+  const { garden, run, play } = setup(0);
+  run(5);
+  garden.event({ kind: 'song', at: 10, rest: 8 });
+  run(7);
+  const before = garden.stats.live;
+  play(6);
+  run(0.1);
+  assert.equal(garden.stats.notes, 6);
+  assert.ok(garden.stats.live >= before + 6);
+});
+
+test('a song heard of only after its rest is over still starts the garden again', () => {
+  const { garden, run, play } = setup(0);
+  run(30);
+  play(5);
+  run(1);
+  garden.event({ kind: 'song', at: 10, rest: 8 });      // the tab was hidden through all of it
+  run(4);
+  assert.equal(garden.stats.notes, 0);
+  assert.ok(garden.stats.live + garden.stats.baked >= 20, 'bare ground');
+});

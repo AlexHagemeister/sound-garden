@@ -26,8 +26,10 @@ const RANGES = {                // MIDI range per instrument, for pitch → plan
 
 // song: the conductor (song.js) that says which chord, key and tempo each step has. The
 // default is one song forever, the original fixed groove.
-// onSong({ at, step, bpm, key, progression, index }): a new song starts at song time `at`, grid step `step`.
-export function createBand({ engine, clock, rng = Math.random, song = createConductor(FIXED), onVisual = () => {}, onBeat = () => {}, onChord = () => {}, onSong = () => {} }) {
+// restBars: drum loops rest for this many bars at the start of each new song (live taps still play).
+// onSong({ at, step, bpm, key, progression, index, rest }): a new song starts at song time `at`, grid step
+// `step`; `rest` is how long the drum loops rest from there, in seconds.
+export function createBand({ engine, clock, rng = Math.random, song = createConductor(FIXED), restBars = 0, onVisual = () => {}, onBeat = () => {}, onChord = () => {}, onSong = () => {} }) {
   const players = new Map();      // id → { id, color, pan, inst, held, lastNote: Map(pad → step) }
   // The grid's tempo can change where a loop starts. Each stretch of one tempo is a
   // segment: from grid step `step`, at song time `t0`, one sixteenth every `six` seconds.
@@ -42,6 +44,12 @@ export function createBand({ engine, clock, rng = Math.random, song = createCond
   let bed = null;
   let walk = 5;                   // ambient melody's position in the bells scale
   let stopped = false;
+
+  /** Bars until the drum loops come back, counting the one step n is in; 0 when they aren't resting. */
+  const restAt = n => {
+    const loop = song.loopAt(n);
+    return loop.newSong ? Math.max(0, Math.ceil(restBars - (n - loop.start) / STEPS_PER_BAR)) : 0;
+  };
 
   const segFor = n => (prevSeg && n < seg.step ? prevSeg : seg);
   const stepTime = n => { const g = segFor(n); return g.t0 + (n - g.step) * g.six; };
@@ -106,7 +114,7 @@ export function createBand({ engine, clock, rng = Math.random, song = createCond
     for (const l of [loop, following]) {
       if (l.song <= announced) continue;
       announced = l.song;
-      onSong({ at: stepTime(l.start), step: l.start, bpm: l.bpm, key: song.keyName(l), progression: song.title(l), index: l.song });
+      onSong({ at: stepTime(l.start), step: l.start, bpm: l.bpm, key: song.keyName(l), progression: song.title(l), index: l.song, rest: restBars * STEPS_PER_BAR * sixOf(l.bpm) });
     }
   }
 
@@ -140,7 +148,7 @@ export function createBand({ engine, clock, rng = Math.random, song = createCond
     const chord = song.chordAt(n);
     if (n % STEPS_PER_CHORD === 0) changeChord(n, t, at, chord);
     if (n % STEPS_PER_BEAT === 0) {
-      onBeat({ at: t, beat: (n / STEPS_PER_BEAT) % 4, bar: Math.floor(n / STEPS_PER_BAR), chord: chord.name, next: song.nextChordAt(n).name, progression: song.title(song.loopAt(n)), bpm: segFor(n).bpm });
+      onBeat({ at: t, beat: (n / STEPS_PER_BEAT) % 4, bar: Math.floor(n / STEPS_PER_BAR), chord: chord.name, next: song.nextChordAt(n).name, progression: song.title(song.loopAt(n)), bpm: segFor(n).bpm, rest: restAt(n) });
     }
     // arpeggiators
     for (const pl of players.values()) {
@@ -158,14 +166,16 @@ export function createBand({ engine, clock, rng = Math.random, song = createCond
       if (at != null) engine.lead(m, at, { pan: pl.pan, bright: 0.25 + h.x * 0.75, len: sixteenth() * div * 0.7, vel: k % 4 === 0 ? 1 : 0.8 });
       onVisual({ kind: 'note', inst: 'arp', pid: pl.id, color: pl.color, pitch: pitch01('arp', m), at: t });
     }
-    // drum patterns: on the grid, so they're exactly in time whatever the tempo
+    // drum patterns: on the grid, so they're exactly in time whatever the tempo. They rest while a new song settles in.
     if (n % SEQ_DIV === 0) {
       const s = (n / SEQ_DIV) % SEQ_STEPS;
+      const resting = restAt(n) > 0;
       const sounded = new Set();   // the same drum from two loops at once sounds once, not twice as loud
       for (const pl of players.values()) {
         const bits = pl.pattern?.[s];
         if (!bits) continue;
-        lastPlayerNote = Math.max(lastPlayerNote, t);
+        lastPlayerNote = Math.max(lastPlayerNote, t);   // a resting loop still counts as playing, so the ambience stays back
+        if (resting) continue;
         // a plant on the first hit of each bar, not every hit: a loop plays forever
         const barStart = s - (s % (SEQ_STEPS / 2));
         const firstInBar = pl.pattern.slice(barStart, s).every(b => !b);

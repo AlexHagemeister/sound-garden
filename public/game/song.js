@@ -27,6 +27,20 @@ export const SONG = {
   },
 };
 
+// What happens where one song becomes the next.
+//   breath: the drum loops rest for the new song's first `bars` bars, so its chords and
+//           tempo can settle before the beat comes back (on beat 1 of a bar).
+export const TRANSITION = { type: 'breath', bars: 4 };
+
+/** TRANSITION with anything the URL sets: ?transition=none|breath, ?breath=<bars> (1 to 8, the shortest loop; 0 is none). */
+export function readTransition(params, base = TRANSITION) {
+  const type = ['none', 'breath'].includes(params.get('transition')) ? params.get('transition') : base.type;
+  const raw = params.get('breath');
+  const n = Number(raw);
+  const bars = raw?.trim() && Number.isInteger(n) && n >= 0 && n <= 8 ? n : base.bars;
+  return { type, bars: type === 'breath' ? bars : 0 };
+}
+
 /** One song forever: the original fixed groove (D minor, Drift, 90 bpm). */
 export const FIXED = pin({ tempo: 90, key: HOME, progression: 'drift' });
 
