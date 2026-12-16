@@ -13,6 +13,7 @@ import { mtof } from './music.js';
 export function createEngine(ac, { bpm = 90 } = {}) {
   let beat = 60 / bpm;              // seconds per beat; setTempo changes it
   const MAX_VOICES = 110;
+  const SWEEP_PEAK = 0.24;          // the noise between songs at its loudest, before ?riseLevel=
   let live = 0;
   let dropped = 0;
 
@@ -126,6 +127,7 @@ export function createEngine(ac, { bpm = 90 } = {}) {
     pads: strip(0.85, 0.5, 0.1, padIn),
     choir: strip(0.8, 0.55, 0.16, padIn),
     bed: strip(0.42, 0.6, 0.05, padIn),
+    sweep: strip(1, 0.5, 0),
   };
 
   // shared white noise
@@ -480,6 +482,38 @@ export function createEngine(ac, { bpm = 90 } = {}) {
     run([a, o1, o2, g2], [o1, o2], t, t + len + 4);
   }
 
+  // Between songs: noise that swells and brightens from t to `peak`, then darkens and washes
+  // out over `wash` seconds. Its own long stereo loop, so it's wide and never audibly repeats.
+  let sweepBuf = null;
+  function sweep(t, peak, wash, { level = 1 } = {}) {
+    if (!(level > 0) || !(peak > t)) return;
+    if (!sweepBuf) {
+      sweepBuf = ac.createBuffer(2, Math.floor(ac.sampleRate * 7), ac.sampleRate);
+      for (const ch of [0, 1]) {
+        const d = sweepBuf.getChannelData(ch);
+        for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      }
+    }
+    const n = ac.createBufferSource();
+    n.buffer = sweepBuf;
+    n.loop = true;
+    const hp = filter('highpass', 180, 0.5);
+    const lp = filter('lowpass', 300, 0.9);
+    const a = gain(0);
+    n.connect(hp).connect(lp).connect(a).connect(S.sweep);
+    const top = SWEEP_PEAK * level;
+    const tau = wash / 3.2;                            // with the filter closing too, inaudible when the drums return
+    lp.frequency.setValueAtTime(300, t);
+    lp.frequency.exponentialRampToValueAtTime(6500, peak);
+    lp.frequency.setTargetAtTime(350, peak, tau);
+    // the opening filter adds most of the swell, so the gain itself only climbs from a sixth
+    a.gain.setValueAtTime(0, t);
+    a.gain.linearRampToValueAtTime(top * 0.16, t + (peak - t) * 0.15);
+    a.gain.exponentialRampToValueAtTime(top, peak);
+    a.gain.setTargetAtTime(0, peak, tau);
+    run([n, hp, lp, a], [n], t, peak + wash * 1.4);
+  }
+
   // ---- the end ---------------------------------------------------------------------
   // Dry signal fades fast, the reverb and delay tails ring on, the master follows.
   function fadeOut(t = ac.currentTime) {
@@ -508,7 +542,7 @@ export function createEngine(ac, { bpm = 90 } = {}) {
   }
 
   return {
-    ac, bell, pluck, lead, bass, drum, padVoice, choirVoice, drone, fadeOut, meter, setTempo,
+    ac, bell, pluck, lead, bass, drum, padVoice, choirVoice, drone, sweep, fadeOut, meter, setTempo,
     strips: S, master,
     get beat() { return beat; },
     get live() { return live; },

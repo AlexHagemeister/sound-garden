@@ -40,8 +40,10 @@ npm run test:all # both, as CI runs them
   `?seed=<n>` repeats a random run. The five progressions are in `public/game/music.js`; a new one
   needs a name, a mode, and chords that end on the V7sus4.
 - Breath, the transition between songs: the drum loops rest for the new song's first 4 bars, then come back on
-  beat 1. Live drum taps still play. A ring fills round the moon, the new meadow sprouts, and phones count down.
-  `?breath=<bars>` sets the length (1 to 8, always leaving the loops two bars of the shortest progression), `?transition=none` turns it off. The knob is `TRANSITION` in
+  beat 1. Live drum taps still play. A soft noise rises over the old song's last 4 bars, peaks on the new song's
+  first beat and washes out during the rest. A ring fills round the moon, the new meadow sprouts, and phones count down.
+  `?breath=<bars>` sets the length (1 to 8, always leaving the loops two bars of the shortest progression), `?rise=<bars>` the noise's rise (0 to 8, 0 is no noise) and `?riseLevel=` its loudness (0 to 2, default 1);
+  `?transition=none` turns it all off. The knob is `TRANSITION` in
   `public/game/song.js`. To hear it soon: `/?demo&clear=1&progressions=lament` changes song every 14 to 24 s.
 - `/play?pulse` on a phone brings back the playing surface's beat pulse (off by default: it read as out of step).
 - Keys on the screen: Q toggles the QR code, F toggles fullscreen.
@@ -66,7 +68,7 @@ first two on every PR and every push to main.
   every tapped, held, arpeggiated, and ambient note is in key for the chord sounding, through every key,
   progression and tempo change, and each key change is led into by its V7sus4; a drum pattern plays on the
   grid's eighth notes, starts over with each chord, follows tempo changes, keeps the three-a-step cap, rests
-  for a new song's first bars and comes back on beat 1, and ends when its player leaves; a tap lands on the
+  for a new song's first bars and comes back on beat 1, with the noise peaking exactly on the change, and ends when its player leaves; a tap lands on the
   first sixteenth at least 30 ms ahead (eighths for bass); the per-step note caps; clock sync picks the
   fastest round trip; the server answers bad URLs with 400 and stays up, refuses paths outside public/,
   keeps a phone's slot through the leave grace, lets the newest socket win (old one closed with 4000),
