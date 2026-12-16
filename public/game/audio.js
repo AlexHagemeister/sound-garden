@@ -483,7 +483,7 @@ export function createEngine(ac, { bpm = 90 } = {}) {
   }
 
   // Between songs: noise that swells and brightens from t to `peak`, then darkens and washes
-  // out over `wash` seconds. Its own long stereo loop, so it's wide and never audibly repeats.
+  // out over `wash` seconds. Its own long stereo loop, so it's wide and the repeat is hard to hear.
   let sweepBuf = null;
   function sweep(t, peak, wash, { level = 1 } = {}) {
     if (!(level > 0) || !(peak > t)) return;
