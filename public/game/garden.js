@@ -18,6 +18,9 @@ const PLANT_LIFE = 10;                  // seconds a player's plant stays once g
 const PLANT_FADE = 4;                   // seconds it takes to fade away after that
 const SEED_PLANTS = 26;                 // the ambient meadow a fresh garden starts with
 const FADE = 3;                         // seconds to fade out, and again to fade back in
+const MEADOW = ['daisy', 'daisy', 'bell', 'bell', 'mushroom', 'fern', 'lily', 'tuft', 'tuft', 'puff', 'star'];   // what grows there, by how common
+const WAVE = 1.8;                       // seconds the light takes to cross the meadow when the drums come back
+const MOON_X = 0.8;                     // where the moon hangs, across the screen
 
 export function createGarden(c, { rng = Math.random, clearEvery = 300 } = {}) {
   if (clearEvery > 0) clearEvery = Math.max(clearEvery, 2 * FADE);   // never shorter than its own fade
@@ -45,6 +48,7 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300 } = {}) {
   let clearAt = 0;                      // when the fade-out before the next clear starts
   let plantAlpha = 1;                   // live plants' opacity, lowered during a clear
   let fade = 0;                         // while > 0: seconds into a clear (fade out, wipe, fade in)
+  let rest = null;                      // { from, to } while a new song's drum loops rest (ring round the moon, sprouting meadow), then the wave
 
   // ---- geometry -------------------------------------------------------------
   const W = () => c.width, H = () => c.height;
@@ -145,11 +149,16 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300 } = {}) {
 
   // ---- events from the band ------------------------------------------------------------
   // a new song: start fading FADE early, so the wipe lands on its first beat
-  function event(ev) { pending.push(ev.kind === 'song' ? { ...ev, at: ev.at - FADE } : ev); }
+  function event(ev) { pending.push(ev.kind === 'song' ? { ...ev, at: ev.at - FADE, starts: ev.at } : ev); }
 
   function apply(ev, now) {
     if (ev.kind === 'beat') { beat = ev.beat; pulse = ev.beat === 0 ? 1 : 0.6; return; }
-    if (ev.kind === 'song') { if (!fade) fade = 1e-6; return; }   // a new song: the garden starts over with it
+    if (ev.kind === 'song') {                  // a new song: the garden starts over with it
+      if (!fade) fade = 1e-6;
+      rest = ev.rest > 0 ? { from: ev.starts, to: ev.starts + ev.rest } : null;
+      return;
+    }
+    if (ev.kind === 'sprout') { sprout(ev.type, now); return; }
     if (ev.kind === 'chord') { chord = ev.chord; nextChord = ev.next; keyName = ev.key ?? keyName; bpm = ev.bpm ?? bpm; progression = ev.progression ?? progression; chordGlow = 1; return; }
     const pl = ev.pid != null ? players.get(ev.pid) : null;
     // what a player is on now: their notes say, but not their drum loop playing on its own (loop)
@@ -251,8 +260,15 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300 } = {}) {
     if (fade) {
       const was = fade;
       fade += dt;
-      if (was < FADE && fade >= FADE) wipe(now);
+      if (was < FADE && fade >= FADE) {
+        wipe(now);
+      }
       if (fade >= 2 * FADE) fade = 0;
+    }
+    if (rest && now >= rest.to) {              // the drums are back: light rolls out from under the moon
+      const front = (now - rest.to) / WAVE, before = front - dt / WAVE;
+      for (const p of plants) { const d = waveAt(p.x); if (d > before && d <= front) p.flash = now; }
+      if (front > 1) rest = null;
     }
     let keep = 0;
     for (const ev of pending) {                 // due events in the order they were made
@@ -278,6 +294,9 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300 } = {}) {
         const singing = p.held || (p.until && now < p.until);
         p.sing += ((singing ? 1 : 0.15) - p.sing) * Math.min(1, dt * 3);
         if (singing && rng() < dt * 7) seed(p);
+      } else if (p.type === 'fern' && p.unroll) {
+        p.count = Math.min(p.max, Math.floor(((now - p.born) / 2.5) * p.max));
+        if (p.count === p.max) p.unroll = false;
       } else if (p.type === 'fern' && p.active && now - p.lastAdd > 4) p.active = false;
     }
     for (const r of ripples) r.t += dt;
@@ -337,8 +356,24 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300 } = {}) {
     }
     notes = 0;
     since = now;
-    seedGarden(SEED_PLANTS, now);
+    // with a rest, the new meadow comes up plant by plant and is all there when the drums return
+    const span = rest ? rest.to - now - 1.5 : 0;
+    if (span > 0) {
+      for (let i = 0; i < SEED_PLANTS; i++) pending.push({ kind: 'sprout', type: MEADOW[Math.floor(rng() * MEADOW.length)], at: now + (span * (i + rng())) / SEED_PLANTS });
+      fade = 0;                                // nothing to fade back in: it grows from bare ground
+    } else seedGarden(SEED_PLANTS, now);
   }
+
+  /** One meadow plant, growing up from the ground now. */
+  function sprout(type, now) {
+    const s = spot(null);
+    const p = addPlant(type, { ...s, pitch: rng(), at: now });
+    if (type === 'fern') { p.active = false; p.unroll = true; }   // an arp's fern grows a leaf a note; this one unrolls by itself
+    ripple(s.x, s.z, s.color, 0.35);
+  }
+
+  /** How far through the wave (0..1) the light reaches x, spreading both ways from under the moon. */
+  const waveAt = x => Math.abs(x - MOON_X) / MOON_X;
 
   function settled(p, now) {
     if (p.type === 'vine') return !p.growing && now - (p.bloomAt ?? 0) > 2;
@@ -767,7 +802,7 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300 } = {}) {
 
     // moon
     ctx.globalCompositeOperation = 'lighter';
-    const mx = Wd * 0.8, my = Hd * 0.17, mr = Hd * 0.04;
+    const mx = Wd * MOON_X, my = Hd * 0.17, mr = Hd * 0.04;
     glow(ctx, mx, my, mr * 7, '#6b7fd6', 0.35 + 0.08 * pulse);
     glow(ctx, mx, my, mr * 2.4, '#e9ecff', 0.5);
     ctx.globalCompositeOperation = 'source-over';
@@ -777,6 +812,8 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300 } = {}) {
     ctx.fillStyle = 'rgba(160,170,220,0.35)';
     ctx.beginPath(); ctx.arc(mx - mr * 0.3, my - mr * 0.2, mr * 0.22, 0, Math.PI * 2); ctx.fill();
     ctx.beginPath(); ctx.arc(mx + mr * 0.35, my + mr * 0.3, mr * 0.14, 0, Math.PI * 2); ctx.fill();
+
+    if (rest) drawCountdown(now, mx, my, mr);
 
     drawAurora(now, Wd, Hd);
 
@@ -799,6 +836,13 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300 } = {}) {
     ctx.globalCompositeOperation = 'lighter';
     for (const pl of players.values()) glow(ctx, pl.home * Wd, Hd * 0.84, Wd * 0.09, pl.color, 0.12 + 0.12 * pulse, Hd * 0.06);
     if (kick > 0.02) glow(ctx, Wd * 0.5, Hd * 0.9, Wd * 0.6, '#3a5a8a', kick * 0.18, Hd * 0.12);
+    if (rest && now > rest.to) {               // the wave: a soft wall of light moving out both ways
+      const k = (now - rest.to) / WAVE;
+      for (const side of [-1, 1]) {
+        const x = MOON_X + side * k * MOON_X;
+        if (x > -0.2 && x < 1.2) glow(ctx, x * Wd, Hd * 0.82, Wd * 0.13, '#cfe0ff', 0.5 * (1 - k), Hd * 0.2);
+      }
+    }
     ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = 1;
 
@@ -844,6 +888,26 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300 } = {}) {
 
     if (showHud) hud(Wd, Hd, now);
     fadeBake(dt);
+  }
+
+  // While the drum loops rest, a ring fills round the moon; it closes on the beat they return.
+  function drawCountdown(now, mx, my, mr) {
+    const k = (now - rest.from) / (rest.to - rest.from);
+    if (k <= 0) return;
+    const after = Math.max(0, now - rest.to);          // closed: it opens outward and goes
+    const a = after ? Math.max(0, 1 - after / 0.9) : Math.min(1, (now - rest.from) / 0.6);
+    const r = mr * (1.75 + after * 2.2);
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.lineCap = 'round';
+    glow(ctx, mx, my, mr * (3 + 3 * Math.min(1, k)), '#cfe0ff', a * 0.35 * Math.min(1, k));
+    ctx.lineWidth = Math.max(2, mr * 0.12);
+    ctx.strokeStyle = '#cfe0ff';
+    ctx.globalAlpha = a * 0.16;
+    ctx.beginPath(); ctx.arc(mx, my, r, 0, Math.PI * 2); ctx.stroke();
+    ctx.globalAlpha = a * 0.9;
+    ctx.beginPath(); ctx.arc(mx, my, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, k)); ctx.stroke();
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
   }
 
   // Aurora curtains: a faint one always breathing with the chords, and one in each
@@ -977,9 +1041,8 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300 } = {}) {
 
   // ---- public ------------------------------------------------------------------------------
   function seedGarden(n = SEED_PLANTS, now = performance.now() / 1000) {
-    const types = ['daisy', 'daisy', 'bell', 'bell', 'mushroom', 'fern', 'lily', 'tuft', 'tuft', 'puff', 'star'];
     for (let i = 0; i < n; i++) {
-      const t = types[Math.floor(rng() * types.length)];
+      const t = MEADOW[Math.floor(rng() * MEADOW.length)];
       addPlant(t, { x: 0.03 + rng() * 0.94, z: 0.1 + rng() * 0.9, color: MOON[Math.floor(rng() * MOON.length)], pitch: rng(), preGrown: true, at: now });
     }
   }

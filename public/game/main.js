@@ -3,7 +3,7 @@ import vn from '/sdk/vibenight.js';
 import { INST } from './shared.js';
 import { createEngine } from './audio.js';
 import { createBand } from './band.js';
-import { createConductor, readSong, seeded } from './song.js';
+import { createConductor, readSong, readTransition, seeded } from './song.js';
 import { createGarden } from './garden.js';
 
 const params = new URLSearchParams(location.search);
@@ -35,6 +35,7 @@ garden.seedGarden();
 
 const band = createBand({
   engine, clock, song,
+  restBars: readTransition(params).bars,   // ?transition=none, ?breath=<bars>
   onVisual: ev => garden.event(ev),
   onChord: ch => garden.event({ kind: 'chord', ...ch }),
   onSong: sg => garden.event({ kind: 'song', ...sg }),
@@ -44,7 +45,7 @@ const band = createBand({
     // scheduled ahead, so phones can wait and light it on time instead of early.
     const at = Math.round(performance.timeOrigin + b.at * 1000 + (ac.outputLatency || ac.baseLatency || 0) * 1000);
     // live: the sound is on, so phones pulse with it (before the first click, beats tick in silence)
-    if (vn.players.length) vn.toPhone('*', { k: 'beat', b: b.beat, chord: b.chord, next: b.next, prog: b.progression, bpm: b.bpm, bar: b.bar, at, live: ac.state === 'running' });
+    if (vn.players.length) vn.toPhone('*', { k: 'beat', b: b.beat, chord: b.chord, next: b.next, prog: b.progression, bpm: b.bpm, bar: b.bar, rest: b.rest, at, live: ac.state === 'running' });
   },
 });
 

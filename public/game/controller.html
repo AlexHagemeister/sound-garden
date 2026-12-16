@@ -42,6 +42,10 @@
     .cell { position: relative; border-radius: 6px; background: #161827; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.05); }
     .cell.alt { background: #1d2033; }                       /* every other beat, to count by */
     .cell.on { background: var(--me); box-shadow: 0 0 10px -2px var(--me); }
+    /* the loops are resting while a new song settles in: the grid dims, and still takes edits */
+    .seq .cell { transition: opacity 0.4s; }
+    .seq.rest .cell { opacity: 0.4; }
+    #tip .txt.rest { color: #fff; }
     .cell.now { filter: brightness(1.9); }
     .cell.now:not(.on) { background: #2c3150; }
     /* drum names float over the first cells of each row, on their own layer so no cell covers them */
@@ -110,10 +114,22 @@
     // The tip line under the chord bar. Drums also get the Pads | Sequence switch there.
     const modeMemo = 'sound-garden-drum-mode';
     let drumMode = (() => { try { return sessionStorage.getItem(modeMemo) === 'seq' ? 'seq' : 'pads'; } catch { return 'pads'; } })();
+    let restLeft = 0;                // bars until the drum loops come back after a song change (0: they're playing)
+    function setRest(bars) {
+      if (bars === restLeft) return;
+      restLeft = bars;
+      $('.seq')?.classList.toggle('rest', bars > 0);
+      if (current) tipText(INST[current], $('#tip .txt'));
+    }
+    function tipText(inst, txt) {
+      const seq = inst.id === 'drums' && drumMode === 'seq';
+      txt.textContent = !seq ? `${inst.tip} · grows ${inst.plant}` : restLeft ? `new song · drums back in ${restLeft}` : 'a two-bar loop';
+      txt.classList.toggle('rest', seq && restLeft > 0);
+    }
     function showTip(inst) {
       const txt = document.createElement('span');
       txt.className = 'txt';
-      txt.textContent = inst.id === 'drums' && drumMode === 'seq' ? 'a two-bar loop' : `${inst.tip} · grows ${inst.plant}`;
+      tipText(inst, txt);
       const parts = [txt];
       if (inst.id === 'drums') {
         const modes = document.createElement('span');
@@ -143,7 +159,7 @@
     let onStep = () => {};           // the playhead moved to step s (0..15)
     function buildSeq(inst) {
       const grid = document.createElement('div');
-      grid.className = 'seq';
+      grid.className = restLeft ? 'seq rest' : 'seq';
       const cells = [];              // [s][d] → element
       for (let s = 0; s < 16; s++) cells.push([]);
       SEQ_ROWS.forEach((d, row) => {
@@ -440,6 +456,7 @@
         // which progression is playing, and how fast
         $('#prog').textContent = String(d.prog ?? '').slice(0, 16);
         $('#bpm').textContent = Number(d.bpm) > 0 ? `${Math.round(d.bpm)} bpm` : '';
+        setRest(Number.isInteger(d.rest) ? d.rest : 0);
         // the sequencer's playhead: two pattern steps per beat, the second half a beat later
         if (Number.isInteger(d.bar) && Number.isInteger(d.b)) {
           const s = (d.bar % 2) * 8 + d.b * 2;
