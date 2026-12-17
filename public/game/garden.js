@@ -980,8 +980,8 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, dim = DIM
     if (!fits(land)) land = paintLand();
     ctx.drawImage(land.canvas, 0, 0, Wd, Hd);
     ctx.globalCompositeOperation = 'lighter';
-    for (let i = 0; i < 5; i++) {
-      const x = ((i * 0.27 + now * 0.004 * (1 + i % 3 * 0.5)) % 1.4) - 0.2;
+    for (let i = 0; i < 7; i++) {                // each drifts well past the edge before it comes round again
+      const x = ((i * 0.286 + now * 0.004 * (1 + i % 3 * 0.5)) % 2) - 0.5;
       haze(x * Wd, Hd * (0.664 + 0.006 * Math.sin(i * 2.4)), Wd * (0.32 + 0.06 * (i % 3)), 0.32 + 0.06 * Math.sin(now * 0.2 + i * 2), Hd * 0.05, prog);
     }
     // a soft light pool under each player's patch, and a pulse on the kick
@@ -1079,7 +1079,7 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, dim = DIM
     g.globalAlpha = 1;
     const rows = 60;
     for (let i = 0; i < rows; i++) {                 // far to near, in three shades by how much moon reaches them
-      const z = i / rows, y0 = Hd * (0.652 + 0.35 * z ** 1.25), n = Math.round(Wd / Hd * (190 - 110 * z));
+      const z = i / rows, y0 = Hd * (0.652 + 0.35 * z ** 1.25), n = Math.round(Math.min(Wd / Hd, 6) * (190 - 110 * z));
       const size = Hd * (0.004 + 0.016 * z), w = Hd * (0.0005 + 0.0011 * z);
       for (const lit of [0, 1, 2]) {
         g.fillStyle = blend(blend('#12283a', '#0f2a1f', Math.min(1, z * 2.2)), '#6f9bb0', lit * 0.13 * (1 - z * 0.6));
