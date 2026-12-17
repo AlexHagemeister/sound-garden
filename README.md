@@ -99,6 +99,11 @@ Changes from the original:
   have a lit side facing the moon, a shaded side and some detail (veins, creases, the inside
   of a bell), and each plant lights the ground at its foot. A player's plant shrinks back into
   the ground as it goes, and at a new song the whole meadow fades as one picture.
+- The ground, in `game/garden.js`. The original was a flat dark floor with a ruler-straight
+  edge and thin scattered grass. Now the far edge rolls gently with mist along it, short turf
+  covers the ground, taller grass grows in clumps with a dark fringe along the bottom, the
+  moon lights the ground beneath it, and each plant has a small soft shadow at its foot. The
+  glow along the horizon, which never showed in the original, now does.
 - The song cycle (new `game/song.js`). The original
   plays one 8-chord loop in D minor at 90 bpm forever. Now the key walks down the
   circle of fifths (one step every 2 loops), the progression takes turns among five

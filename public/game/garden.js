@@ -11,6 +11,7 @@
 // and drawn from that, in its own place among the rest.
 // Depth: everything is solid and drawn far → near, grass and plants together, and
 // what's further back is tinted towards the night. Each shape has a side facing the moon.
+// The ground and its short turf are painted once for each window size; only the taller grass sways.
 // Filled shapes are much cheaper than strokes here, so fine lines are thin fills.
 // Every few minutes the garden fades out and starts again from its first meadow.
 import { INST } from './shared.js';
@@ -34,6 +35,8 @@ const MAX_OLD = 260;                    // old meadow plants kept; past that the
 export function createGarden(c, { rng = Math.random, clearEvery = 300, dim = DIM } = {}) {
   if (clearEvery > 0) clearEvery = Math.max(clearEvery, 2 * FADE);   // never shorter than its own fade
   const ctx = c.ctx;
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const speck = i => { const v = Math.sin(i * 127.1 + 11.7) * 43758.5453; return v - Math.floor(v); };   // a fixed scatter, 0..1
   const plants = [];
   const particles = [];
   const ripples = [];
@@ -41,8 +44,20 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, dim = DIM
   const players = new Map();            // pid → { name, color, inst, home, vine, lily, fern }
   const stars = Array.from({ length: 170 }, () => ({ x: rng(), y: rng() * 0.62, r: 0.4 + rng() * 1.3, ph: rng() * 7, sp: 0.5 + rng() * 2 }));
   const grass = Array.from({ length: 260 }, () => ({ x: rng(), z: rng(), h: 0.012 + rng() * 0.03, ph: rng() * 7, lean: (rng() - 0.5) * 0.6 }))
-    .sort((a, b) => a.z - b.z);
-  const grassIn = Array.from({ length: SLICES }, (_, i) => grass.filter(b => Math.floor(b.z * SLICES) === i));   // strips, far → near
+    .flatMap((b, i) => {                   // most stand in clumps, fanned out from one foot, with a few strays between
+      const n = i % 4 ? 3 + i % 5 : 1;
+      return Array.from({ length: n }, (_, k) => {
+        const out = n > 1 ? (k / (n - 1) - 0.5) * 2 : 0, j = speck(i * 9 + k);
+        return { x: b.x + out * 0.004 + (j - 0.5) * 0.003, z: clamp(b.z + (speck(i * 7 + k * 3) - 0.5) * 0.02, 0, 0.999), h: b.h * (1.25 - 0.45 * Math.abs(out)) * (0.75 + 0.5 * j), ph: b.ph + k * 0.3, lean: b.lean * 0.5 + out * 0.5, lit: j > 0.66 };
+      });
+    }).sort((a, b) => a.z - b.z);
+  // the nearest grass of all, along the bottom edge: tall, dark and out of the light
+  const fringe = Array.from({ length: 90 }, (_, i) => {
+    const x = (i + speck(i) * 1.6) / 90, tall = 0.5 + 0.5 * Math.sin(x * 19 + 1) * Math.sin(x * 7.3);
+    return { x, h: 0.035 + 0.075 * tall * (0.5 + speck(i + 300)), ph: speck(i + 600) * 7, lean: (speck(i + 900) - 0.5) * 0.9, w: 0.7 + 0.6 * speck(i + 1200) };
+  });
+  const grassIn = Array.from({ length: SLICES }, (_, i) =>
+    [false, true].map(lit => grass.filter(b => Math.floor(b.z * SLICES) === i && b.lit === lit)));   // strips, far → near, each in two tones
   const flies = Array.from({ length: 70 }, (_, i) => ({ i, x: rng(), y: 0.55 + rng() * 0.38, ph: rng() * 50, sp: 0.4 + rng() * 0.8 }));
   let pulse = 0, kick = 0, chordGlow = 0;
   let beat = 0, chord = '', nextChord = '', keyName = '', bpm = 0, progression = '';
@@ -55,6 +70,7 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, dim = DIM
   let size = '';                        // the canvas size those pictures were made for
   let since = 0;                        // when this garden began growing (reset by each clear)
   let clearAt = 0;                      // when the fade-out before the next clear starts
+  let land = null;                      // { canvas, ctx }: the bare ground, painted once for each size
   let veil = null;                      // { canvas, ctx }: the whole meadow is drawn here while it fades as one
   let fade = 0;                         // while > 0: seconds into a clear (fade out, wipe, fade in)
   let rest = null;                      // { from, to } while a new song's drum loops rest (ring round the moon, sprouting meadow), then the wave
@@ -64,7 +80,6 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, dim = DIM
   const baseY = z => H() * (0.68 + 0.27 * z);
   const scaleZ = z => 0.55 + 0.75 * z;
   const homeOf = index => 0.1 + 0.8 * ((0.5 + index * 0.618034) % 1);
-  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const ease = t => 1 - (1 - clamp(t, 0, 1)) ** 3;
   const gauss = () => (rng() + rng() + rng() - 1.5) / 1.5;
 
@@ -114,7 +129,7 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, dim = DIM
       side: p.x < MOON_X ? 1 : -1,       // which way the moon is
     };
   }
-  const grassColor = Array.from({ length: SLICES }, (_, i) => blend('#10261f', '#1b4830', i / (SLICES - 1)));
+  const grassColor = Array.from({ length: SLICES }, (_, i) => [0, 0.22].map(lit => blend(blend('#142c36', '#173a2c', i / (SLICES - 1)), '#7fb5a0', lit)));
   const sprites = new Map();
   function sprite(color) {
     let s = sprites.get(color);
@@ -525,7 +540,9 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, dim = DIM
       if (w > 1.8) { g.strokeStyle = P.stemLit; g.lineWidth = w * 0.4; path(side * w * 0.22); }
     };
 
-    // its own light on the ground at its foot, so it stands somewhere
+    // a soft shadow at its foot, on the side away from the moon, and its own light on the ground there
+    const foot = Hd * s * (p.type === 'mushroom' ? p.capW * 0.75 : 0.024) * gr;
+    glow(g, bx - side * foot * 0.35, by + foot * 0.06, foot, '#01040a', 0.7 * A, foot * 0.26);
     g.globalCompositeOperation = 'lighter';
     glow(g, bx, by, Hd * 0.034 * s * gr, p.color, (0.2 + 0.15 * beatAmp) * lum, Hd * 0.009 * s);
     g.globalCompositeOperation = 'source-over';
@@ -922,7 +939,7 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, dim = DIM
     sky.addColorStop(0.55, lerpHex('#0b1638', '#251a4a', prog));
     sky.addColorStop(1, lerpHex('#1b2d5c', '#7a4a78', prog));
     ctx.fillStyle = sky;
-    ctx.fillRect(0, 0, Wd, horizonY + 2);
+    ctx.fillRect(0, 0, Wd, Hd * 0.7);             // on down behind the hills, which let it through
 
     // stars
     ctx.fillStyle = '#ffffff';
@@ -952,21 +969,22 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, dim = DIM
 
     // horizon glow and hills
     ctx.globalCompositeOperation = 'lighter';
-    glow(ctx, Wd * 0.5, horizonY, Wd * 0.7, lerpHex('#24346e', '#8a4a7a', prog), 0.35 + 0.1 * pulse, Hd * 0.14);
+    haze(Wd * 0.5, horizonY, Wd * 0.75, 0.5 + 0.1 * pulse, Hd * 0.12, prog);
     ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 0.42;
     hills(Wd, Hd, horizonY - Hd * 0.045, Hd * 0.04, 0.0021, 1.3, lerpHex('#101b3d', '#24204a', prog));
     hills(Wd, Hd, horizonY - Hd * 0.01, Hd * 0.03, 0.0037, 4.1, lerpHex('#0a1229', '#171631', prog));
 
-    // ground
-    const gy = horizonY + Hd * 0.01;
-    const grd = ctx.createLinearGradient(0, gy, 0, Hd);
-    grd.addColorStop(0, '#0a1622');
-    grd.addColorStop(0.4, '#08141a');
-    grd.addColorStop(1, '#040a0c');
-    ctx.fillStyle = grd;
-    ctx.fillRect(0, gy, Wd, Hd - gy);
-    // a soft light pool under each player's patch, and a pulse on the kick
+    // ground, with mist lying along its far edge
+    ctx.globalAlpha = 1;
+    if (!fits(land)) land = paintLand();
+    ctx.drawImage(land.canvas, 0, 0, Wd, Hd);
     ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 5; i++) {
+      const x = ((i * 0.27 + now * 0.004 * (1 + i % 3 * 0.5)) % 1.4) - 0.2;
+      haze(x * Wd, Hd * (0.664 + 0.006 * Math.sin(i * 2.4)), Wd * (0.32 + 0.06 * (i % 3)), 0.32 + 0.06 * Math.sin(now * 0.2 + i * 2), Hd * 0.05, prog);
+    }
+    // a soft light pool under each player's patch, and a pulse on the kick
     for (const pl of players.values()) glow(ctx, pl.home * Wd, Hd * 0.84, Wd * 0.09, pl.color, 0.12 + 0.12 * pulse, Hd * 0.06);
     if (kick > 0.02) glow(ctx, Wd * 0.5, Hd * 0.9, Wd * 0.6, '#3a5a8a', kick * 0.18, Hd * 0.12);
     if (rest && now > rest.to) {               // the wave: a soft wall of light moving out both ways
@@ -984,7 +1002,7 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, dim = DIM
     for (const r of ripples) {
       const k = r.t / 1.2;
       const rx = Hd * 0.13 * r.size * scaleZ(r.z) * ease(k * 1.4);
-      ctx.globalAlpha = (1 - k) * 0.7;
+      ctx.globalAlpha = (1 - k) * 0.95;
       ctx.strokeStyle = r.color;
       ctx.lineWidth = Math.max(1, 3 * (1 - k));
       ctx.beginPath();
@@ -1009,6 +1027,8 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, dim = DIM
       ctx.globalAlpha = 1;
     } else drawMeadow(ctx, now);
 
+    drawFringe(ctx, now);
+
     ctx.globalCompositeOperation = 'lighter';
     // pollen and seeds
     for (const q of particles) {
@@ -1029,6 +1049,55 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, dim = DIM
     ctx.globalAlpha = 1;
 
     if (showHud) hud(Wd, Hd, now);
+  }
+
+  // Soft light in the night's colour, which turns to the dawn's over the run.
+  function haze(x, y, r, a, ry, prog) {
+    glow(ctx, x, y, r, '#24346e', a * (1 - prog), ry);
+    glow(ctx, x, y, r, '#8a4a7a', a * prog, ry);
+  }
+
+  // The bare ground: a gently rolling edge, moonlight lying on it, and short turf all over.
+  function paintLand() {
+    const l = layer(), g = l.ctx, Wd = W(), Hd = H();
+    g.setTransform(c.dpr, 0, 0, c.dpr, 0, 0);
+    const edge = x => Hd * (0.655 + 0.007 * Math.sin(x / Hd * 2.3 + 0.8) + 0.004 * Math.sin(x / Hd * 5.9 + 2));
+    const grd = g.createLinearGradient(0, Hd * 0.645, 0, Hd);
+    grd.addColorStop(0, '#142338');
+    grd.addColorStop(0.12, '#0f1e2b');
+    grd.addColorStop(0.45, '#0a1a1c');
+    grd.addColorStop(1, '#040a0c');
+    g.fillStyle = grd;
+    g.beginPath();
+    g.moveTo(0, Hd);
+    for (let x = 0; x <= Wd + 8; x += 8) g.lineTo(x, edge(x));
+    g.lineTo(Wd, Hd);
+    g.fill();
+    g.globalCompositeOperation = 'source-atop';      // light only where there's ground
+    for (const k of [0.4, 0.7, 1.1]) glow(g, Wd * MOON_X, Hd * 0.72, Wd * 0.75 * k, '#5f7fb8', 0.15, Hd * 0.26 * k);
+    g.globalCompositeOperation = 'source-over';
+    g.globalAlpha = 1;
+    const rows = 60;
+    for (let i = 0; i < rows; i++) {                 // far to near, in three shades by how much moon reaches them
+      const z = i / rows, y0 = Hd * (0.652 + 0.35 * z ** 1.25), n = Math.round(Wd / Hd * (190 - 110 * z));
+      const size = Hd * (0.004 + 0.016 * z), w = Hd * (0.0005 + 0.0011 * z);
+      for (const lit of [0, 1, 2]) {
+        g.fillStyle = blend(blend('#12283a', '#0f2a1f', Math.min(1, z * 2.2)), '#6f9bb0', lit * 0.13 * (1 - z * 0.6));
+        g.beginPath();
+        for (let k = 0; k < n; k++) {
+          const a = speck(i * 331 + k), b2 = speck(i * 733 + k * 3), x = (k + a) / n * Wd;
+          const u = x / Hd, patch = Math.sin(u * 7 + z * 9) * Math.sin(u * 3.1 - z * 14) + 0.5 * Math.sin(u * 17 + z * 31);   // thick here, thin there
+          if (a * 1.6 - 0.9 > patch) continue;
+          if (lit !== clamp(Math.floor(1.9 - Math.abs(x / Wd - MOON_X) * 3.2 + b2 * 0.8 + patch * 0.5), 0, 2)) continue;
+          const y = Math.max(y0 + (b2 - 0.5) * size * 1.6, edge(x) + 1), h = size * (0.6 + 0.8 * b2), to = x + (a - 0.5) * h * 1.1;
+          g.moveTo(x - w, y); g.quadraticCurveTo(x - w * 0.5, y - h * 0.6, to, y - h); g.quadraticCurveTo(x + w, y - h * 0.5, x + w, y);
+        }
+        g.fill();
+      }
+    }
+    g.globalCompositeOperation = 'source-atop';      // and a little more light over the turf, under the moon
+    for (const k of [0.5, 1]) glow(g, Wd * MOON_X, Hd * 0.76, Wd * 0.7 * k, '#7f9fd8', 0.11, Hd * 0.3 * k);
+    return l;
   }
 
   // While the drum loops rest, a ring fills round the moon; it closes on the beat they return.
@@ -1124,22 +1193,37 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, dim = DIM
     }
   }
 
-  function drawGrass(g, now, i) {
-    const Wd = W(), Hd = H();
-    const hk = 0.3 + 0.7 * growth;
+  function drawFringe(g, now) {
+    const Wd = W(), Hd = H(), hk = 0.6 + 0.4 * growth;
     g.globalAlpha = 1;
-    g.fillStyle = grassColor[i];
-    const w = (1 + 1.1 * (i / SLICES)) * (Hd / 1080) * 1.2;   // half a blade's width at its foot
+    g.fillStyle = '#071216';
     g.beginPath();
-    for (const gb of grassIn[i]) {
-      const x = gb.x * Wd, y = baseY(gb.z);
-      const h = gb.h * Hd * scaleZ(gb.z) * hk;
-      const sw = Math.sin(now * 1.1 + gb.ph + gb.x * 4) * h * 0.25 + gb.lean * h;
-      g.moveTo(x - w, y);
-      g.quadraticCurveTo(x + sw * 0.3 - w, y - h * 0.6, x + sw, y - h);
-      g.quadraticCurveTo(x + sw * 0.3 + w, y - h * 0.6, x + w, y);
+    for (const b of fringe) {
+      const x = b.x * Wd, y = Hd * 1.005, h = b.h * Hd * hk, w = Hd * 0.0032 * b.w;
+      const sw = Math.sin(now * 0.9 + b.ph + b.x * 4) * h * 0.1 + b.lean * h;
+      g.moveTo(x - w, y); g.quadraticCurveTo(x + sw * 0.25 - w, y - h * 0.6, x + sw, y - h); g.quadraticCurveTo(x + sw * 0.25 + w, y - h * 0.6, x + w, y);
     }
     g.fill();
+  }
+
+  function drawGrass(g, now, i) {
+    const Wd = W(), Hd = H();
+    const hk = 0.55 + 0.75 * growth;
+    g.globalAlpha = 1;
+    const w = (1 + 1.1 * (i / SLICES)) * (Hd / 1080) * 1.1;   // half a blade's width at its foot
+    for (const tone of [0, 1]) {
+      g.fillStyle = grassColor[i][tone];
+      g.beginPath();
+      for (const gb of grassIn[i][tone]) {
+        const x = gb.x * Wd, y = baseY(gb.z);
+        const h = gb.h * Hd * scaleZ(gb.z) * hk;
+        const sw = Math.sin(now * 1.1 + gb.ph + gb.x * 4) * h * 0.25 + gb.lean * h;
+        g.moveTo(x - w, y);
+        g.quadraticCurveTo(x + sw * 0.3 - w, y - h * 0.6, x + sw, y - h);
+        g.quadraticCurveTo(x + sw * 0.3 + w, y - h * 0.6, x + w, y);
+      }
+      g.fill();
+    }
   }
 
   // Top-left: who's playing what. Top-centre: the chord and the beat.
