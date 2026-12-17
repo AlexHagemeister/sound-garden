@@ -33,13 +33,14 @@ function setup(clearEvery) {
     for (const end = now + seconds; now < end;) {
       now += 1 / 30;
       garden.update(now, 1 / 30);
-      garden.draw(now, 1 / 30);
+      garden.draw(now);
     }
   };
   const play = (n, ahead = 0) => { for (let i = 0; i < n; i++) garden.event({ kind: 'note', pid: 'p1', inst: 'bells', pitch: 0.5, at: now + ahead }); };
   const hold = (inst, ph) => garden.event({ kind: 'hold', pid: 'p1', inst, ph, x: 0.5, y: 0.5, at: now });
+  const sing = () => garden.event({ kind: 'note', pid: null, inst: 'bells', pitch: 0.5, at: now });   // the quiet band's own note
   const jump = seconds => { now += seconds; };   // the tab was hidden or the laptop slept
-  return { garden, run, play, hold, jump, get now() { return now; } };
+  return { garden, run, play, sing, hold, jump, get now() { return now; } };
 }
 
 test('the garden starts over after its interval, fading out and back in', () => {
@@ -130,6 +131,14 @@ test("players' plants fade away a while after they grow, and the meadow stays", 
   run(8);                                    // past their life and their fade
   assert.equal(garden.stats.live, 0, 'gone from the ground');
   assert.equal(garden.stats.baked, meadow, 'and not kept in the background either');
+});
+
+test('a song that never ends keeps a full meadow without piling up', () => {
+  const { garden, run, sing } = setup(0);
+  let most = 0;
+  for (let i = 0; i < 600; i++) { sing(); run(1); most = Math.max(most, garden.stats.live + garden.stats.baked); }
+  assert.ok(garden.stats.baked > 150, `still a full meadow (${garden.stats.baked})`);
+  assert.ok(most < 320, `at most ${most} plants at once`);
 });
 
 test('an arp player who pauses and plays again grows a fresh fern', () => {

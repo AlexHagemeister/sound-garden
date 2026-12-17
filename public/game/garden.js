@@ -7,7 +7,8 @@
 //
 // Positions are stored as fractions of the screen so a resize just works.
 // Players' plants live a short while once grown, then fold away, so new notes always
-// show. The ambient meadow's old plants are baked into offscreen layers instead.
+// show. The ambient meadow's plants stay: once old, each is kept as a small still picture
+// and drawn from that, in its own place among the rest.
 // Depth: everything is solid and drawn far → near, grass and plants together, and
 // what's further back is tinted towards the night. Each shape has a side facing the moon.
 // Filled shapes are much cheaper than strokes here, so fine lines are thin fills.
@@ -28,7 +29,7 @@ const HAZE = '#17223f';                 // the night air: plants further back ar
 const NIGHT = '#0a1226';               // what every plant is dimmed towards, so it sits in the dark instead of sticking out
 const DIM = 0.25;                      // how much (0..1). Glows aren't dimmed: they're what lights the garden up
 const SLICES = 24;                      // the meadow is drawn back to front in this many strips of grass, plants between them
-const BAKES = 4;                        // layers of old meadow plants, each at its own depth among the strips
+const MAX_OLD = 260;                    // old meadow plants kept; past that the oldest fold away. More than one song grows
 
 export function createGarden(c, { rng = Math.random, clearEvery = 300, dim = DIM } = {}) {
   if (clearEvery > 0) clearEvery = Math.max(clearEvery, 2 * FADE);   // never shorter than its own fade
@@ -43,7 +44,6 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, dim = DIM
     .sort((a, b) => a.z - b.z);
   const grassIn = Array.from({ length: SLICES }, (_, i) => grass.filter(b => Math.floor(b.z * SLICES) === i));   // strips, far → near
   const flies = Array.from({ length: 70 }, (_, i) => ({ i, x: rng(), y: 0.55 + rng() * 0.38, ph: rng() * 50, sp: 0.4 + rng() * 0.8 }));
-  let bakes = null;                     // BAKES of { canvas, ctx }, far → near: the meadow's old plants, drawn once and kept
   let pulse = 0, kick = 0, chordGlow = 0;
   let beat = 0, chord = '', nextChord = '', keyName = '', bpm = 0, progression = '';
   let growth = 0;                       // 0..1: how far the garden has come
@@ -51,7 +51,8 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, dim = DIM
   let started = 0;
   let progress = null;                  // 0..1 through the piece's run, from the engine clock
   let showHud = true;
-  let bakedCount = 0;                   // plants baked into the layers since the last clear
+  let old = 0;                          // how many of the plants are kept as pictures
+  let size = '';                        // the canvas size those pictures were made for
   let since = 0;                        // when this garden began growing (reset by each clear)
   let clearAt = 0;                      // when the fade-out before the next clear starts
   let veil = null;                      // { canvas, ctx }: the whole meadow is drawn here while it fades as one
@@ -80,13 +81,13 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, dim = DIM
     return v;
   }
   const mixCache = new Map();
-  function mix(a, b, t, alpha = 1) {
-    const key = `${a}${b}${t}${alpha}`;
+  function mix(a, b, t) {
+    const key = `${a}${b}${t}`;
     let s = mixCache.get(key);
     if (!s) {
       const A = rgb(a), B = rgb(b);
       const m = A.map((x, i) => Math.round(x + (B[i] - x) * t));
-      s = `rgba(${m[0]},${m[1]},${m[2]},${alpha})`;
+      s = `rgb(${m[0]},${m[1]},${m[2]})`;
       if (mixCache.size > 4000) mixCache.clear();
       mixCache.set(key, s);
     }
@@ -285,6 +286,8 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, dim = DIM
 
   // ---- per-frame update ------------------------------------------------------------------
   function update(now, dt) {
+    const fit = `${c.canvas.width} ${c.canvas.height} ${c.dpr}`;
+    if (fit !== size) { plants.forEach(dropPicture); size = fit; }   // a new size: old plants are drawn live till they're pictured again
     if (!started) { started = now; since = now; clearAt = now + clearEvery; growth = 0.12; }
     if (clearEvery > 0 && !fade && now >= clearAt) { fade = 1e-6; clearAt = now + clearEvery; }   // from now, so a sleep or hidden tab clears once
     if (fade) {
@@ -318,6 +321,7 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, dim = DIM
     growth += (target - growth) * Math.min(1, dt * 0.5);   // eased, so a clear shrinks the grass gently
 
     for (const p of plants) {
+      if (p.pic) continue;
       if (p.type === 'vine' && p.growing) growVine(p, dt, now);
       else if (p.type === 'lily') {
         p.hC += (p.hT - p.hC) * Math.min(1, dt * 2.2);
@@ -343,29 +347,35 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, dim = DIM
     // players' plants: once settled they live PLANT_LIFE, then fade over PLANT_FADE and go
     let mine = 0;                              // players' plants not yet fading
     for (const p of plants) {
-      if (p.ambient) continue;
-      mine++;
+      if (p.ambient && p.fadeAt == null) continue;
+      if (!p.ambient) mine++;
       if (p.fadeAt == null && settled(p, now)) p.fadeAt = now + PLANT_LIFE;
       p.alpha = p.fadeAt == null ? 1 : clamp(1 - (now - p.fadeAt) / PLANT_FADE, 0, 1);
-      if (p.fadeAt != null && p.fadeAt <= now) mine--;   // already going: doesn't count against the cap
+      if (!p.ambient && p.fadeAt != null && p.fadeAt <= now) mine--;   // already going: doesn't count against the cap
     }
     if (mine > MAX_LIVE) {                     // a very busy room: the oldest start fading now
-      const old = plants.filter(p => !p.ambient && p.fadeAt != null && p.fadeAt > now).sort((a, b) => a.fadeAt - b.fadeAt);
-      for (const p of old.slice(0, mine - MAX_LIVE)) p.fadeAt = now;
+      const oldest = plants.filter(p => !p.ambient && p.fadeAt != null && p.fadeAt > now).sort((a, b) => a.fadeAt - b.fadeAt);
+      for (const p of oldest.slice(0, mine - MAX_LIVE)) p.fadeAt = now;
     }
     for (let i = plants.length - 1; i >= 0; i--) if (plants[i].alpha === 0) plants.splice(i, 1);
 
-    // bake the meadow's old plants (a few per frame) so the live list stays small
-    let baked = 0;
-    for (let i = 0; i < plants.length && baked < 6; i++) {
-      const p = plants[i];
-      if (!p.ambient || !settled(p, now)) continue;
-      if (now - p.born > p.grow + 14 || plants.length > MAX_LIVE) { bakePlant(p, now); plants.splice(i, 1); i--; baked++; bakedCount++; }
+    // the meadow's old plants become pictures, a few per frame, so there's little to draw live
+    const live = plants.length - old;
+    let made = 0;
+    for (const p of plants) {
+      if (made === 6) break;
+      if (p.pic || !p.ambient || p.fadeAt != null || !settled(p, now)) continue;
+      if (now - p.born > p.grow + 14 || live > MAX_LIVE) { takePicture(p, now); made++; }
+    }
+    if (old > MAX_OLD) {                       // an endless song: the oldest folds away like a player's plant
+      const p = plants.reduce((a, b) => (b.pic && (!a || b.born < a.born) ? b : a), null);
+      dropPicture(p);
+      p.fadeAt = now;
     }
   }
 
-  // Back to the first meadow: every plant, seed and ripple goes, the baked layers are emptied,
-  // and the count starts again. Players keep their place and colour, and anyone mid-hold
+  // Back to the first meadow: every plant, seed and ripple goes, and the count
+  // starts again. Players keep their place and colour, and anyone mid-hold
   // gets a fresh vine or lily so their hold keeps showing.
   function wipe(now) {
     const held = [...players.values()].map(pl => ({
@@ -373,11 +383,10 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, dim = DIM
       vine: pl.vine?.growing ? { tx: pl.vine.tx, speed: pl.vine.speed } : null,
       lily: pl.lily?.held ? { hT: pl.lily.hT } : null,
     }));
+    plants.forEach(dropPicture);
     plants.length = 0;
     particles.length = 0;
     ripples.length = 0;
-    for (const b of bakes ?? []) { b.ctx.setTransform(1, 0, 0, 1, 0, 0); b.ctx.clearRect(0, 0, b.canvas.width, b.canvas.height); }
-    bakedCount = 0;
     for (const { pl, vine, lily } of held) {
       pl.vine = pl.lily = pl.fern = pl.shroom = null;
       if (vine) Object.assign(pl.vine = addPlant('vine', { ...spot(pl.id), z: 0.35 + rng() * 0.6, pid: pl.id, at: now }), vine);
@@ -431,25 +440,47 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, dim = DIM
   }
 
   // ---- drawing -------------------------------------------------------------------------
-  function bakePlant(p, now) {
-    ensureBakes();
-    const g = bakes[Math.min(BAKES - 1, Math.floor(p.z * BAKES))].ctx;
-    g.setTransform(c.dpr, 0, 0, c.dpr, 0, 0);
+  // An old meadow plant is drawn once onto a canvas just big enough for it, then copied from there.
+  function takePicture(p, now) {
+    const [left, right, up, down] = reach(p), k = c.dpr;
+    const x = Math.floor((p.x * W() - left) * k), y = Math.floor((baseY(p.z) - up) * k);
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.ceil((left + right) * k) + 1; canvas.height = Math.ceil((up + down) * k) + 1;
+    const g = canvas.getContext('2d');
+    g.setTransform(k, 0, 0, k, -x, -y);
     drawPlant(g, p, now, 0, true);
+    p.pic = { canvas, x, y };
+    old++;
+  }
+  function dropPicture(p) {
+    if (!p.pic) return;
+    p.pic.canvas.width = p.pic.canvas.height = 0;   // frees its memory now, not at some later clean-up
+    p.pic = null;
+    old--;
+  }
+  // How far a full-grown meadow plant and its glow stretch from its foot: left, right, up, down.
+  // Kept tight, since empty picture costs as much to copy as plant.
+  function reach(p) {
+    const u = H() * scaleZ(p.z), h = (p.h ?? 0) * u, foot = [0.034 * u, 0.012 * H()];
+    const box = (side, up, down = 0, lean = 0) => [Math.max(side - Math.min(0, lean), foot[0]) + 2, Math.max(side + Math.max(0, lean), foot[0]) + 2, up + 2, Math.max(down, foot[1]) + 2];
+    switch (p.type) {
+      case 'bell': return box(u * 0.045, h * 0.95 + u * 0.03, u * 0.06 - h * 0.6, p.lean * h * 0.45);
+      case 'daisy': return box(Math.max(u * 0.06 * p.size, h * 0.15), h + u * 0.06 * p.size, u * 0.06 * p.size - h, p.lean * h * 0.18);
+      case 'mushroom': return box((p.cluster.length > 1 ? u * 0.025 : 0) + p.capW * u * 1.1, h + p.capW * u * 1.1, p.capW * u * 1.1);
+      case 'lily': return box(Math.max(p.hC * u * 0.2, u * 0.085), p.hC * u + u * 0.1, u * 0.085 - p.hC * u);
+      case 'fern': return box(p.L * u * 0.18, p.L * u * 1.2, 0, p.lean * p.L * u * 0.55);
+      case 'puff': return box(p.r * u * 3.3, h + p.r * u * 3.3, p.r * u * 3.3 - h);
+      case 'star': return box(p.r * u * 3.1, h + p.r * u * 3.1, p.r * u * 3.1 - h);
+      default: return box(h * 0.7 + u * 0.008, h + u * 0.008);      // tuft
+    }
   }
 
-  function layer(old) {                        // a screen-sized canvas, keeping what was on the old one
-    const cv = document.createElement('canvas');
-    cv.width = c.canvas.width; cv.height = c.canvas.height;
-    const g = cv.getContext('2d');
-    if (old) g.drawImage(old.canvas, 0, 0, cv.width, cv.height);
-    return { canvas: cv, ctx: g };
+  function layer() {                           // a screen-sized canvas
+    const canvas = document.createElement('canvas');
+    canvas.width = c.canvas.width; canvas.height = c.canvas.height;
+    return { canvas, ctx: canvas.getContext('2d') };
   }
   const fits = l => l && l.canvas.width === c.canvas.width && l.canvas.height === c.canvas.height;
-  function ensureBakes() {
-    if (fits(bakes?.[0])) return;
-    bakes = Array.from({ length: BAKES }, (_, i) => layer(bakes?.[i]));
-  }
 
   function drawPlant(g, p, now, pul, baked = false) {
     const Wd = W(), Hd = H();
@@ -876,8 +907,9 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, dim = DIM
   // ---- the scene -------------------------------------------------------------------------------
   function lerpHex(a, b, t) { return mix(a, b, Math.round(clamp(t, 0, 1) * 100) / 100); }
 
-  function draw(now, dt) {
+  function draw(now) {
     const Wd = W(), Hd = H();
+    if (!c.canvas.width || !c.canvas.height) return;   // a window with no room: nothing to draw on, and copying from nothing throws
     ctx.setTransform(c.dpr, 0, 0, c.dpr, 0, 0);
     ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = 1;
@@ -1081,9 +1113,14 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, dim = DIM
   function drawMeadow(g, now) {
     let k = 0;
     for (let i = 0; i < SLICES; i++) {
-      if (bakes && i % (SLICES / BAKES) === 0) g.drawImage(bakes[i / (SLICES / BAKES)].canvas, 0, 0, W(), H());
       drawGrass(g, now, i);
-      for (; k < plants.length && (plants[k].z * SLICES < i + 1 || i === SLICES - 1); k++) drawPlant(g, plants[k], now, pulse);
+      for (; k < plants.length && (plants[k].z * SLICES < i + 1 || i === SLICES - 1); k++) {
+        const p = plants[k];
+        if (!p.pic) { drawPlant(g, p, now, pulse); continue; }
+        g.setTransform(1, 0, 0, 1, 0, 0);
+        g.drawImage(p.pic.canvas, p.pic.x, p.pic.y);
+        g.setTransform(c.dpr, 0, 0, c.dpr, 0, 0);
+      }
     }
   }
 
@@ -1178,6 +1215,6 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, dim = DIM
     renamePlayer(id, name) { const pl = players.get(id); if (pl) pl.name = String(name).slice(0, 16); },
     set progress(v) { progress = v; },
     set hud(v) { showHud = v; },
-    get stats() { return { live: plants.length, baked: bakedCount, particles: particles.length, notes, growth }; },
+    get stats() { return { live: plants.length - old, baked: old, particles: particles.length, notes, growth }; },
   };
 }

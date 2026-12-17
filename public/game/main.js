@@ -134,7 +134,7 @@ vn.loop(dt => {
     garden.progress = elapsed / Math.max(1, elapsed + left);
   }
   garden.update(now, dt);
-  garden.draw(now, dt);
+  garden.draw(now);
 });
 
 if (params.has('demo')) import('./demo.js').then(m => m.startDemo({ band, garden, vn }));
