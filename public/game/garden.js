@@ -416,7 +416,7 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, dim = DIM
   function settled(p, now) {
     if (p.type === 'vine') return !p.growing && now - (p.bloomAt ?? 0) > 2;
     if (p.type === 'lily') return !p.held && !(p.until && now < p.until + 2) && Math.abs(p.hT - p.hC) < 0.002;
-    if (p.type === 'fern') return !p.active;
+    if (p.type === 'fern') return !p.active && !p.unroll;
     return now - p.born > p.grow + 1;
   }
 
