@@ -1,6 +1,6 @@
-// The song cycle: tempo, key and chord progression each step round a circle on their
-// own clock, so they line up differently every time. Simple rules, a long way before
-// anything repeats.
+// The song cycle: each new song brings a new tempo, key and chord progression, all on its
+// first beat, and holds them to its end. Each steps round its own circle (7 tempos, 12
+// keys, 5 progressions), so it's 420 songs before the same three meet again.
 //
 // All the knobs are in SONG below. Each can also be set from the screen page's URL
 // (see readSong), so a rule can be tried without touching code.
@@ -11,7 +11,8 @@ import { PROGRESSIONS, HOME, STEPS_PER_BEAT, STEPS_PER_CHORD, spell, transpose }
 
 // A cycle steps through `values`, starting at `start`, `step` places at a time (wrapping
 // round), or picks at random (never the same twice running) with order 'random'. Its
-// clock says when it moves: every `every` loops, or every `every` songs. every 0: never.
+// clock says when it moves: every `every` songs, or every `every` loops of the progression
+// (which changes it inside a song). every 0: never.
 export const SONG = {
   // A song lasts this long (seconds), then a new one starts where the loop next ends,
   // and the garden starts over with it. 0: one song forever.
@@ -21,9 +22,9 @@ export const SONG = {
     tempo: { values: [80, 90, 100, 110, 120, 130, 140], start: 90, step: 2, clock: 'song', every: 1, order: 'step' },
     // pitch classes, C = 0. +5 semitones goes down the circle of fifths (D, G, C, F …);
     // 7 goes up it (D, A, E …).
-    key: { values: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], start: 2, step: 5, clock: 'loop', every: 2, order: 'step' },
+    key: { values: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], start: 2, step: 5, clock: 'song', every: 1, order: 'step' },
     // dark and bright take turns
-    progression: { values: ['drift', 'sky', 'lament', 'dorian', 'pendulum'], start: 'drift', step: 1, clock: 'loop', every: 3, order: 'step' },
+    progression: { values: ['drift', 'sky', 'lament', 'dorian', 'pendulum'], start: 'drift', step: 1, clock: 'song', every: 1, order: 'step' },
   },
 };
 

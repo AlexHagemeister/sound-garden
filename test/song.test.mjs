@@ -1,19 +1,32 @@
-// The song cycle's promises: keys, progressions and tempo step round their circles on
-// their own clocks, every chord stays playable in every key, and a key change is led
-// into by its own V chord, so it needs no transition.
+// The song cycle's promises: each new song brings a new key, progression and tempo, all on
+// the same beat, and nothing changes inside a song. Every chord stays playable in every key,
+// and a key change is led into by its own V chord.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { SONG, FIXED, createConductor, readSong, readTransition, seeded, keyFromName } from '../public/game/song.js';
 import { PROGRESSIONS, STEPS_PER_CHORD, scaleNote, bassNote, voicing, chordNotes } from '../public/game/music.js';
 
 const pc = m => ((m % 12) + 12) % 12;
+// the rule before songs changed all at once, still there from the URL: key and progression count loops
+const BY_LOOP = 'keyClock=loop&keyEvery=2&progressionClock=loop&progressionEvery=3';
+const byLoop = (more = '') => createConductor(readSong(new URLSearchParams(`${BY_LOOP}&${more}`)));
 const loops = (song, count) => { const out = []; let n = 0; for (let i = 0; i < count; i++) { const l = song.loopAt(n); out.push(l); n = l.start + l.len; } return out; };
+
+test('key, progression and tempo change together, only when a new song starts', () => {
+  const ls = loops(createConductor(SONG), 80);
+  assert.ok(ls.filter(l => l.newSong).length >= 5, 'too few songs to tell');
+  for (let i = 1; i < ls.length; i++) {
+    for (const what of ['key', 'progression', 'bpm']) {
+      assert.equal(ls[i][what] !== ls[i - 1][what], ls[i].newSong, `loop ${i} (${ls[i].newSong ? 'a new song' : 'mid-song'}): ${what} ${ls[i - 1][what]} to ${ls[i][what]}`);
+    }
+  }
+});
 
 test('every chord of every progression, in every key, keeps taps and held notes in its scale and tones', () => {
   // walk enough loops to see every progression's chords in all twelve keys
   const seen = new Set();
   for (const name of Object.keys(PROGRESSIONS)) {
-    const s = createConductor(readSong(new URLSearchParams(`progressions=${name}&keyStep=1&keyEvery=1&clear=0`)));
+    const s = createConductor(readSong(new URLSearchParams(`progressions=${name}&keyStep=1&keyClock=loop&clear=0`)));
     for (const loop of loops(s, 13)) {
       for (let k = 0; k < loop.len / STEPS_PER_CHORD; k++) {
         const c = s.chordAt(loop.start + k * STEPS_PER_CHORD);
@@ -33,33 +46,39 @@ test('every chord of every progression, in every key, keeps taps and held notes 
 });
 
 test('a key change is led into: each loop ends on the V7sus4 of the key that comes next', () => {
-  const song = createConductor({ ...SONG, seconds: 0 });
-  const ls = loops(song, 40);
-  let changes = 0;
-  for (let i = 0; i < ls.length - 1; i++) {
-    const last = song.chordAt(ls[i].start + ls[i].len - 1);
-    assert.equal(last.q, '7sus4', `loop ${i} ends on ${last.name}`);
-    assert.equal(last.root, (ls[i + 1].key + 7) % 12, `loop ${i}: ${last.name} doesn't lead into the next key`);
-    if (ls[i].key !== ls[i + 1].key) changes++;
+  for (const song of [createConductor({ ...SONG, seconds: 1 }), byLoop('clear=0')]) {   // songs of one loop, then a change inside a song
+    const ls = loops(song, 40);
+    let changes = 0;
+    for (let i = 0; i < ls.length - 1; i++) {
+      const last = song.chordAt(ls[i].start + ls[i].len - 1);
+      assert.equal(last.q, '7sus4', `loop ${i} ends on ${last.name}`);
+      assert.equal(last.root, (ls[i + 1].key + 7) % 12, `loop ${i}: ${last.name} doesn't lead into the next key`);
+      if (ls[i].key !== ls[i + 1].key) changes++;
+    }
+    assert.ok(changes > 10, `only ${changes} key changes`);
   }
-  assert.ok(changes > 10, `only ${changes} key changes`);
 });
 
-test('keys walk down the circle of fifths, one step every two loops, through all twelve', () => {
-  const song = createConductor({ ...SONG, seconds: 0 });
-  const keys = loops(song, 24).map(l => l.key);
-  assert.deepEqual(keys.slice(0, 8), [2, 2, 7, 7, 0, 0, 5, 5], 'D, G, C, F');
+test('keys walk down the circle of fifths, one step every song, through all twelve', () => {
+  const keys = loops(createConductor({ ...SONG, seconds: 1 }), 12).map(l => l.key);
+  assert.deepEqual(keys.slice(0, 4), [2, 7, 0, 5], 'D, G, C, F');
   assert.equal(new Set(keys).size, 12);
 });
 
-test('progressions take turns every three loops, in order', () => {
-  const song = createConductor({ ...SONG, seconds: 0 });
-  const names = loops(song, 16).map(l => l.progression);
+test('progressions take turns, one every song, in order', () => {
+  const names = loops(createConductor({ ...SONG, seconds: 1 }), 11).map(l => l.progression);
   const order = SONG.cycles.progression.values;
-  names.forEach((p, i) => assert.equal(p, order[Math.floor(i / 3) % order.length], `loop ${i}`));
+  names.forEach((p, i) => assert.equal(p, order[i % order.length], `song ${i}`));
 });
 
-test('tempo changes only when a new song starts, at a loop start, at least the song length in', () => {
+test('the URL can still count loops: a new key every two, a new progression every three', () => {
+  const ls = loops(byLoop('clear=0'), 16);
+  const order = SONG.cycles.progression.values;
+  assert.deepEqual(ls.slice(0, 8).map(l => l.key), [2, 2, 7, 7, 0, 0, 5, 5], 'D, G, C, F');
+  ls.forEach((l, i) => assert.equal(l.progression, order[Math.floor(i / 3) % order.length], `loop ${i}`));
+});
+
+test('a song ends where a loop does, at least the song length in, and steps the tempo', () => {
   const song = createConductor(SONG);
   const ls = loops(song, 80);
   const songs = ls.filter(l => l.newSong);
@@ -88,7 +107,7 @@ test('the fixed groove never changes, and pinned cycles hold', () => {
 });
 
 test('random order is repeatable with a seed and never picks the same twice running', () => {
-  const s = new URLSearchParams('progressionOrder=random&progressionEvery=1&keyOrder=random&keyEvery=1&clear=0');
+  const s = new URLSearchParams('progressionOrder=random&progressionClock=loop&keyOrder=random&keyClock=loop&clear=0');
   const a = loops(createConductor(readSong(s), seeded(7)), 40);
   const b = loops(createConductor(readSong(s), seeded(7)), 40);
   assert.deepEqual(a.map(l => [l.key, l.progression]), b.map(l => [l.key, l.progression]));
@@ -99,7 +118,7 @@ test('random order is repeatable with a seed and never picks the same twice runn
 });
 
 test('URL settings: lists, starts, steps, clocks, and junk ignored', () => {
-  const s = readSong(new URLSearchParams('tempos=80,140&tempo=140&keys=D,Bb,F%23&key=Bb&progression=lament&progressionClock=song&tempoEvery=2&clear=60'));
+  const s = readSong(new URLSearchParams('tempos=80,140&tempo=140&keys=D,Bb,F%23&key=Bb&progression=lament&progressionClock=loop&tempoEvery=2&clear=60'));
   assert.deepEqual(s.cycles.tempo.values, [80, 140]);
   assert.equal(s.cycles.tempo.start, 140);
   assert.equal(s.cycles.tempo.every, 2);
@@ -107,7 +126,7 @@ test('URL settings: lists, starts, steps, clocks, and junk ignored', () => {
   assert.equal(s.cycles.key.start, 10);
   assert.equal(s.cycles.key.step, 1, 'your own list steps one at a time');
   assert.equal(s.cycles.progression.start, 'lament');
-  assert.equal(s.cycles.progression.clock, 'song');
+  assert.equal(s.cycles.progression.clock, 'loop');
   assert.equal(s.seconds, 60);
   const junk = readSong(new URLSearchParams('tempos=fast&tempo=9999&key=H&progression=polka&keyStep=x&keyEvery=-1&tempoClock=moon&clear=soon'));
   assert.deepEqual(junk, SONG);
@@ -117,7 +136,7 @@ test('URL settings: lists, starts, steps, clocks, and junk ignored', () => {
 });
 
 test('keys are spelled the way their key signatures spell them', () => {
-  const song = createConductor(readSong(new URLSearchParams('keyEvery=1&progressionEvery=0&clear=0')));
+  const song = createConductor(readSong(new URLSearchParams('keyClock=loop&progressionEvery=0&clear=0')));
   const ls = loops(song, 12);
   assert.deepEqual(ls.map(l => song.keyName(l)), [
     'D minor', 'G minor', 'C minor', 'F minor', 'B♭ minor', 'E♭ minor',
