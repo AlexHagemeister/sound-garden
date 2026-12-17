@@ -23,7 +23,7 @@ const chord = (root, q, tones, scale, key = HOME) => ({ name: spell(root, key) +
 
 // The progressions, all written with D as home. song.js moves them to other keys. Every
 // one ends on A7sus4, the chord that leads home to D: when the key changes, that last
-// chord is moved to lead into the new key instead, so the change needs no transition.
+// chord is moved to lead into the new key instead, so the change sounds led into.
 // To add one: give it a key, a title and a mode (both shown on screen and phones), and chords
 // that end on the V7sus4.
 const A7SUS4 = chord(9, '7sus4', [9, 2, 4, 7], [9, 0, 2, 4, 7]);
