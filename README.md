@@ -90,7 +90,15 @@ Changes from the original:
   from its first meadow, so a long session never turns into a mess. Its header
   shows the key and tempo the band says are playing.
   Players' plants stay about 10 seconds once grown (or let go), then fade away
-  over 4, so new notes always show; only the ambient meadow piles up.
+  over 4, so new notes always show; only the ambient meadow piles up
+  (to 260 plants at most, if a song never ends).
+- Depth, in `game/garden.js`. The original drew every plant part see-through and half the
+  grass over all the plants. Now plants and grass are solid and drawn together from back to
+  front, dimmed a little towards the night (`?dim=<0 to 0.8>`), distant plants are tinted towards the night sky instead of being see-through, and
+  old meadow plants, kept as small still pictures, stay in their own place among the rest. Leaves, petals, bells, caps and ferns
+  have a lit side facing the moon, a shaded side and some detail (veins, creases, the inside
+  of a bell), and each plant lights the ground at its foot. A player's plant shrinks back into
+  the ground as it goes, and at a new song the whole meadow fades as one picture.
 - The song cycle (new `game/song.js`). The original
   plays one 8-chord loop in D minor at 90 bpm forever. Now the key walks down the
   circle of fifths (one step every 2 loops), the progression takes turns among five

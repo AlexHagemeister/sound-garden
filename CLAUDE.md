@@ -45,6 +45,8 @@ npm run test:all # both, as CI runs them
   `?breath=<bars>` sets the length (1 to 8, always leaving the loops two bars of the shortest progression), `?rise=<bars>` the noise's rise (0 to 8, 0 is no noise) and `?riseLevel=` its loudness (0 to 2, default 0.5);
   `?transition=none` turns it all off. The knob is `TRANSITION` in
   `public/game/song.js`. To hear it soon: `/?demo&clear=1&progressions=lament` changes song every 14 to 24 s.
+- `?dim=<0 to 0.8>` on the screen sets how far the plants are dimmed into the night (default 0.25, `DIM` in
+  `public/game/garden.js`; 0 is brightest). Glows aren't dimmed.
 - `/play?pulse` on a phone brings back the playing surface's beat pulse (off by default: it read as out of step).
 - Keys on the screen: Q toggles the QR code, F toggles fullscreen.
 - `.claude/launch.json` has a `sound-garden` preview entry for the desktop app.
