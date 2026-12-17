@@ -7,11 +7,12 @@
 //
 // Positions are stored as fractions of the screen so a resize just works.
 // Players' plants live a short while once grown, then fold away, so new notes always
-// show. The ambient meadow's plants stay: once old, each is kept as a small still picture
-// and drawn from that, in its own place among the rest.
+// show. The ambient meadow's plants stay: once old, each is kept as a small picture
+// and drawn from that, in its own place among the rest, leaning from the foot to sway.
 // Depth: everything is solid and drawn far → near, grass and plants together, and
 // what's further back is tinted towards the night. Each shape has a side facing the moon.
 // The ground and its short turf are painted once for each window size; only the taller grass sways.
+// Now and then a gust crosses and everything leans with it. A note lights the ground where its plant grows.
 // Filled shapes are much cheaper than strokes here, so fine lines are thin fills.
 // Every few minutes the garden fades out and starts again from its first meadow.
 import { INST } from './shared.js';
@@ -43,7 +44,7 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, dim = DIM
   const plants = [];
   const particles = [];
   const ripples = [];
-  const lights = [];                    // notes just landed, lighting the grass around them: { x, z, color, a, t }
+  const lights = [];                    // notes just landed, lighting the grass around them: { p (the plant), x, z, color, a, t }
   const air = new Float32Array(65);     // how far the wind leans things over right now, across the screen
   const pending = [];
   const players = new Map();            // pid → { name, color, inst, home, vine, lily, fern }
@@ -239,22 +240,25 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, dim = DIM
       notes++;
       const s = spot(ev.pid);
       if (ev.x != null) s.x = ev.x;
-      light(s, pl ? 1 : 0.55);
-      if (ev.inst === 'bells') addPlant('bell', { ...s, pid: ev.pid, pitch: ev.pitch, at: now });
-      else if (ev.inst === 'pluck') addPlant('daisy', { ...s, pid: ev.pid, pitch: ev.pitch, at: now });
+      let grown = null;                        // the plant this note grew, or grew a bit more
+      if (ev.inst === 'bells') grown = addPlant('bell', { ...s, pid: ev.pid, pitch: ev.pitch, at: now });
+      else if (ev.inst === 'pluck') grown = addPlant('daisy', { ...s, pid: ev.pid, pitch: ev.pitch, at: now });
       else if (ev.inst === 'bass') {
         // a new mushroom now and then; in between, the last one glows again
-        if (pl?.shroom && now - pl.shroom.born < 2.6) { pl.shroom.flash = now; ripple(pl.shroom.x, pl.shroom.z, s.color, 0.6); }
+        if (pl?.shroom && now - pl.shroom.born < 2.6) { grown = pl.shroom; grown.flash = now; ripple(pl.shroom.x, pl.shroom.z, s.color, 0.6); }
         else {
           const m = addPlant('mushroom', { ...s, z: 0.55 + rng() * 0.45, pid: ev.pid, pitch: ev.pitch, at: now });
           if (pl) pl.shroom = m;
           ripple(m.x, m.z, s.color, 0.6);
+          grown = m;
         }
       }
       else if (ev.inst === 'choir') {
         const lily = addPlant('lily', { ...s, pid: ev.pid, pitch: ev.pitch, at: now });
         lily.until = now + 2.6;
-      } else if (ev.inst === 'arp') arpNote(pl, ev, now);
+        grown = lily;
+      } else if (ev.inst === 'arp') { arpNote(pl, ev, now); grown = pl?.fern; }
+      if (grown) light(grown, pl ? 1 : 0.55);
     } else if (ev.kind === 'drum') {
       notes += 0.5;
       const s = spot(ev.pid);
@@ -315,7 +319,13 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, dim = DIM
     v.born = now - v.grow;                 // counts as grown from here
   }
 
-  function light({ x, z, color }, a) { lights.push({ x, z, color, a, t: 0 }); if (lights.length > 24) lights.shift(); }
+  // Light the ground at a plant's foot. A plant still lit from its last note brightens again, with no second light.
+  function light(p, a) {
+    const i = lights.findIndex(l => l.p === p);
+    if (i >= 0) lights.splice(i, 1);
+    lights.push({ p, x: p.x, z: p.z, color: p.color, a, t: i >= 0 ? 0.05 : 0 });
+    if (lights.length > 24) lights.shift();
+  }
   function ripple(x, z, color, size) { ripples.push({ x, z, color, size, t: 0 }); if (ripples.length > 40) ripples.shift(); }
   function burst(x, z, color, n) {
     for (let i = 0; i < n; i++) {
@@ -1371,6 +1381,9 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, dim = DIM
     renamePlayer(id, name) { const pl = players.get(id); if (pl) pl.name = String(name).slice(0, 16); },
     set progress(v) { progress = v; },
     set hud(v) { showHud = v; },
+    // where things stand, as screen fractions (for the tests)
+    get feet() { return plants.map(({ type, x, z }) => ({ type, x, z })); },
+    get lit() { return lights.map(({ x, z }) => ({ x, z })); },
     get stats() { return { live: plants.length - old, baked: old, particles: particles.length, notes, growth }; },
   };
 }

@@ -153,6 +153,21 @@ test('an arp player who pauses and plays again grows a fresh fern', () => {
   assert.equal(garden.stats.live, 1, 'the new note shows on a new fern');
 });
 
+test('a note lights the ground where its plant stands, whatever the instrument', () => {
+  for (const inst of ['bells', 'pluck', 'bass', 'choir', 'arp']) {
+    const { garden, run } = setup(0);
+    run(1);
+    const before = new Set(garden.feet.map(f => `${f.x} ${f.z}`));
+    for (let i = 0; i < 12; i++) {                       // quick enough that a mushroom glows again and a fern adds leaflets
+      garden.event({ kind: 'note', pid: 'p1', inst, pitch: 0.5, at: 0 });
+      run(0.2);
+      const grown = new Set(garden.feet.map(f => `${f.x} ${f.z}`).filter(f => !before.has(f)));
+      assert.ok(garden.lit.length > 0, `${inst}: no light`);
+      for (const l of garden.lit) assert.ok(grown.has(`${l.x} ${l.z}`), `${inst} note ${i}: lit ${l.x.toFixed(2)}, ${l.z.toFixed(2)}, where nothing it grew stands`);
+    }
+  }
+});
+
 test('a very busy room fades only its oldest plants, down to the cap', () => {
   const { garden, run, play } = setup(0);
   run(1);
