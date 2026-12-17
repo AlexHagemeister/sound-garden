@@ -30,9 +30,12 @@ const HAZE = '#17223f';                 // the night air: plants further back ar
 const NIGHT = '#0a1226';               // what every plant is dimmed towards, so it sits in the dark instead of sticking out
 const DIM = 0.25;                      // how much (0..1). Glows aren't dimmed: they're what lights the garden up
 const SLICES = 24;                      // the meadow is drawn back to front in this many strips of grass, plants between them
+const GUST_EVERY = 17;                  // seconds between gusts of wind, give or take
+const GUST_CROSS = 5;                   // seconds one takes to cross the meadow
+const LIGHT = 1.1;                      // seconds a note's light stays on the grass
 const MAX_OLD = 260;                    // old meadow plants kept; past that the oldest fold away. More than one song grows
 
-export function createGarden(c, { rng = Math.random, clearEvery = 300, dim = DIM } = {}) {
+export function createGarden(c, { rng = Math.random, clearEvery = 300, dim = DIM, wind = 1 } = {}) {
   if (clearEvery > 0) clearEvery = Math.max(clearEvery, 2 * FADE);   // never shorter than its own fade
   const ctx = c.ctx;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -40,6 +43,8 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, dim = DIM
   const plants = [];
   const particles = [];
   const ripples = [];
+  const lights = [];                    // notes just landed, lighting the grass around them: { x, z, color, a, t }
+  const air = new Float32Array(65);     // how far the wind leans things over right now, across the screen
   const pending = [];
   const players = new Map();            // pid → { name, color, inst, home, vine, lily, fern }
   const stars = Array.from({ length: 170 }, () => ({ x: rng(), y: rng() * 0.62, r: 0.4 + rng() * 1.3, ph: rng() * 7, sp: 0.5 + rng() * 2 }));
@@ -193,6 +198,27 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, dim = DIM
     return { x, z, color };
   }
 
+  // ---- wind ------------------------------------------------------------------------------
+  // Now and then a gust crosses, one way or the other: things lean over as its front arrives, then rock back.
+  function gustAt(n) {
+    return { from: (n + 0.25 + 0.5 * speck(n * 3 + 1)) * GUST_EVERY, way: speck(n * 5 + 2) < 0.7 ? -1 : 1, force: (0.7 + 0.3 * speck(n * 7 + 3)) * wind };
+  }
+  function blow(now) {
+    air.fill(0);
+    const n = Math.floor(now / GUST_EVERY);
+    for (const g of [gustAt(n - 1), gustAt(n)]) {
+      for (let i = 0; i < air.length; i++) {
+        const k = i / (air.length - 1), since = now - g.from - (g.way > 0 ? k : 1 - k) * GUST_CROSS;   // since its front got here
+        if (since < -0.9 || since > 6) continue;
+        const rise = since < 0 ? (1 + since / 0.9) ** 2 * (1 - 2 * since / 0.9) : 1;
+        air[i] += g.way * g.force * rise * (since < 0 ? 1 : Math.exp(-since * 0.75) * (0.75 + 0.25 * Math.cos(since * 5)));
+      }
+    }
+  }
+  const windAt = x => air[Math.round(clamp(x, 0, 1) * 64)];
+  // How far a plant leans, as a share of its height: always a little, more in a gust.
+  const swayOf = (p, now) => Math.sin(now * 0.8 + p.seed * 10 + p.x * 3) * 0.02 + windAt(p.x) * (0.2 + 0.05 * Math.sin(now * 6 + p.seed * 20));
+
   // ---- events from the band ------------------------------------------------------------
   // a new song: start fading FADE early, so the wipe lands on its first beat
   function event(ev) { pending.push(ev.kind === 'song' ? { ...ev, at: ev.at - FADE, starts: ev.at } : ev); }
@@ -213,6 +239,7 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, dim = DIM
       notes++;
       const s = spot(ev.pid);
       if (ev.x != null) s.x = ev.x;
+      light(s, pl ? 1 : 0.55);
       if (ev.inst === 'bells') addPlant('bell', { ...s, pid: ev.pid, pitch: ev.pitch, at: now });
       else if (ev.inst === 'pluck') addPlant('daisy', { ...s, pid: ev.pid, pitch: ev.pitch, at: now });
       else if (ev.inst === 'bass') {
@@ -288,6 +315,7 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, dim = DIM
     v.born = now - v.grow;                 // counts as grown from here
   }
 
+  function light({ x, z, color }, a) { lights.push({ x, z, color, a, t: 0 }); if (lights.length > 24) lights.shift(); }
   function ripple(x, z, color, size) { ripples.push({ x, z, color, size, t: 0 }); if (ripples.length > 40) ripples.shift(); }
   function burst(x, z, color, n) {
     for (let i = 0; i < n; i++) {
@@ -348,12 +376,23 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, dim = DIM
         if (p.count === p.max) p.unroll = false;
       } else if (p.type === 'fern' && p.active && now - p.lastAdd > 4) p.active = false;
     }
+    blow(now);
+    for (const g of [gustAt(Math.floor(now / GUST_EVERY)), gustAt(Math.floor(now / GUST_EVERY) - 1)]) {   // a gust carries pollen along with it
+      const k = (now - g.from) / GUST_CROSS;
+      if (k > 0 && k < 1 && rng() < dt * 9 * g.force) {
+        const z = rng(), x = g.way > 0 ? k : 1 - k;
+        particles.push({ x: x + (rng() - 0.5) * 0.08, y: baseYf(z) - 0.02 - rng() * 0.14, vx: g.way * (0.12 + rng() * 0.12), vy: -0.015 - rng() * 0.03, life: 0, max: 2 + rng() * 2, color: MOON[Math.floor(rng() * MOON.length)], size: 0.002 + rng() * 0.002, kind: 'seed', ph: rng() * 7 });
+      }
+    }
+    for (const l of lights) l.t += dt;
+    while (lights.length && lights[0].t > LIGHT) lights.shift();
     for (const r of ripples) r.t += dt;
     while (ripples.length && ripples[0].t > 1.2) ripples.shift();
     for (const q of particles) {
       q.life += dt;
       q.x += q.vx * dt * (H() / W());
       q.y += q.vy * dt;
+      q.x += windAt(q.x) * 0.05 * dt;
       if (q.kind === 'pollen') { q.vy += 0.12 * dt; q.vx *= 1 - dt * 0.8; }
       else { q.x += Math.sin(q.life * 2 + q.ph) * 0.004 * dt * 10; }
     }
@@ -380,7 +419,8 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, dim = DIM
     for (const p of plants) {
       if (made === 6) break;
       if (p.pic || !p.ambient || p.fadeAt != null || !settled(p, now)) continue;
-      if (now - p.born > p.grow + 14 || live > MAX_LIVE) { takePicture(p, now); made++; }
+      const age = now - p.born - p.grow;       // mid-gust it would be seen to change, so that waits a few seconds
+      if (age > 20 || (age > 14 && Math.abs(windAt(p.x)) < 0.05) || live > MAX_LIVE) { takePicture(p, now); made++; }
     }
     if (old > MAX_OLD) {                       // an endless song: the oldest folds away like a player's plant
       const p = plants.reduce((a, b) => (b.pic && (!a || b.born < a.born) ? b : a), null);
@@ -402,6 +442,7 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, dim = DIM
     plants.length = 0;
     particles.length = 0;
     ripples.length = 0;
+    lights.length = 0;
     for (const { pl, vine, lily } of held) {
       pl.vine = pl.lily = pl.fern = pl.shroom = null;
       if (vine) Object.assign(pl.vine = addPlant('vine', { ...spot(pl.id), z: 0.35 + rng() * 0.6, pid: pl.id, at: now }), vine);
@@ -497,18 +538,18 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, dim = DIM
   }
   const fits = l => l && l.canvas.width === c.canvas.width && l.canvas.height === c.canvas.height;
 
-  function drawPlant(g, p, now, pul, baked = false) {
+  function drawPlant(g, p, now, pul, still = false) {
     const Wd = W(), Hd = H();
     const s = scaleZ(p.z);
     const bx = p.x * Wd, by = baseY(p.z);
     const age = now - p.born;
     const gr = ease(age / p.grow);
-    const fresh = baked ? 0 : Math.max(0, 1 - age / 0.6, p.flash ? 1 - (now - p.flash) / 0.5 : 0);
-    const beatAmp = baked ? 0 : pul * (0.35 + 0.65 * Math.exp(-age / 10));
-    const sway = baked ? 0 : Math.sin(now * 0.8 + p.seed * 10 + p.x * 3) * 0.02;
+    const fresh = still ? 0 : Math.max(0, 1 - age / 0.6, p.flash ? 1 - (now - p.flash) / 0.5 : 0);
+    const beatAmp = still ? 0 : pul * (0.35 + 0.65 * Math.exp(-age / 10));
+    const sway = still ? 0 : swayOf(p, now);
     const P = p.paint, side = P.side;
     // a player's plant leaves by folding back into the ground, solid until the very end
-    const going = baked ? 1 : p.alpha ?? 1;
+    const going = still ? 1 : p.alpha ?? 1;
     const A = Math.min(1, going / 0.4);
     const lum = P.glow * A;
     g.globalCompositeOperation = 'source-over';
@@ -749,7 +790,7 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, dim = DIM
           fillAll(ls[k].slice(0, 13));
           for (const l of ls[k].slice(13)) fillAll([l]);   // they crowd together at the curl, so there each lies on the last
         }
-        if (p.count && !baked && now - p.lastAdd < 0.4) {
+        if (p.count && !still && now - p.lastAdd < 0.4) {
           const [qx, qy, len] = ls[0][ls[0].length - 1] ?? [bx, by, 0];
           g.globalCompositeOperation = 'lighter';
           glow(g, qx, qy, len * 2.2, p.color, 0.9 * lum);
@@ -770,7 +811,7 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, dim = DIM
             k ? g.lineTo(px, py) : g.moveTo(px, py);
           }
           g.stroke();
-          if (!baked) {
+          if (!still) {
             g.globalCompositeOperation = 'lighter';
             glow(g, qx, qy - r0, L * 0.12, p.color, (0.4 + 0.5 * beatAmp) * lum);
           }
@@ -780,7 +821,7 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, dim = DIM
       case 'vine': {
         if (p.pts.length < 2) break;
         const pts = p.pts.map(([x, h]) => [x * Wd, by - h * Hd * s]);
-        const swayAt = (i) => (baked ? 0 : Math.sin(now * 0.9 + i * 0.15 + p.seed * 7) * (i / pts.length) * Hd * 0.006);
+        const swayAt = (i) => (still ? 0 : Math.sin(now * 0.9 + i * 0.15 + p.seed * 7) * (i / pts.length) * Hd * 0.006 + windAt(p.x) * (i / pts.length) ** 2 * (by - pts[pts.length - 1][1]) * 0.22);
         stem(Math.max(1.2, 2.6 * s), o => {
           g.beginPath();
           g.moveTo(pts[0][0] + o, pts[0][1]);
@@ -791,17 +832,17 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, dim = DIM
           const a = pts[lf.i], b = pts[Math.max(0, lf.i - 1)];
           if (!a) continue;
           const ang = Math.atan2(a[1] - b[1], a[0] - b[0]) + lf.side * 1.0;
-          const L = Hd * 0.018 * s * lf.size * (baked ? 1 : ease((now - lf.born) / 0.6));
+          const L = Hd * 0.018 * s * lf.size * (still ? 1 : ease((now - lf.born) / 0.6));
           leaf(g, P, a[0] + swayAt(lf.i), a[1], L, ang);
         }
         const tip = pts[pts.length - 1];
         const tx = tip[0] + swayAt(pts.length - 1), ty = tip[1];
-        if (p.growing && !baked) {
+        if (p.growing && !still) {
           g.globalCompositeOperation = 'lighter';
           glow(g, tx, ty, Hd * 0.03 * s * (1 + 0.4 * beatAmp), p.color, 0.8 * lum);
         }
         if (p.bloomAt) {
-          const open = baked ? 1 : ease((now - p.bloomAt) / 0.9);
+          const open = still ? 1 : ease((now - p.bloomAt) / 0.9);
           const r = Hd * 0.02 * s * open * (1 + 0.15 * beatAmp);
           back(tx, ty, r, r * 3.5, 0.4 + 0.4 * beatAmp);
           petals(g, P, tx, ty, r, 5, p.seed * 3, 0.55, 0.55, 0.33, 1);
@@ -997,6 +1038,11 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, dim = DIM
     ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = 1;
 
+    // notes light the ground where they land, and a gust shows as a faint sheen running over the grass
+    ctx.globalCompositeOperation = 'lighter';
+    for (const l of lights) glow(ctx, l.x * Wd, baseY(l.z), Hd * 0.2 * scaleZ(l.z), l.color, 0.5 * l.a * lightOf(l), Hd * 0.05 * scaleZ(l.z));
+    for (let i = 2; i < air.length; i += 4) glow(ctx, i / 64 * Wd, Hd * 0.8, Wd * 0.07, '#9fc4d8', Math.abs(air[i]) * 0.16, Hd * 0.14);
+
     // ripples on the ground, under the plants
     ctx.globalCompositeOperation = 'lighter';
     for (const r of ripples) {
@@ -1050,6 +1096,8 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, dim = DIM
 
     if (showHud) hud(Wd, Hd, now);
   }
+
+  const lightOf = l => Math.min(1, l.t / 0.05) * (1 - l.t / LIGHT) ** 2;   // a note's light: there at once, then dying away
 
   // Soft light in the night's colour, which turns to the dawn's over the run.
   function haze(x, y, r, a, ry, prog) {
@@ -1186,7 +1234,8 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, dim = DIM
       for (; k < plants.length && (plants[k].z * SLICES < i + 1 || i === SLICES - 1); k++) {
         const p = plants[k];
         if (!p.pic) { drawPlant(g, p, now, pulse); continue; }
-        g.setTransform(1, 0, 0, 1, 0, 0);
+        const lean = p.type === 'mushroom' ? 0 : -swayOf(p, now);       // the picture leans from its foot
+        g.setTransform(1, 0, lean, 1, -lean * baseY(p.z) * c.dpr, 0);
         g.drawImage(p.pic.canvas, p.pic.x, p.pic.y);
         g.setTransform(c.dpr, 0, 0, c.dpr, 0, 0);
       }
@@ -1200,10 +1249,18 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, dim = DIM
     g.beginPath();
     for (const b of fringe) {
       const x = b.x * Wd, y = Hd * 1.005, h = b.h * Hd * hk, w = Hd * 0.0032 * b.w;
-      const sw = Math.sin(now * 0.9 + b.ph + b.x * 4) * h * 0.1 + b.lean * h;
+      const sw = (Math.sin(now * 0.9 + b.ph + b.x * 4) * 0.1 + b.lean + windAt(b.x) * 0.7) * h;
       g.moveTo(x - w, y); g.quadraticCurveTo(x + sw * 0.25 - w, y - h * 0.6, x + sw, y - h); g.quadraticCurveTo(x + sw * 0.25 + w, y - h * 0.6, x + w, y);
     }
     g.fill();
+  }
+
+  const bend = (b, now) => Math.sin(now * 1.1 + b.ph + b.x * 4) * 0.25 + b.lean + windAt(b.x) * (1.25 + 0.2 * Math.sin(now * 8 + b.ph));
+  function blade(g, x, y, w, h, sw) {              // sw: how far its tip is to the side
+    const top = y - h * (1 - Math.min(0.35, Math.abs(sw / h) * 0.12));
+    g.moveTo(x - w, y);
+    g.quadraticCurveTo(x + sw * 0.3 - w, y - h * 0.6, x + sw, top);
+    g.quadraticCurveTo(x + sw * 0.3 + w, y - h * 0.6, x + w, y);
   }
 
   function drawGrass(g, now, i) {
@@ -1217,13 +1274,28 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, dim = DIM
       for (const gb of grassIn[i][tone]) {
         const x = gb.x * Wd, y = baseY(gb.z);
         const h = gb.h * Hd * scaleZ(gb.z) * hk;
-        const sw = Math.sin(now * 1.1 + gb.ph + gb.x * 4) * h * 0.25 + gb.lean * h;
-        g.moveTo(x - w, y);
-        g.quadraticCurveTo(x + sw * 0.3 - w, y - h * 0.6, x + sw, y - h);
-        g.quadraticCurveTo(x + sw * 0.3 + w, y - h * 0.6, x + w, y);
+        blade(g, x, y, w, h, bend(gb, now) * h);
       }
       g.fill();
     }
+    // blades near a note that just landed catch its colour
+    for (const l of lights) {
+      if (Math.abs(l.z * SLICES - i - 0.5) > 2.6) continue;
+      const a = lightOf(l) * l.a, far = 0.13 * scaleZ(l.z);
+      if (a < 0.03) continue;
+      g.fillStyle = l.color;
+      for (const ring of [1, 0.5]) {                 // brighter close in
+        g.globalAlpha = a * 0.5;
+        g.beginPath();
+        for (const blades of grassIn[i]) for (const gb of blades) {
+          if (Math.abs(gb.x - l.x) * Wd / Hd > far * ring) continue;
+          const h = gb.h * Hd * scaleZ(gb.z) * hk;
+          blade(g, gb.x * Wd, baseY(gb.z), w, h, bend(gb, now) * h);
+        }
+        g.fill();
+      }
+    }
+    g.globalAlpha = 1;
   }
 
   // Top-left: who's playing what. Top-centre: the chord and the beat.

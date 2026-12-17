@@ -47,6 +47,7 @@ npm run test:all # both, as CI runs them
   `public/game/song.js`. To hear it soon: `/?demo&clear=1&progressions=lament` changes song every 14 to 24 s.
 - `?dim=<0 to 0.8>` on the screen sets how far the plants are dimmed into the night (default 0.25, `DIM` in
   `public/game/garden.js`; 0 is brightest). Glows aren't dimmed.
+- `?wind=<0 to 2>` on the screen sets how hard the gusts blow (default 1, 0 for a still night).
 - `/play?pulse` on a phone brings back the playing surface's beat pulse (off by default: it read as out of step).
 - Keys on the screen: Q toggles the QR code, F toggles fullscreen.
 - `.claude/launch.json` has a `sound-garden` preview entry for the desktop app.

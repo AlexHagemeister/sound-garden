@@ -34,7 +34,11 @@ const clock = {
 // read by readSong), so it keeps no clock of its own.
 // ?dim=<0 to 0.8> tries a different brightness for the plants (DIM in garden.js; higher is darker).
 const dim = parseFloat(params.get('dim'));
-const garden = createGarden(c, { clearEvery: 0, dim: dim >= 0 && dim <= 0.8 ? dim : undefined });
+// ?wind=<0 to 2> sets how hard the gusts blow (1 as usual, 0 for a still night).
+const wind = parseFloat(params.get('wind'));
+const garden = createGarden(c, {
+  clearEvery: 0, dim: dim >= 0 && dim <= 0.8 ? dim : undefined, wind: wind >= 0 && wind <= 2 ? wind : undefined,
+});
 garden.seedGarden();
 
 const band = createBand({
