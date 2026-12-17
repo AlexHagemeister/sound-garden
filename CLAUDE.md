@@ -30,13 +30,15 @@ npm run test:all # both, as CI runs them
 
 - The screen needs one click before it makes sound (browser autoplay rules).
 - `/?demo` adds seven pretend players for testing without phones.
-- `/?clear=<seconds>` sets how long a song lasts (default 180). Then the next one starts (new tempo),
-  and the garden fades out and starts over with it (`0`: one song forever).
-- The song cycle: tempo, key and chord progression each step round a circle on their own clock. All
-  the knobs are in `SONG` at the top of `public/game/song.js`, and each can be set from the screen URL
+- `/?clear=<seconds>` sets how long a song lasts (default 180). Then the next one starts (new key,
+  chords and tempo), and the garden fades out and starts over with it (`0`: one song forever, so nothing changes).
+- The song cycle: key, chord progression and tempo all change together, on a new song's first beat, and
+  hold until the next (Alex's rule, 2026-12-16). Each steps round its own circle. All the knobs are in
+  `SONG` at the top of `public/game/song.js`, and each can be set from the screen URL
   to try a rule without code: for `tempo`, `key` and `progression`, `?tempo=100` (start), `?tempos=80,120`
   (the values), `?tempoStep=3`, `?tempoEvery=2` (0 never), `?tempoClock=loop|song`,
   `?tempoOrder=random`. `?progressions=sky` plays only Sky, `?keyEvery=0` holds the key,
+  `?keyClock=loop&keyEvery=2&progressionClock=loop&progressionEvery=3` is the old rule, where they change inside a song too,
   `?seed=<n>` repeats a random run. The five progressions are in `public/game/music.js`; a new one
   needs a name, a mode, and chords that end on the V7sus4.
 - Breath, the transition between songs: the drum loops rest for the new song's first 4 bars, then come back on
