@@ -92,12 +92,13 @@ Changes from the original:
   Players' plants stay about 10 seconds once grown (or let go), then fade away
   over 4, so new notes always show; only the ambient meadow piles up.
 - The song cycle (new `game/song.js`). The original
-  plays one 8-chord loop in D minor at 90 bpm forever. Now the key walks down the
-  circle of fifths (one step every 2 loops), the progression takes turns among five
+  plays one 8-chord loop in D minor at 90 bpm forever. Now each new song
+  (every 3 minutes, `?clear=<seconds>`) changes three things on its first beat and
+  holds them to its end: the key walks down the circle of fifths, the progression
+  takes turns among five
   (`game/music.js`: the original Drift plus Sky, Lament, Dorian and Pendulum,
-  every one ending on the chord that leads into the next key, so key changes need
-  no transition), and each new song (every 3 minutes, `?clear=<seconds>`) steps the
-  tempo round 80–140. `game/band.js` reads chords and tempo from the song instead
+  every one ending on the chord that leads into the next key), and the tempo steps
+  round 80–140. `game/band.js` reads chords and tempo from the song instead
   of fixed values and keeps its grid in step across tempo changes; `game/audio.js`
   gained `setTempo()` for the delay and bass lengths; `game/shared.js` no longer
   holds the tempo or key; `game/main.js` builds the song from the URL. The

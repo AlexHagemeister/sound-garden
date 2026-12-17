@@ -355,7 +355,7 @@ test('during the rest live drum taps still sound, and loops can be edited and ar
 });
 
 test('loops do not rest at the very first song, or when the key or progression changes inside a song', () => {
-  const song = createConductor(readSong(new URLSearchParams('clear=0&keyEvery=1&progressionEvery=1')));
+  const song = createConductor(readSong(new URLSearchParams('clear=0&keyClock=loop&progressionClock=loop')));
   const { band, calls, beats, set } = setup({ song, restBars: 4 });
   for (let s = 0; s < 16; s += 2) band.seqSet('p1', s, 0, true);
   const END = 100;                   // crosses two loop starts at 90 bpm
@@ -409,7 +409,7 @@ test('the noise rises over the old song\'s last bars, peaks on the new one\'s fi
 });
 
 test('no noise inside a song, or when it is turned off', () => {
-  const inside = setup({ song: createConductor(readSong(new URLSearchParams('clear=0&keyEvery=1&progressionEvery=1'))), restBars: 4, riseBars: 4 });
+  const inside = setup({ song: createConductor(readSong(new URLSearchParams('clear=0&keyClock=loop&progressionClock=loop'))), restBars: 4, riseBars: 4 });
   for (let t = 0; t < 100; t += 0.025) { inside.set(t); inside.band.tick(); }
   const { song, T } = tempoChange();
   const off = setup({ song, restBars: 4, riseBars: 0 });
