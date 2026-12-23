@@ -68,6 +68,7 @@
     const clock = serverClock(m => net(m), { onSilent: () => connect() });
     let retry = null;
     function connect() {
+      if (ws) document.getElementById('status').classList.add('on');
       clearTimeout(retry);
       clock.stop();
       ws?.close();

@@ -78,14 +78,19 @@
     }
 
     // A socket this page has moved on from is ignored, whatever it still says.
+    // The hello numbers this page's sockets, so the server can ignore one that turns up late, too.
+    const page = `${crypto.getRandomValues(new Uint32Array(1))[0]}`;
+    let tries = 0;
     let retry = null;
     function connect() {
+      const n = ++tries;
+      if (ws) $('conn').textContent = 'reconnecting…';
       clearTimeout(retry);
       clock.stop();
       ws?.close();
       retry = setTimeout(connect, 6000);   // stuck connecting: try afresh
       const sock = ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?role=phone`);
-      sock.onopen = () => { if (sock !== ws) return; clearTimeout(retry); $('conn').textContent = ''; net({ t: 'hello', id: myId, name: myName }); clock.start(); };
+      sock.onopen = () => { if (sock !== ws) return; clearTimeout(retry); $('conn').textContent = ''; net({ t: 'hello', id: myId, name: myName, page, n }); clock.start(); };
       sock.onclose = ev => {
         if (sock !== ws) return;
         clearTimeout(retry);

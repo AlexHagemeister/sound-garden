@@ -141,6 +141,23 @@ test('the newest socket for one phone wins, and the old one is told not to recon
   await sleep(600);
 });
 
+test('a late hello from a socket its page gave up on does not push out the live one', async () => {
+  const [old, live] = [await connect('phone'), await connect('phone')];
+  live.send2({ t: 'hello', id: 'phone-kkkk1', page: 'a', n: 2 });
+  await live.next(is('you'));
+  old.send2({ t: 'hello', id: 'phone-kkkk1', page: 'a', n: 1 });   // held up on bad Wi-Fi
+  assert.equal(await old.closed, 4000);
+  assert.equal(live.readyState, WebSocket.OPEN);
+  live.send2({ t: 'name', name: 'Still here' });
+  assert.equal((await live.next(is('you'))).player.name, 'Still here');
+  const other = await connect('phone');   // a second tab counts from 1 and still wins
+  other.send2({ t: 'hello', id: 'phone-kkkk1', page: 'b', n: 1 });
+  await other.next(is('you'));
+  assert.equal(await live.closed, 4000);
+  other.close();
+  await sleep(600);
+});
+
 test('a rename made while the screen was away shows when it comes back', async () => {
   const phone = await connect('phone');
   phone.send2({ t: 'hello', id: 'phone-dddd4', name: 'Before' });
@@ -154,7 +171,7 @@ test('a rename made while the screen was away shows when it comes back', async (
   await sleep(600);
 });
 
-test('only the first screen\'s messages reach phones', async () => {
+test('two silent screens: only the first one\'s messages reach phones', async () => {
   const s1 = await connect('screen'); await s1.next(is('init'));
   const s2 = await connect('screen'); await s2.next(is('init'));
   const phone = await connect('phone');
@@ -178,8 +195,10 @@ test('garbage on the socket is ignored', async () => {
 });
 
 test('no message a phone or screen can send takes the server down', async () => {
+  const no = { toString: 1, valueOf: 1 };   // can't be turned into text
+  const odd = [{ t: 'hello', name: no }, { t: 'hello', id: no }, { t: 'name', name: no }, { t: 'toPhone', p: no, d: null }].map(m => JSON.stringify(m));
   for (const role of ['phone', 'screen']) {
-    for (const bad of ['null', '3', '"hi"', '[]', '{}', 'x'.repeat(300 * 1024)]) {
+    for (const bad of ['null', '3', '"hi"', '[]', '{}', 'x'.repeat(300 * 1024), ...odd]) {
       const ws = await connect(role);
       ws.on('error', () => {});
       ws.send(bad);
@@ -211,7 +230,10 @@ test('phones keep the beat when the first screen goes quiet', async () => {
   const { s1, s2, phone, done } = await twoScreensAndAPhone('phone-gggg7');
   s1.send2(beat(1, true));
   assert.equal((await phone.next(is('msg'))).d.from, 1);
-  for (let i = 0; i < 6; i++) s2.send2(beat(2, true));   // screen 1 says nothing more
+  for (let i = 0; i < 6; i++) s2.send2(beat(2, true));   // a burst isn't silence from screen 1
+  await assert.rejects(phone.next(is('msg'), 200));
+  await sleep(2000);                                     // screen 1 says nothing more
+  for (let i = 0; i < 6; i++) s2.send2(beat(2, true));
   assert.equal((await phone.next(is('msg'))).d.from, 2);
   await done();
 });

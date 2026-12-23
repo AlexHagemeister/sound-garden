@@ -82,8 +82,8 @@ Changes from the original:
   the phone's playhead.
 - `game/main.js`: an error while drawing one frame is logged and the next frame
   still draws (it used to freeze the picture for good).
-- `game/controller.html`: the hold-and-drag surface stops redrawing while nothing
-  on it is moving, to save the phone's battery.
+- `game/controller.html`: the hold-and-drag surface redraws once a second while
+  nothing on it is moving, not every frame, to save the phone's battery.
 - `game/controller.html`: the playing surface (pads and hold-and-drag alike)
   can pulse softly in the player's colour on each beat, stronger on beat 1, and
   stays still while the screen's sound is off. Off by default, since it never
