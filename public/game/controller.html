@@ -324,6 +324,7 @@
       const trail = [];
       let lastSend = 0, keep = null, raf = 0, alive = true;
       let beatAt = -1e9, beatAmp = 0;
+      let restingSince = 0;           // when the resting picture was last drawn; 0 while something moves
       onPulse = amp => { beatAt = performance.now(); beatAmp = amp; };
       const pos = e => {
         const r = box.getBoundingClientRect();
@@ -366,7 +367,12 @@
         if (!alive) return;
         raf = requestAnimationFrame(frame);
         const w = box.clientWidth, h = box.clientHeight, dpr = Math.min(2, devicePixelRatio || 1);
-        if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+        if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); restingSince = 0; }
+        const moving = finger || trail.length || performance.now() - beatAt < PULSE_MS;
+        // At rest, once a second is plenty (it saves the phone's battery), and that still repaints
+        // the canvas if the browser threw its contents away.
+        if (!moving && restingSince && performance.now() - restingSince < 1000) return;
+        restingSince = moving ? 0 : performance.now();
         g.setTransform(dpr, 0, 0, dpr, 0, 0);
         const bg = g.createLinearGradient(0, h, w, 0);
         bg.addColorStop(0, `rgba(${r},${gg},${b},0.06)`);

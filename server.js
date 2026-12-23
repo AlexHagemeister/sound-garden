@@ -4,8 +4,8 @@
 //   screen (laptop / projector)  ←→  hub  ←→  phones (scan the QR)
 //
 // Phones send input; the server forwards it to every screen. The game on the
-// screen sends messages back to phones (beats, chord names); only the first
-// connected screen's messages are forwarded, so a second screen doesn't double them.
+// screen sends messages back to phones (beats, chord names); only one screen's
+// messages are forwarded (see `voice`), so a second screen doesn't double them.
 
 import http from 'node:http';
 import fs from 'node:fs';
@@ -20,6 +20,9 @@ const PORT = Number(process.env.PORT ?? 8370);
 // Same colours, same order, as vn.palette in public/sdk/vibenight.js (that file can't load in Node).
 const PALETTE = ['#ff5d5d', '#4dabff', '#ffd23f', '#4ce08a', '#c77dff', '#ff9f43', '#00d2d3', '#ff6bcb', '#a3e635', '#f8fafc', '#fb7185', '#38bdf8'];
 const LEAVE_GRACE_MS = Number(process.env.SG_LEAVE_GRACE_MS ?? 8000);   // a phone that reloads or blips keeps its slot and colour (env override is for tests)
+// Every socket is pinged this often, and dropped after two unanswered pings: a phone or TV that
+// loses power or Wi-Fi never says goodbye, and would otherwise stay "connected" for many minutes.
+const HEARTBEAT_MS = Number(process.env.SG_HEARTBEAT_MS ?? 10000);
 
 function lanAddress() {
   if (process.env.HOST) return process.env.HOST;
@@ -79,7 +82,7 @@ const players = new Map();   // id → { id, name, color, index, ws, leaveTimer 
 const pub = p => ({ id: p.id, name: p.name, color: p.color, colorName: `p${p.index + 1}`, index: p.index });
 const send = (ws, m) => { if (ws?.readyState === 1) ws.send(JSON.stringify(m)); };
 const toScreens = m => { for (const s of screens) send(s, m); };
-const cleanName = (s, fallback) => String(s ?? '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 16) || fallback;
+const cleanName = (s, fallback) => (typeof s === 'string' ? s : '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 16) || fallback;
 const FLOWERS = ['Fern', 'Moss', 'Iris', 'Sage', 'Clover', 'Poppy', 'Ivy', 'Lotus', 'Thistle', 'Willow', 'Basil', 'Daisy', 'Juniper', 'Lily', 'Reed', 'Tansy'];
 
 function freeIndex() {
@@ -89,32 +92,91 @@ function freeIndex() {
   return i;
 }
 
+/**
+ * Call fn with each message from a socket. Anything that isn't a JSON object is ignored, and
+ * a message that makes fn throw is logged: like handle() above, one must never end the session.
+ */
+function onMessages(ws, fn) {
+  ws.on('message', raw => {
+    let m; try { m = JSON.parse(raw); } catch { return; }
+    if (!m || typeof m !== 'object') return;
+    try { fn(m); } catch (err) { console.error('message failed:', err); }
+  });
+}
+
+// The one screen whose messages reach phones. The first to connect, until another has a better
+// claim: its sound is on and the voice's isn't, or it keeps sending beats while the voice says
+// nothing (a TV switched off mid-cast, a frozen tab). Without that, phones lose the beat and
+// chords while their taps still play.
+let voice = null;
+const SILENT_BEATS = 4;      // beats from another screen, with none from the voice, before it takes over...
+const SILENT_MS = 2000;      // ...if the voice has been quiet this long (a burst of beats isn't silence)
+let voiceHeard = 0;
+function pickVoice() {
+  voice = [...screens].find(s => s.sounding) ?? [...screens][0] ?? null;
+  voiceHeard = Date.now();
+  for (const s of screens) s.unheard = 0;
+}
+/** Whether a message this screen just sent should go on to the phones. */
+function speaks(ws, d) {
+  const beat = d?.k === 'beat';
+  if (beat) ws.sounding = d.live === true;
+  if (ws !== voice && beat) {
+    ws.unheard++;
+    const silent = ws.unheard >= SILENT_BEATS && Date.now() - voiceHeard > SILENT_MS;
+    if (silent || (ws.sounding && !voice?.sounding)) voice = ws;
+  }
+  if (ws !== voice) return false;
+  voiceHeard = Date.now();
+  for (const s of screens) s.unheard = 0;
+  return true;
+}
+
 const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 256 * 1024 });
+const heartbeat = setInterval(() => {
+  for (const ws of wss.clients) {
+    if (ws.missed >= 2) { ws.terminate(); continue; }   // its 'close' handler does the rest
+    ws.missed++;
+    ws.ping();
+  }
+}, HEARTBEAT_MS);
+wss.on('close', () => clearInterval(heartbeat));
+
 wss.on('connection', (ws, req) => {
+  ws.missed = 0;
+  ws.on('pong', () => { ws.missed = 0; });
+  ws.on('message', () => { ws.missed = 0; });
+  // A broken or oversized frame. ws closes the socket itself; unhandled, this would end the process.
+  ws.on('error', err => console.error('socket error:', err.message));
   const role = new URL(req.url, 'http://x').searchParams.get('role');
   if (role === 'screen') {
     screens.add(ws);
+    ws.unheard = 0;
+    if (!voice) pickVoice();
     send(ws, { t: 'init', players: [...players.values()].map(pub), join: joinUrl() });
-    ws.on('message', raw => {
-      let m; try { m = JSON.parse(raw); } catch { return; }
+    onMessages(ws, m => {
       if (m.t === 'ping') return send(ws, { t: 'pong', c: m.c, s: Date.now() });
-      if (m.t !== 'toPhone' || ws !== [...screens][0]) return;
+      if (m.t !== 'toPhone' || !speaks(ws, m.d)) return;
       if (m.p === '*') { for (const p of players.values()) send(p.ws, { t: 'msg', d: m.d }); }
       else send(players.get(m.p)?.ws, { t: 'msg', d: m.d });
     });
-    ws.on('close', () => screens.delete(ws));
+    ws.on('close', () => { screens.delete(ws); if (ws === voice) pickVoice(); });
     return;
   }
 
   // a phone: waits for its hello ({ id, name }) before joining
   let me = null;
-  ws.on('message', raw => {
-    let m; try { m = JSON.parse(raw); } catch { return; }
+  onMessages(ws, m => {
     // SG_DEBUG=1 logs each phone's clock pings: server time minus phone time, plus the one-way trip
     if (m.t === 'ping') { if (process.env.SG_DEBUG) console.log(`ping ${me?.name} server-minus-phone=${Date.now() - m.c} ms`); return send(ws, { t: 'pong', c: m.c, s: Date.now() }); }
     if (m.t === 'hello') {
-      const id = /^[a-z0-9-]{6,40}$/i.test(m.id ?? '') ? m.id : `p-${Math.random().toString(36).slice(2, 10)}`;
-      me = players.get(id);
+      if (me) return send(ws, { t: 'you', player: pub(me) });   // one player per socket
+      const id = /^[a-z0-9-]{6,40}$/i.test(typeof m.id === 'string' ? m.id : '') ? m.id : `p-${Math.random().toString(36).slice(2, 10)}`;
+      const known = players.get(id);
+      // A page numbers its sockets. If this one's hello was held up and the page has since moved
+      // on to a later socket, that later one is the phone.
+      if (known?.ws && typeof m.page === 'string' && known.page === m.page && m.n < known.n) return ws.close(4000, 'replaced');
+      me = known;
       if (me) {
         clearTimeout(me.leaveTimer);
         // The same phone on a new socket (a second tab, or a reconnect that raced
@@ -130,6 +192,8 @@ wss.on('connection', (ws, req) => {
         toScreens({ t: 'join', player: pub(me) });
         console.log(`+ ${me.name} joined (${players.size} playing)`);
       }
+      me.page = m.page;
+      me.n = m.n;
       send(ws, { t: 'you', player: pub(me) });
     } else if (m.t === 'in' && me) {
       toScreens({ t: 'in', p: me.id, d: m.d });

@@ -127,6 +127,7 @@ band.start();
 setInterval(() => { syncClock(); band.tick(); }, 25);
 
 let firstFrame = 0;
+let drawFailed = false;
 vn.loop(dt => {
   syncClock();
   band.tick();
@@ -137,8 +138,14 @@ vn.loop(dt => {
     const elapsed = now - firstFrame;
     garden.progress = elapsed / Math.max(1, elapsed + left);
   }
-  garden.update(now, dt);
-  garden.draw(now);
+  // One bad frame must not end the night: vn.loop stops for good if this throws.
+  try {
+    garden.update(now, dt);
+    garden.draw(now);
+  } catch (e) {
+    if (!drawFailed) console.error('garden frame failed', e);   // once, not 60 times a second
+    drawFailed = true;
+  }
 });
 
 if (params.has('demo')) import('./demo.js').then(m => m.startDemo({ band, garden, vn }));

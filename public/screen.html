@@ -65,16 +65,31 @@
     });
 
     // ---- the hub ------------------------------------------------------------------------
-    const clock = serverClock(m => net(m));
+    const clock = serverClock(m => net(m), { onSilent: () => connect() });
+    let retry = null;
     function connect() {
-      ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?role=screen`);
-      ws.onopen = () => { document.getElementById('status').classList.remove('on'); clock.start(); };
-      ws.onclose = () => { document.getElementById('status').classList.add('on'); setTimeout(connect, 1000); };
-      ws.onmessage = ev => {
+      if (ws) document.getElementById('status').classList.add('on');
+      clearTimeout(retry);
+      clock.stop();
+      ws?.close();
+      retry = setTimeout(connect, 6000);   // stuck connecting: try afresh
+      const sock = ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?role=screen`);
+      sock.onopen = () => { if (sock !== ws) return; clearTimeout(retry); document.getElementById('status').classList.remove('on'); clock.start(); };
+      sock.onclose = () => {
+        if (sock !== ws) return;   // an older socket this page already replaced
+        clearTimeout(retry);
+        clock.stop();
+        document.getElementById('status').classList.add('on');
+        retry = setTimeout(connect, 1000);
+      };
+      sock.onmessage = ev => {
+        if (sock !== ws) return;
         const m = JSON.parse(ev.data);
         if (m.t === 'pong') clock.pong(m);
         else if (m.t === 'init') {
           document.getElementById('url').textContent = m.join.replace(/^https?:\/\//, '');
+          // the server may be back at a new address (another Wi-Fi), so fetch the code that matches
+          document.querySelector('#qr img').src = `/qr.svg?for=${encodeURIComponent(m.join)}`;
           const now = new Set(m.players.map(p => p.id));
           for (const [id, p] of players) if (!now.has(id)) { players.delete(id); if (pieceReady) toPiece({ t: 'leave', player: p }); }
           for (const p of m.players) {
@@ -92,9 +107,24 @@
         } else if (m.t === 'in') {
           if (pieceReady) toPiece({ t: 'in', p: m.p, d: m.d });
         }
+        if (m.t === 'init' || m.t === 'join' || m.t === 'leave') stayAwake();
       };
     }
     connect();
+
+    // While anyone is playing, keep the display from going to sleep. Browsers drop the lock when
+    // the page is hidden, so ask again when it's back; one that can't do it just refuses.
+    let lock = null;
+    async function stayAwake() {
+      const want = players.size > 0 && !document.hidden;
+      if (!want) { lock?.then(l => l?.release()); lock = null; return; }
+      if (lock) return;
+      const mine = lock = navigator.wakeLock?.request('screen').catch(() => null) ?? null;
+      const l = await mine;
+      if (!l && lock === mine) lock = null;
+      l?.addEventListener('release', () => { if (lock === mine) lock = null; });
+    }
+    document.addEventListener('visibilitychange', stayAwake);
 
     // The game reads names off the player it was given at join, so swap the name in place.
     function rename(player) {

@@ -6,7 +6,7 @@ import WebSocket from 'ws';
 import { startServer } from '../tools/test-server.mjs';
 
 let srv;
-before(async () => { srv = await startServer({ SG_LEAVE_GRACE_MS: '400' }); });
+before(async () => { srv = await startServer({ SG_LEAVE_GRACE_MS: '400', SG_HEARTBEAT_MS: '150' }); });
 after(() => srv?.stop());
 
 // a raw GET, so odd paths like '//' reach the server unchanged
@@ -141,6 +141,23 @@ test('the newest socket for one phone wins, and the old one is told not to recon
   await sleep(600);
 });
 
+test('a late hello from a socket its page gave up on does not push out the live one', async () => {
+  const [old, live] = [await connect('phone'), await connect('phone')];
+  live.send2({ t: 'hello', id: 'phone-kkkk1', page: 'a', n: 2 });
+  await live.next(is('you'));
+  old.send2({ t: 'hello', id: 'phone-kkkk1', page: 'a', n: 1 });   // held up on bad Wi-Fi
+  assert.equal(await old.closed, 4000);
+  assert.equal(live.readyState, WebSocket.OPEN);
+  live.send2({ t: 'name', name: 'Still here' });
+  assert.equal((await live.next(is('you'))).player.name, 'Still here');
+  const other = await connect('phone');   // a second tab counts from 1 and still wins
+  other.send2({ t: 'hello', id: 'phone-kkkk1', page: 'b', n: 1 });
+  await other.next(is('you'));
+  assert.equal(await live.closed, 4000);
+  other.close();
+  await sleep(600);
+});
+
 test('a rename made while the screen was away shows when it comes back', async () => {
   const phone = await connect('phone');
   phone.send2({ t: 'hello', id: 'phone-dddd4', name: 'Before' });
@@ -154,7 +171,7 @@ test('a rename made while the screen was away shows when it comes back', async (
   await sleep(600);
 });
 
-test('only the first screen\'s messages reach phones', async () => {
+test('two silent screens: only the first one\'s messages reach phones', async () => {
   const s1 = await connect('screen'); await s1.next(is('init'));
   const s2 = await connect('screen'); await s2.next(is('init'));
   const phone = await connect('phone');
@@ -175,4 +192,85 @@ test('garbage on the socket is ignored', async () => {
   phone.send2({ t: 'hello', id: 'phone-ffff6' });
   assert.equal((await phone.next(is('you'))).t, 'you');
   phone.close();
+});
+
+test('no message a phone or screen can send takes the server down', async () => {
+  const no = { toString: 1, valueOf: 1 };   // can't be turned into text
+  const odd = [{ t: 'hello', name: no }, { t: 'hello', id: no }, { t: 'name', name: no }, { t: 'toPhone', p: no, d: null }].map(m => JSON.stringify(m));
+  for (const role of ['phone', 'screen']) {
+    for (const bad of ['null', '3', '"hi"', '[]', '{}', 'x'.repeat(300 * 1024), ...odd]) {
+      const ws = await connect(role);
+      ws.on('error', () => {});
+      ws.send(bad);
+      await sleep(30);
+      assert.equal((await get('/info')).status, 200, `${role} sent ${bad.slice(0, 10)}`);
+      ws.terminate();
+    }
+    const ws = await connect(role);
+    ws.on('error', () => {});
+    ws._socket.write(Buffer.from([0xff, 0xff, 0xff, 0xff]));   // not a WebSocket frame
+    await sleep(30);
+    assert.equal((await get('/info')).status, 200, `${role} sent a broken frame`);
+    ws.terminate();
+  }
+});
+
+// beats as the game sends them; live: that screen's sound is on
+const beat = (from, live) => ({ t: 'toPhone', p: '*', d: { k: 'beat', from, live } });
+async function twoScreensAndAPhone(id) {
+  const s1 = await connect('screen'); await s1.next(is('init'));
+  const s2 = await connect('screen'); await s2.next(is('init'));
+  const phone = await connect('phone');
+  phone.send2({ t: 'hello', id });
+  await phone.next(is('you'));
+  return { s1, s2, phone, done: async () => { for (const w of [s1, s2, phone]) w.close(); await sleep(600); } };
+}
+
+test('phones keep the beat when the first screen goes quiet', async () => {
+  const { s1, s2, phone, done } = await twoScreensAndAPhone('phone-gggg7');
+  s1.send2(beat(1, true));
+  assert.equal((await phone.next(is('msg'))).d.from, 1);
+  for (let i = 0; i < 6; i++) s2.send2(beat(2, true));   // a burst isn't silence from screen 1
+  await assert.rejects(phone.next(is('msg'), 200));
+  await sleep(2000);                                     // screen 1 says nothing more
+  for (let i = 0; i < 6; i++) s2.send2(beat(2, true));
+  assert.equal((await phone.next(is('msg'))).d.from, 2);
+  await done();
+});
+
+test('phones follow the screen that is making the sound, and never two at once', async () => {
+  const { s1, s2, phone, done } = await twoScreensAndAPhone('phone-hhhh8');
+  const heard = [];
+  phone.on('message', raw => { const m = JSON.parse(raw); if (m.t === 'msg') heard.push(m.d.from); });
+  const round = async (a, b) => { s1.send2(beat(1, a)); await sleep(20); s2.send2(beat(2, b)); await sleep(20); };
+  for (let i = 0; i < 6; i++) await round(false, false);
+  assert.deepEqual(heard.splice(0), [1, 1, 1, 1, 1, 1], 'both silent: the first');
+  await round(false, true);
+  heard.length = 0;
+  for (let i = 0; i < 6; i++) await round(false, true);
+  assert.deepEqual(heard.splice(0), [2, 2, 2, 2, 2, 2], 'only the second sounds: the second');
+  for (let i = 0; i < 6; i++) await round(true, true);
+  assert.deepEqual(heard.splice(0), [2, 2, 2, 2, 2, 2], 'both sound: no change');
+  s2.close();
+  await s2.closed;
+  await sleep(30);
+  s1.send2(beat(1, true));
+  await sleep(50);
+  assert.deepEqual(heard, [1], 'the second leaves: back to the first');
+  await done();
+});
+
+test('a phone that vanishes without closing leaves the garden; a quiet one that is there stays', async () => {
+  const screen = await connect('screen');
+  await screen.next(is('init'));
+  const gone = await connect('phone');
+  gone.send2({ t: 'hello', id: 'phone-iiii9', name: 'Gone' });
+  const here = await connect('phone');
+  here.send2({ t: 'hello', id: 'phone-jjjj0', name: 'Here' });
+  await here.next(is('you')); await gone.next(is('you'));
+  gone._socket.pause();   // reads nothing, answers nothing, never closes: a phone out of Wi-Fi range
+  assert.equal((await screen.next(is('leave'), 3000)).player.name, 'Gone');
+  assert.equal(here.readyState, WebSocket.OPEN);
+  gone.terminate(); here.close(); screen.close();
+  await sleep(600);
 });
