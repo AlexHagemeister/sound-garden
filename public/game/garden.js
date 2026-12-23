@@ -6,8 +6,14 @@
 //   drums → ripples, pollen bursts, puffballs, star flowers and grass tufts
 //
 // Positions are stored as fractions of the screen so a resize just works.
-// Players' plants live a short while once grown, then fade away, so new notes always
-// show. The ambient meadow's old plants are baked into an offscreen layer instead.
+// Players' plants live a short while once grown, then fold away, so new notes always
+// show. The ambient meadow's plants stay: once old, each is kept as a small picture
+// and drawn from that, in its own place among the rest, leaning from the foot to sway.
+// Depth: everything is solid and drawn far → near, grass and plants together, and
+// what's further back is tinted towards the night. Each shape has a side facing the moon.
+// The ground and its short turf are painted once for each window size; only the taller grass sways.
+// Now and then a gust crosses and everything leans with it. A note lights the ground where its plant grows.
+// Filled shapes are much cheaper than strokes here, so fine lines are thin fills.
 // Every few minutes the garden fades out and starts again from its first meadow.
 import { INST } from './shared.js';
 
@@ -21,21 +27,44 @@ const FADE = 3;                         // seconds to fade out, and again to fad
 const MEADOW = ['daisy', 'daisy', 'bell', 'bell', 'mushroom', 'fern', 'lily', 'tuft', 'tuft', 'puff', 'star'];   // what grows there, by how common
 const WAVE = 1.8;                       // seconds the light takes to cross the meadow when the drums come back
 const MOON_X = 0.8;                     // where the moon hangs, across the screen
+const HAZE = '#17223f';                 // the night air: plants further back are tinted towards it, never see-through
+const NIGHT = '#0a1226';               // what every plant is dimmed towards, so it sits in the dark instead of sticking out
+const DIM = 0.25;                      // how much (0..1). Glows aren't dimmed: they're what lights the garden up
+const SLICES = 24;                      // the meadow is drawn back to front in this many strips of grass, plants between them
+const GUST_EVERY = 17;                  // seconds between gusts of wind, give or take
+const GUST_CROSS = 5;                   // seconds one takes to cross the meadow
+const LIGHT = 1.1;                      // seconds a note's light stays on the grass
+const MAX_OLD = 260;                    // old meadow plants kept; past that the oldest fold away. More than one song grows
 
-export function createGarden(c, { rng = Math.random, clearEvery = 300 } = {}) {
+export function createGarden(c, { rng = Math.random, clearEvery = 300, dim = DIM, wind = 1 } = {}) {
   if (clearEvery > 0) clearEvery = Math.max(clearEvery, 2 * FADE);   // never shorter than its own fade
   const ctx = c.ctx;
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const speck = i => { const v = Math.sin(i * 127.1 + 11.7) * 43758.5453; return v - Math.floor(v); };   // a fixed scatter, 0..1
   const plants = [];
   const particles = [];
   const ripples = [];
+  const lights = [];                    // notes just landed, lighting the grass around them: { p (the plant), x, z, color, a, t }
+  const air = new Float32Array(65);     // how far the wind leans things over right now, across the screen
   const pending = [];
   const players = new Map();            // pid → { name, color, inst, home, vine, lily, fern }
   const stars = Array.from({ length: 170 }, () => ({ x: rng(), y: rng() * 0.62, r: 0.4 + rng() * 1.3, ph: rng() * 7, sp: 0.5 + rng() * 2 }));
   const grass = Array.from({ length: 260 }, () => ({ x: rng(), z: rng(), h: 0.012 + rng() * 0.03, ph: rng() * 7, lean: (rng() - 0.5) * 0.6 }))
-    .sort((a, b) => a.z - b.z);
+    .flatMap((b, i) => {                   // most stand in clumps, fanned out from one foot, with a few strays between
+      const n = i % 4 ? 3 + i % 5 : 1;
+      return Array.from({ length: n }, (_, k) => {
+        const out = n > 1 ? (k / (n - 1) - 0.5) * 2 : 0, j = speck(i * 9 + k);
+        return { x: b.x + out * 0.004 + (j - 0.5) * 0.003, z: clamp(b.z + (speck(i * 7 + k * 3) - 0.5) * 0.02, 0, 0.999), h: b.h * (1.25 - 0.45 * Math.abs(out)) * (0.75 + 0.5 * j), ph: b.ph + k * 0.3, lean: b.lean * 0.5 + out * 0.5, lit: j > 0.66 };
+      });
+    }).sort((a, b) => a.z - b.z);
+  // the nearest grass of all, along the bottom edge: tall, dark and out of the light
+  const fringe = Array.from({ length: 90 }, (_, i) => {
+    const x = (i + speck(i) * 1.6) / 90, tall = 0.5 + 0.5 * Math.sin(x * 19 + 1) * Math.sin(x * 7.3);
+    return { x, h: 0.035 + 0.075 * tall * (0.5 + speck(i + 300)), ph: speck(i + 600) * 7, lean: (speck(i + 900) - 0.5) * 0.9, w: 0.7 + 0.6 * speck(i + 1200) };
+  });
+  const grassIn = Array.from({ length: SLICES }, (_, i) =>
+    [false, true].map(lit => grass.filter(b => Math.floor(b.z * SLICES) === i && b.lit === lit)));   // strips, far → near, each in two tones
   const flies = Array.from({ length: 70 }, (_, i) => ({ i, x: rng(), y: 0.55 + rng() * 0.38, ph: rng() * 50, sp: 0.4 + rng() * 0.8 }));
-  let bake = null;                      // { canvas, ctx, w, h, dpr }
-  let bakedRecent = 0;
   let pulse = 0, kick = 0, chordGlow = 0;
   let beat = 0, chord = '', nextChord = '', keyName = '', bpm = 0, progression = '';
   let growth = 0;                       // 0..1: how far the garden has come
@@ -43,10 +72,12 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300 } = {}) {
   let started = 0;
   let progress = null;                  // 0..1 through the piece's run, from the engine clock
   let showHud = true;
-  let bakedCount = 0;                   // plants baked into the layer since the last clear
+  let old = 0;                          // how many of the plants are kept as pictures
+  let size = '';                        // the canvas size those pictures were made for
   let since = 0;                        // when this garden began growing (reset by each clear)
   let clearAt = 0;                      // when the fade-out before the next clear starts
-  let plantAlpha = 1;                   // live plants' opacity, lowered during a clear
+  let land = null;                      // { canvas, ctx }: the bare ground, painted once for each size
+  let veil = null;                      // { canvas, ctx }: the whole meadow is drawn here while it fades as one
   let fade = 0;                         // while > 0: seconds into a clear (fade out, wipe, fade in)
   let rest = null;                      // { from, to } while a new song's drum loops rest (ring round the moon, sprouting meadow), then the wave
 
@@ -55,7 +86,6 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300 } = {}) {
   const baseY = z => H() * (0.68 + 0.27 * z);
   const scaleZ = z => 0.55 + 0.75 * z;
   const homeOf = index => 0.1 + 0.8 * ((0.5 + index * 0.618034) % 1);
-  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const ease = t => 1 - (1 - clamp(t, 0, 1)) ** 3;
   const gauss = () => (rng() + rng() + rng() - 1.5) / 1.5;
 
@@ -72,18 +102,40 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300 } = {}) {
     return v;
   }
   const mixCache = new Map();
-  function mix(a, b, t, alpha = 1) {
-    const key = `${a}${b}${t}${alpha}`;
+  function mix(a, b, t) {
+    const key = `${a}${b}${t}`;
     let s = mixCache.get(key);
     if (!s) {
       const A = rgb(a), B = rgb(b);
       const m = A.map((x, i) => Math.round(x + (B[i] - x) * t));
-      s = `rgba(${m[0]},${m[1]},${m[2]},${alpha})`;
+      s = `rgb(${m[0]},${m[1]},${m[2]})`;
       if (mixCache.size > 4000) mixCache.clear();
       mixCache.set(key, s);
     }
     return s;
   }
+  const blend = (a, b, t) => {
+    const A = rgb(a), B = rgb(b);
+    return '#' + A.map((x, i) => Math.round(x + (B[i] - x) * t).toString(16).padStart(2, '0')).join('');
+  };
+  // Every colour a plant is drawn with, worked out once as it's planted. Solid, so near things
+  // cover far ones; distance is haze, and each plant is a touch lighter or darker than its neighbours.
+  function paint(p) {
+    const far = clamp((1 - p.z) * 0.62 + (p.ambient ? 0.12 : 0), 0, 0.7);
+    const tone = (p.seed - 0.5) * 0.3;
+    const base = tone > 0 ? blend(p.color, '#ffffff', tone) : blend(p.color, '#1a1036', -tone);
+    const c = (to, t) => blend(blend(blend(base, to, t), HAZE, far), NIGHT, dim);
+    return {
+      stem: c('#0b2a1c', 0.66), stemLit: c('#3f7a5c', 0.5),
+      leaf: c('#2a7350', 0.62), leafDark: c('#0c3226', 0.74), vein: c('#4f9a72', 0.6),
+      lit: c('#ffffff', 0.36), body: c('#ffffff', 0.08), dark: c('#1c0f3a', 0.34), deep: c('#12082a', 0.62),
+      core: c('#fff4c8', 0.78), coreDark: c('#7a4a20', 0.5), pale: c('#cfc8bd', 0.55), paleDark: c('#3a3048', 0.6),
+      spot: c('#ffffff', 0.8), tip: c('#ffffff', 0.2),
+      glow: (0.55 + 0.45 * p.z) * (p.ambient ? 0.7 : 1),
+      side: p.x < MOON_X ? 1 : -1,       // which way the moon is
+    };
+  }
+  const grassColor = Array.from({ length: SLICES }, (_, i) => [0, 0.22].map(lit => blend(blend('#142c36', '#173a2c', i / (SLICES - 1)), '#7fb5a0', lit)));
   const sprites = new Map();
   function sprite(color) {
     let s = sprites.get(color);
@@ -115,7 +167,7 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300 } = {}) {
       type, pid, color, x: clamp(x, 0.02, 0.98), z, pitch, seed: rng(), lean: (rng() - 0.5) * 1.6,
       born: preGrown ? now - 40 : now, grow: 1.1, ambient: pid == null,
     };
-    p.stem = mix(color, '#0b2a1c', 0.62);
+    p.paint = paint(p);
     if (type === 'bell') { p.h = 0.1 + 0.24 * pitch; p.bells = 1 + Math.floor(rng() * 3); p.grow = 1.3; }
     else if (type === 'daisy') { p.h = 0.07 + 0.2 * pitch; p.petals = 7 + Math.floor(rng() * 5); p.size = 0.6 + rng() * 0.6; }
     else if (type === 'mushroom') {
@@ -147,6 +199,27 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300 } = {}) {
     return { x, z, color };
   }
 
+  // ---- wind ------------------------------------------------------------------------------
+  // Now and then a gust crosses, one way or the other: things lean over as its front arrives, then rock back.
+  function gustAt(n) {
+    return { from: (n + 0.25 + 0.5 * speck(n * 3 + 1)) * GUST_EVERY, way: speck(n * 5 + 2) < 0.7 ? -1 : 1, force: (0.7 + 0.3 * speck(n * 7 + 3)) * wind };
+  }
+  function blow(now) {
+    air.fill(0);
+    const n = Math.floor(now / GUST_EVERY);
+    for (const g of [gustAt(n - 1), gustAt(n)]) {
+      for (let i = 0; i < air.length; i++) {
+        const k = i / (air.length - 1), since = now - g.from - (g.way > 0 ? k : 1 - k) * GUST_CROSS;   // since its front got here
+        if (since < -0.9 || since > 6) continue;
+        const rise = since < 0 ? (1 + since / 0.9) ** 2 * (1 - 2 * since / 0.9) : 1;
+        air[i] += g.way * g.force * rise * (since < 0 ? 1 : Math.exp(-since * 0.75) * (0.75 + 0.25 * Math.cos(since * 5)));
+      }
+    }
+  }
+  const windAt = x => air[Math.round(clamp(x, 0, 1) * 64)];
+  // How far a plant leans, as a share of its height: always a little, more in a gust.
+  const swayOf = (p, now) => Math.sin(now * 0.8 + p.seed * 10 + p.x * 3) * 0.02 + windAt(p.x) * (0.2 + 0.05 * Math.sin(now * 6 + p.seed * 20));
+
   // ---- events from the band ------------------------------------------------------------
   // a new song: start fading FADE early, so the wipe lands on its first beat
   function event(ev) { pending.push(ev.kind === 'song' ? { ...ev, at: ev.at - FADE, starts: ev.at } : ev); }
@@ -167,21 +240,25 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300 } = {}) {
       notes++;
       const s = spot(ev.pid);
       if (ev.x != null) s.x = ev.x;
-      if (ev.inst === 'bells') addPlant('bell', { ...s, pid: ev.pid, pitch: ev.pitch, at: now });
-      else if (ev.inst === 'pluck') addPlant('daisy', { ...s, pid: ev.pid, pitch: ev.pitch, at: now });
+      let grown = null;                        // the plant this note grew, or grew a bit more
+      if (ev.inst === 'bells') grown = addPlant('bell', { ...s, pid: ev.pid, pitch: ev.pitch, at: now });
+      else if (ev.inst === 'pluck') grown = addPlant('daisy', { ...s, pid: ev.pid, pitch: ev.pitch, at: now });
       else if (ev.inst === 'bass') {
         // a new mushroom now and then; in between, the last one glows again
-        if (pl?.shroom && now - pl.shroom.born < 2.6) { pl.shroom.flash = now; ripple(pl.shroom.x, pl.shroom.z, s.color, 0.6); }
+        if (pl?.shroom && now - pl.shroom.born < 2.6) { grown = pl.shroom; grown.flash = now; ripple(pl.shroom.x, pl.shroom.z, s.color, 0.6); }
         else {
           const m = addPlant('mushroom', { ...s, z: 0.55 + rng() * 0.45, pid: ev.pid, pitch: ev.pitch, at: now });
           if (pl) pl.shroom = m;
           ripple(m.x, m.z, s.color, 0.6);
+          grown = m;
         }
       }
       else if (ev.inst === 'choir') {
         const lily = addPlant('lily', { ...s, pid: ev.pid, pitch: ev.pitch, at: now });
         lily.until = now + 2.6;
-      } else if (ev.inst === 'arp') arpNote(pl, ev, now);
+        grown = lily;
+      } else if (ev.inst === 'arp') { arpNote(pl, ev, now); grown = pl?.fern; }
+      if (grown) light(grown, pl ? 1 : 0.55);
     } else if (ev.kind === 'drum') {
       notes += 0.5;
       const s = spot(ev.pid);
@@ -242,6 +319,13 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300 } = {}) {
     v.born = now - v.grow;                 // counts as grown from here
   }
 
+  // Light the ground at a plant's foot. A plant still lit from its last note brightens again, with no second light.
+  function light(p, a) {
+    const i = lights.findIndex(l => l.p === p);
+    if (i >= 0) lights.splice(i, 1);
+    lights.push({ p, x: p.x, z: p.z, color: p.color, a, t: i >= 0 ? 0.05 : 0 });
+    if (lights.length > 24) lights.shift();
+  }
   function ripple(x, z, color, size) { ripples.push({ x, z, color, size, t: 0 }); if (ripples.length > 40) ripples.shift(); }
   function burst(x, z, color, n) {
     for (let i = 0; i < n; i++) {
@@ -255,6 +339,8 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300 } = {}) {
 
   // ---- per-frame update ------------------------------------------------------------------
   function update(now, dt) {
+    const fit = `${c.canvas.width} ${c.canvas.height} ${c.dpr}`;
+    if (fit !== size) { plants.forEach(dropPicture); size = fit; }   // a new size: old plants are drawn live till they're pictured again
     if (!started) { started = now; since = now; clearAt = now + clearEvery; growth = 0.12; }
     if (clearEvery > 0 && !fade && now >= clearAt) { fade = 1e-6; clearAt = now + clearEvery; }   // from now, so a sleep or hidden tab clears once
     if (fade) {
@@ -288,6 +374,7 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300 } = {}) {
     growth += (target - growth) * Math.min(1, dt * 0.5);   // eased, so a clear shrinks the grass gently
 
     for (const p of plants) {
+      if (p.pic) continue;
       if (p.type === 'vine' && p.growing) growVine(p, dt, now);
       else if (p.type === 'lily') {
         p.hC += (p.hT - p.hC) * Math.min(1, dt * 2.2);
@@ -299,12 +386,23 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300 } = {}) {
         if (p.count === p.max) p.unroll = false;
       } else if (p.type === 'fern' && p.active && now - p.lastAdd > 4) p.active = false;
     }
+    blow(now);
+    for (const g of [gustAt(Math.floor(now / GUST_EVERY)), gustAt(Math.floor(now / GUST_EVERY) - 1)]) {   // a gust carries pollen along with it
+      const k = (now - g.from) / GUST_CROSS;
+      if (k > 0 && k < 1 && rng() < dt * 9 * g.force) {
+        const z = rng(), x = g.way > 0 ? k : 1 - k;
+        particles.push({ x: x + (rng() - 0.5) * 0.08, y: baseYf(z) - 0.02 - rng() * 0.14, vx: g.way * (0.12 + rng() * 0.12), vy: -0.015 - rng() * 0.03, life: 0, max: 2 + rng() * 2, color: MOON[Math.floor(rng() * MOON.length)], size: 0.002 + rng() * 0.002, kind: 'seed', ph: rng() * 7 });
+      }
+    }
+    for (const l of lights) l.t += dt;
+    while (lights.length && lights[0].t > LIGHT) lights.shift();
     for (const r of ripples) r.t += dt;
     while (ripples.length && ripples[0].t > 1.2) ripples.shift();
     for (const q of particles) {
       q.life += dt;
       q.x += q.vx * dt * (H() / W());
       q.y += q.vy * dt;
+      q.x += windAt(q.x) * 0.05 * dt;
       if (q.kind === 'pollen') { q.vy += 0.12 * dt; q.vx *= 1 - dt * 0.8; }
       else { q.x += Math.sin(q.life * 2 + q.ph) * 0.004 * dt * 10; }
     }
@@ -313,29 +411,36 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300 } = {}) {
     // players' plants: once settled they live PLANT_LIFE, then fade over PLANT_FADE and go
     let mine = 0;                              // players' plants not yet fading
     for (const p of plants) {
-      if (p.ambient) continue;
-      mine++;
+      if (p.ambient && p.fadeAt == null) continue;
+      if (!p.ambient) mine++;
       if (p.fadeAt == null && settled(p, now)) p.fadeAt = now + PLANT_LIFE;
       p.alpha = p.fadeAt == null ? 1 : clamp(1 - (now - p.fadeAt) / PLANT_FADE, 0, 1);
-      if (p.fadeAt != null && p.fadeAt <= now) mine--;   // already going: doesn't count against the cap
+      if (!p.ambient && p.fadeAt != null && p.fadeAt <= now) mine--;   // already going: doesn't count against the cap
     }
     if (mine > MAX_LIVE) {                     // a very busy room: the oldest start fading now
-      const old = plants.filter(p => !p.ambient && p.fadeAt != null && p.fadeAt > now).sort((a, b) => a.fadeAt - b.fadeAt);
-      for (const p of old.slice(0, mine - MAX_LIVE)) p.fadeAt = now;
+      const oldest = plants.filter(p => !p.ambient && p.fadeAt != null && p.fadeAt > now).sort((a, b) => a.fadeAt - b.fadeAt);
+      for (const p of oldest.slice(0, mine - MAX_LIVE)) p.fadeAt = now;
     }
     for (let i = plants.length - 1; i >= 0; i--) if (plants[i].alpha === 0) plants.splice(i, 1);
 
-    // bake the meadow's old plants (a few per frame) so the live list stays small
-    let baked = 0;
-    for (let i = 0; i < plants.length && baked < 6; i++) {
-      const p = plants[i];
-      if (!p.ambient || !settled(p, now)) continue;
-      if (now - p.born > p.grow + 14 || plants.length > MAX_LIVE) { bakePlant(p, now); plants.splice(i, 1); i--; baked++; bakedCount++; }
+    // the meadow's old plants become pictures, a few per frame, so there's little to draw live
+    const live = plants.length - old;
+    let made = 0;
+    for (const p of plants) {
+      if (made === 6) break;
+      if (p.pic || !p.ambient || p.fadeAt != null || !settled(p, now)) continue;
+      const age = now - p.born - p.grow;       // mid-gust it would be seen to change, so that waits a few seconds
+      if (age > 20 || (age > 14 && Math.abs(windAt(p.x)) < 0.05) || live > MAX_LIVE) { takePicture(p, now); made++; }
+    }
+    if (old > MAX_OLD) {                       // an endless song: the oldest folds away like a player's plant
+      const p = plants.reduce((a, b) => (b.pic && (!a || b.born < a.born) ? b : a), null);
+      dropPicture(p);
+      p.fadeAt = now;
     }
   }
 
-  // Back to the first meadow: every plant, seed and ripple goes, the baked layer is emptied,
-  // and the count starts again. Players keep their place and colour, and anyone mid-hold
+  // Back to the first meadow: every plant, seed and ripple goes, and the count
+  // starts again. Players keep their place and colour, and anyone mid-hold
   // gets a fresh vine or lily so their hold keeps showing.
   function wipe(now) {
     const held = [...players.values()].map(pl => ({
@@ -343,12 +448,11 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300 } = {}) {
       vine: pl.vine?.growing ? { tx: pl.vine.tx, speed: pl.vine.speed } : null,
       lily: pl.lily?.held ? { hT: pl.lily.hT } : null,
     }));
+    plants.forEach(dropPicture);
     plants.length = 0;
     particles.length = 0;
     ripples.length = 0;
-    if (bake) { bake.ctx.setTransform(1, 0, 0, 1, 0, 0); bake.ctx.clearRect(0, 0, bake.canvas.width, bake.canvas.height); }
-    bakedRecent = 0;
-    bakedCount = 0;
+    lights.length = 0;
     for (const { pl, vine, lily } of held) {
       pl.vine = pl.lily = pl.fern = pl.shroom = null;
       if (vine) Object.assign(pl.vine = addPlant('vine', { ...spot(pl.id), z: 0.35 + rng() * 0.6, pid: pl.id, at: now }), vine);
@@ -378,7 +482,7 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300 } = {}) {
   function settled(p, now) {
     if (p.type === 'vine') return !p.growing && now - (p.bloomAt ?? 0) > 2;
     if (p.type === 'lily') return !p.held && !(p.until && now < p.until + 2) && Math.abs(p.hT - p.hC) < 0.002;
-    if (p.type === 'fern') return !p.active;
+    if (p.type === 'fern') return !p.active && !p.unroll;
     return now - p.born > p.grow + 1;
   }
 
@@ -402,59 +506,98 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300 } = {}) {
   }
 
   // ---- drawing -------------------------------------------------------------------------
-  function bakePlant(p, now) {
-    ensureBake();
-    const g = bake.ctx;
-    g.setTransform(bake.dpr, 0, 0, bake.dpr, 0, 0);
-    g.globalAlpha = 1;
+  // An old meadow plant is drawn once onto a canvas just big enough for it, then copied from there.
+  function takePicture(p, now) {
+    const [left, right, up, down] = reach(p), k = c.dpr;
+    const x = Math.floor((p.x * W() - left) * k), y = Math.floor((baseY(p.z) - up) * k);
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.ceil((left + right) * k) + 1; canvas.height = Math.ceil((up + down) * k) + 1;
+    const g = canvas.getContext('2d');
+    g.setTransform(k, 0, 0, k, -x, -y);
     drawPlant(g, p, now, 0, true);
-    g.globalCompositeOperation = 'source-over';
-    g.globalAlpha = 1;
-    bakedRecent++;
+    p.pic = { canvas, x, y };
+    old++;
   }
-
-  function ensureBake() {
-    const cw = c.canvas.width, ch = c.canvas.height;
-    if (bake && bake.canvas.width === cw && bake.canvas.height === ch) return;
-    const cv = document.createElement('canvas');
-    cv.width = cw; cv.height = ch;
-    const g = cv.getContext('2d');
-    if (bake) g.drawImage(bake.canvas, 0, 0, cw, ch);
-    bake = { canvas: cv, ctx: g, dpr: c.dpr };
+  function dropPicture(p) {
+    if (!p.pic) return;
+    p.pic.canvas.width = p.pic.canvas.height = 0;   // frees its memory now, not at some later clean-up
+    p.pic = null;
+    old--;
   }
-
-  // Fade the baked layer a touch when lots is being baked, so a busy room never turns to mush.
-  let fadeClock = 0;
-  function fadeBake(dt) {
-    fadeClock += dt;
-    if (fadeClock < 2 || !bake) return;
-    fadeClock = 0;
-    if (bakedRecent > 40) {
-      const g = bake.ctx;
-      g.setTransform(1, 0, 0, 1, 0, 0);
-      g.globalCompositeOperation = 'destination-out';
-      g.globalAlpha = Math.min(0.12, bakedRecent / 1000);
-      g.fillStyle = '#000';
-      g.fillRect(0, 0, bake.canvas.width, bake.canvas.height);
-      g.globalCompositeOperation = 'source-over';
-      g.globalAlpha = 1;
+  // How far a full-grown meadow plant and its glow stretch from its foot: left, right, up, down.
+  // Kept tight, since empty picture costs as much to copy as plant.
+  function reach(p) {
+    const u = H() * scaleZ(p.z), h = (p.h ?? 0) * u, foot = [0.034 * u, 0.012 * H()];
+    const box = (side, up, down = 0, lean = 0) => [Math.max(side - Math.min(0, lean), foot[0]) + 2, Math.max(side + Math.max(0, lean), foot[0]) + 2, up + 2, Math.max(down, foot[1]) + 2];
+    switch (p.type) {
+      case 'bell': return box(u * 0.045, h * 0.95 + u * 0.03, u * 0.06 - h * 0.6, p.lean * h * 0.45);
+      case 'daisy': return box(Math.max(u * 0.06 * p.size, h * 0.15), h + u * 0.06 * p.size, u * 0.06 * p.size - h, p.lean * h * 0.18);
+      case 'mushroom': return box((p.cluster.length > 1 ? u * 0.025 : 0) + p.capW * u * 1.1, h + p.capW * u * 1.1, p.capW * u * 1.1);
+      case 'lily': return box(Math.max(p.hC * u * 0.2, u * 0.085), p.hC * u + u * 0.1, u * 0.085 - p.hC * u);
+      case 'fern': return box(p.L * u * 0.18, p.L * u * 1.2, 0, p.lean * p.L * u * 0.55);
+      case 'puff': return box(p.r * u * 3.3, h + p.r * u * 3.3, p.r * u * 3.3 - h);
+      case 'star': return box(p.r * u * 3.1, h + p.r * u * 3.1, p.r * u * 3.1 - h);
+      default: return box(h * 0.7 + u * 0.008, h + u * 0.008);      // tuft
     }
-    bakedRecent = 0;
   }
 
-  function drawPlant(g, p, now, pul, baked = false) {
+  function layer() {                           // a screen-sized canvas
+    const canvas = document.createElement('canvas');
+    canvas.width = c.canvas.width; canvas.height = c.canvas.height;
+    return { canvas, ctx: canvas.getContext('2d') };
+  }
+  const fits = l => l && l.canvas.width === c.canvas.width && l.canvas.height === c.canvas.height;
+
+  function drawPlant(g, p, now, pul, still = false) {
     const Wd = W(), Hd = H();
     const s = scaleZ(p.z);
     const bx = p.x * Wd, by = baseY(p.z);
     const age = now - p.born;
     const gr = ease(age / p.grow);
-    const fresh = baked ? 0 : Math.max(0, 1 - age / 0.6, p.flash ? 1 - (now - p.flash) / 0.5 : 0);
-    const beatAmp = baked ? 0 : pul * (0.35 + 0.65 * Math.exp(-age / 10));
-    const sway = baked ? 0 : Math.sin(now * 0.8 + p.seed * 10 + p.x * 3) * 0.02;
-    const dim = p.ambient ? 0.7 : 1;
-    const depthA = (0.55 + 0.45 * p.z) * dim * (baked ? 0.8 : plantAlpha * (p.alpha ?? 1));
+    const fresh = still ? 0 : Math.max(0, 1 - age / 0.6, p.flash ? 1 - (now - p.flash) / 0.5 : 0);
+    const beatAmp = still ? 0 : pul * (0.35 + 0.65 * Math.exp(-age / 10));
+    const sway = still ? 0 : swayOf(p, now);
+    const P = p.paint, side = P.side;
+    // a player's plant leaves by folding back into the ground, solid until the very end
+    const going = still ? 1 : p.alpha ?? 1;
+    const A = Math.min(1, going / 0.4);
+    const lum = P.glow * A;
     g.globalCompositeOperation = 'source-over';
+    g.globalAlpha = A;
     g.lineCap = 'round';
+    const fold = going < 1;
+    if (fold) {
+      const k = 1 - (1 - going) ** 2 * 0.9;
+      g.save(); g.translate(bx, by); g.scale(k ** 0.6, k); g.translate(-bx, -by);
+    }
+    // light behind a bloom, and a soft dark edge between it and whatever stands behind it
+    const back = (x, y, r, gl, a) => {
+      glow(g, x, y, r * 1.75, '#050814', 0.55 * A);
+      g.globalCompositeOperation = 'lighter';
+      glow(g, x, y, gl, p.color, a * lum);
+      g.globalCompositeOperation = 'source-over';
+      g.globalAlpha = A;
+    };
+    // a note just landed: light washes over the front too
+    const front = (x, y, r) => {
+      if (fresh <= 0) return;
+      g.globalCompositeOperation = 'lighter';
+      glow(g, x, y, r, p.color, fresh * 0.8 * lum);
+      g.globalCompositeOperation = 'source-over';
+      g.globalAlpha = A;
+    };
+    const stem = (w, path) => {
+      g.strokeStyle = P.stem; g.lineWidth = w; path(0);
+      if (w > 1.8) { g.strokeStyle = P.stemLit; g.lineWidth = w * 0.4; path(side * w * 0.22); }
+    };
+
+    // a soft shadow at its foot, on the side away from the moon, and its own light on the ground there
+    const foot = Hd * s * (p.type === 'mushroom' ? p.capW * 0.75 : 0.024) * gr;
+    glow(g, bx - side * foot * 0.35, by + foot * 0.06, foot, '#01040a', 0.7 * A, foot * 0.26);
+    g.globalCompositeOperation = 'lighter';
+    glow(g, bx, by, Hd * 0.034 * s * gr, p.color, (0.2 + 0.15 * beatAmp) * lum, Hd * 0.009 * s);
+    g.globalCompositeOperation = 'source-over';
+    g.globalAlpha = A;
 
     switch (p.type) {
       case 'bell': {
@@ -462,31 +605,30 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300 } = {}) {
         const gs = Math.min(1, gr / 0.7);
         const x1 = bx + p.lean * hp * 0.45 + sway * hp, y1 = by - hp * 0.8;
         const cx = bx + p.lean * hp * 0.05 + sway * hp * 0.5, cy = by - hp * 1.15;
-        g.globalAlpha = depthA;
-        g.strokeStyle = p.stem;
-        g.lineWidth = Math.max(1, 2 * s);
-        quadPart(g, bx, by, cx, cy, x1, y1, gs);
+        stem(Math.max(1, 2 * s), o => quadPart(g, bx + o, by, cx + o, cy, x1 + o, y1, gs));
         const open = ease((gr - 0.55) / 0.45);
         if (open <= 0) break;
-        for (let k = 0; k < p.bells; k++) {
+        for (let k = p.bells - 1; k >= 0; k--) {
           const t = 1 - k * 0.2;
-          const [qx, qy] = quadAt(bx, by, cx, cy, x1, y1, t);
+          const [mx, qy] = quadAt(bx, by, cx, cy, x1, y1, t);
           const r = Hd * 0.015 * s * (1 - k * 0.12) * open * (1 + 0.18 * beatAmp);
-          const mx = qx, my = qy + r * 0.8;
-          g.globalAlpha = depthA;
-          g.strokeStyle = p.stem;
-          g.lineWidth = Math.max(0.8, s);
-          g.beginPath(); g.moveTo(qx, qy); g.lineTo(mx, my - r * 0.2); g.stroke();
-          g.fillStyle = mix(p.color, '#ffffff', 0.15);
-          g.beginPath();
-          g.moveTo(mx, my - r * 0.25);
-          g.quadraticCurveTo(mx + r * 0.95, my, mx + r * 0.85, my + r * 1.15);
-          g.quadraticCurveTo(mx, my + r * 0.85, mx - r * 0.85, my + r * 1.15);
-          g.quadraticCurveTo(mx - r * 0.95, my, mx, my - r * 0.25);
-          g.fill();
-          g.globalCompositeOperation = 'lighter';
-          glow(g, mx, my + r * 1.1, r * (2.8 + 3 * fresh), p.color, (0.3 + 0.45 * beatAmp + fresh) * depthA);
-          g.globalCompositeOperation = 'source-over';
+          const my = qy + r * 0.8;
+          back(mx, my + r * 0.7, r, r * (2.8 + 3 * fresh), 0.4 + 0.45 * beatAmp + fresh);
+          g.fillStyle = P.stem;
+          const sw = Math.max(0.8, s);
+          g.fillRect(mx - sw / 2, qy, sw, r * 0.7);
+          // the inside of the bell, seen under its hem
+          g.fillStyle = P.deep;
+          g.beginPath(); g.ellipse(mx, my + r * 1.1, r * 0.84, r * 0.2, 0, 0, Math.PI * 2); g.fill();
+          g.fillStyle = P.core;
+          g.beginPath(); g.arc(mx, my + r * 1.16, r * 0.15, 0, Math.PI * 2); g.fill();
+          g.fillStyle = P.dark;
+          bellShape(g, mx, my, r, -1, 1);
+          g.fillStyle = P.body;
+          bellShape(g, mx, my, r, side > 0 ? -0.35 : -1, side > 0 ? 1 : 0.35);
+          g.fillStyle = P.lit;
+          bellShape(g, mx, my, r, side > 0 ? 0.35 : -0.78, side > 0 ? 0.78 : -0.35);
+          front(mx, my + r * 0.6, r * 4);
         }
         break;
       }
@@ -495,151 +637,143 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300 } = {}) {
         const gs = Math.min(1, gr / 0.6);
         const tx = bx + p.lean * hp * 0.18 + sway * hp, ty = by - hp;
         const cx = bx + p.lean * hp * 0.02, cy = by - hp * 0.5;
-        g.globalAlpha = depthA;
-        g.strokeStyle = p.stem;
-        g.lineWidth = Math.max(1, 1.8 * s);
-        quadPart(g, bx, by, cx, cy, tx, ty, gs);
+        stem(Math.max(1, 1.8 * s), o => quadPart(g, bx + o, by, cx + o, cy, tx + o, ty, gs));
         if (gs > 0.4) {
           const [lx, ly] = quadAt(bx, by, cx, cy, tx, ty, 0.3);
-          g.fillStyle = mix(p.color, '#1d5a3a', 0.7, 1);
           const L = hp * 0.13 * ease((gs - 0.4) / 0.6);
-          leaf(g, lx, ly, L, -0.9 + p.lean * 0.2);
-          leaf(g, lx, ly, L * 0.8, Math.PI + 0.9 + p.lean * 0.2);
+          leaf(g, P, lx, ly, L, -0.9 + p.lean * 0.2);
+          leaf(g, P, lx, ly, L * 0.8, Math.PI + 0.9 + p.lean * 0.2);
         }
         const open = ease((gr - 0.5) / 0.5);
         if (open <= 0) break;
         const r = Hd * 0.019 * s * p.size * open * (1 + 0.15 * beatAmp);
-        g.globalCompositeOperation = 'lighter';
-        glow(g, tx, ty, r * (3 + 3 * fresh), p.color, (0.22 + 0.35 * beatAmp + fresh) * depthA);
-        g.globalCompositeOperation = 'source-over';
-        g.globalAlpha = depthA * 0.92;
-        g.fillStyle = mix(p.color, '#ffffff', 0.12);
-        for (let i = 0; i < p.petals; i++) {
-          const a = (i / p.petals) * Math.PI * 2 + p.seed * 6;
-          g.beginPath();
-          g.ellipse(tx + Math.cos(a) * r * 0.62, ty + Math.sin(a) * r * 0.62 * 0.8, r * 0.6, r * 0.2, a, 0, Math.PI * 2);
-          g.fill();
-        }
-        g.fillStyle = mix(p.color, '#fff4c8', 0.75);
-        g.beginPath(); g.arc(tx, ty, r * 0.28, 0, Math.PI * 2); g.fill();
+        back(tx, ty, r, r * (3 + 3 * fresh), 0.3 + 0.35 * beatAmp + fresh);
+        petals(g, P, tx, ty, r, p.petals, p.seed * 6, 0.62, 0.6, 0.2, 0.8);
+        core(g, P, tx, ty, r * 0.28);
+        front(tx, ty, r * 3);
         break;
       }
       case 'mushroom': {
-        for (const m of p.cluster) {
+        for (let i = 0; i < p.cluster.length; i++) {
+          const m = p.cluster[i];
           const x = bx + m.dx * Hd * s;
           const sh = p.h * Hd * s * m.k * ease(gr / 0.5);
           const cw = p.capW * Hd * s * m.k * ease((gr - 0.25) / 0.75) * (1 + 0.1 * beatAmp);
-          g.globalAlpha = depthA * 0.8;
-          g.fillStyle = mix(p.color, '#b9b4ab', 0.55);
+          const top = by - sh;
           const sw = Math.max(1.5, cw * 0.14 + 2 * s);
-          g.beginPath();
-          g.moveTo(x - sw * 0.6, by);
-          g.quadraticCurveTo(x - sw * 0.35, by - sh * 0.5, x - sw * 0.4, by - sh);
-          g.lineTo(x + sw * 0.4, by - sh);
-          g.quadraticCurveTo(x + sw * 0.35, by - sh * 0.5, x + sw * 0.6, by);
-          g.fill();
-          if (cw > 1) {
-            g.globalCompositeOperation = 'lighter';
-            glow(g, x, by - sh + cw * 0.08, cw * (1.1 + fresh), p.color, (0.25 + 0.4 * beatAmp + fresh) * depthA);
-            g.globalCompositeOperation = 'source-over';
-            g.globalAlpha = depthA;
-            const grd = g.createLinearGradient(x, by - sh - cw * 0.35, x, by - sh);
-            grd.addColorStop(0, mix(p.color, '#ffffff', 0.25));
-            grd.addColorStop(1, mix(p.color, '#120818', 0.35));
-            g.fillStyle = grd;
+          if (cw > 1) back(x, top, cw * 0.42, cw * (1.1 + fresh), 0.35 + 0.4 * beatAmp + fresh);
+          const stalk = (l, r) => {
             g.beginPath();
-            g.ellipse(x, by - sh, cw * 0.5, cw * 0.34, 0, Math.PI, Math.PI * 2);
-            g.closePath();
+            g.moveTo(x + sw * 0.6 * l, by);
+            g.quadraticCurveTo(x + sw * 0.35 * l, by - sh * 0.5, x + sw * 0.4 * l, top);
+            g.lineTo(x + sw * 0.4 * r, top);
+            g.quadraticCurveTo(x + sw * 0.35 * r, by - sh * 0.5, x + sw * 0.6 * r, by);
             g.fill();
-            g.fillStyle = mix(p.color, '#ffffff', 0.8, 0.85);
-            for (let k = 0; k < 3; k++) {
-              const a = Math.PI * (1.2 + k * 0.3 + p.seed * 0.1);
-              g.beginPath();
-              g.arc(x + Math.cos(a) * cw * 0.3, by - sh + Math.sin(a) * cw * 0.2, cw * 0.045, 0, Math.PI * 2);
-              g.fill();
-            }
+          };
+          g.fillStyle = P.paleDark; stalk(-1, 1);
+          g.fillStyle = P.pale; side > 0 ? stalk(-0.2, 1) : stalk(-1, 0.2);
+          if (cw <= 1) continue;
+          // the cap's shadow on its stalk
+          g.fillStyle = P.deep;
+          g.beginPath(); g.ellipse(x, top + cw * 0.05, cw * 0.36, cw * 0.1, 0, 0, Math.PI * 2); g.fill();
+          const grd = g.createLinearGradient(x + side * cw * 0.2, top - cw * 0.36, x - side * cw * 0.16, top + cw * 0.06);
+          grd.addColorStop(0, P.lit);
+          grd.addColorStop(0.45, P.body);
+          grd.addColorStop(1, P.deep);
+          g.fillStyle = grd;
+          g.beginPath();
+          g.ellipse(x, top, cw * 0.5, cw * 0.34, 0, Math.PI, Math.PI * 2);
+          g.ellipse(x, top, cw * 0.5, cw * 0.075, 0, 0, Math.PI);
+          g.fill();
+          g.fillStyle = P.spot;
+          g.beginPath();
+          for (let k = 0; k < 3; k++) {
+            const a = Math.PI * (1.2 + k * 0.3 + p.seed * 0.1);
+            const sx = x + Math.cos(a) * cw * 0.3, sy = top + Math.sin(a) * cw * 0.2;
+            g.moveTo(sx + cw * 0.05, sy);
+            g.ellipse(sx, sy, cw * 0.05, cw * 0.038, 0, 0, Math.PI * 2);
           }
+          g.fill();
+          front(x, top, cw * 1.3);
         }
         break;
       }
       case 'puff': {
         const sh = p.h * Hd * s * gr;
         const r = p.r * Hd * s * gr * (1 + 0.25 * beatAmp);
-        g.globalAlpha = depthA;
-        g.strokeStyle = p.stem;
+        const x = bx + sway * sh, y = by - sh;
+        g.strokeStyle = P.stem;
         g.lineWidth = Math.max(0.8, s);
-        g.beginPath(); g.moveTo(bx, by); g.lineTo(bx + sway * sh, by - sh); g.stroke();
-        g.globalCompositeOperation = 'lighter';
-        glow(g, bx + sway * sh, by - sh, r * (3.2 + 3 * fresh), p.color, (0.35 + 0.4 * beatAmp + fresh) * depthA);
-        g.globalCompositeOperation = 'source-over';
-        g.globalAlpha = depthA * 0.9;
-        g.fillStyle = mix(p.color, '#ffffff', 0.45);
-        g.beginPath(); g.arc(bx + sway * sh, by - sh, r, 0, Math.PI * 2); g.fill();
+        g.beginPath(); g.moveTo(bx, by); g.lineTo(x, y); g.stroke();
+        back(x, y, r, r * (3.2 + 3 * fresh), 0.45 + 0.4 * beatAmp + fresh);
+        ball(g, P, x, y, r);
+        front(x, y, r * 4);
         break;
       }
       case 'star': {
         const sh = p.h * Hd * s * Math.min(1, gr * 1.4);
         const r = p.r * Hd * s * ease((gr - 0.3) / 0.7) * (1 + 0.3 * beatAmp);
         const tx = bx + sway * sh, ty = by - sh;
-        g.globalAlpha = depthA;
-        g.strokeStyle = p.stem;
+        g.strokeStyle = P.stem;
         g.lineWidth = Math.max(0.8, s);
         g.beginPath(); g.moveTo(bx, by); g.lineTo(tx, ty); g.stroke();
         if (r > 0.5) {
-          g.globalCompositeOperation = 'lighter';
-          glow(g, tx, ty, r * (3 + 3 * fresh), p.color, (0.35 + 0.45 * beatAmp + fresh) * depthA);
-          g.globalCompositeOperation = 'source-over';
-          g.fillStyle = mix(p.color, '#ffffff', 0.5);
-          g.globalAlpha = depthA;
-          g.beginPath();
-          for (let i = 0; i < 8; i++) {
-            const a = (i / 8) * Math.PI * 2 + p.seed;
-            const rr = i % 2 ? r * 0.3 : r;
-            g.lineTo(tx + Math.cos(a) * rr, ty + Math.sin(a) * rr);
+          back(tx, ty, r * 0.7, r * (3 + 3 * fresh), 0.45 + 0.45 * beatAmp + fresh);
+          for (const half of [0, 1]) {         // each point is folded down its middle: one face lit, one not
+            g.fillStyle = half ? P.body : P.spot;
+            g.beginPath();
+            for (let i = 0; i < 4; i++) {
+              const a = (i / 4) * Math.PI * 2 + p.seed, b = a + (half ? 1 : -1) * Math.PI / 4;
+              g.moveTo(tx, ty);
+              g.lineTo(tx + Math.cos(a) * r, ty + Math.sin(a) * r);
+              g.lineTo(tx + Math.cos(b) * r * 0.3, ty + Math.sin(b) * r * 0.3);
+              g.closePath();
+            }
+            g.fill();
           }
-          g.closePath(); g.fill();
+          front(tx, ty, r * 4);
         }
         break;
       }
       case 'tuft': {
         const hp = p.h * Hd * s * gr;
+        g.strokeStyle = P.leaf;
+        g.lineWidth = Math.max(0.8, 1.4 * s);
+        const tips = [];
+        g.beginPath();
         for (let i = 0; i < p.blades; i++) {
           const a = (i / (p.blades - 1 || 1) - 0.5) * 1.1 + p.lean * 0.2;
           const tx = bx + Math.sin(a) * hp * 0.7 + sway * hp, ty = by - Math.cos(a) * hp * (1 - Math.abs(a) * 0.2);
-          g.globalAlpha = depthA;
-          g.strokeStyle = mix(p.color, '#123c2a', 0.55);
-          g.lineWidth = Math.max(0.8, 1.4 * s);
-          g.beginPath(); g.moveTo(bx + i - p.blades / 2, by); g.quadraticCurveTo(bx, by - hp * 0.5, tx, ty); g.stroke();
-          g.globalCompositeOperation = 'lighter';
-          glow(g, tx, ty, Hd * 0.006 * s * (1 + 2 * fresh + beatAmp), p.color, (0.5 + fresh) * depthA);
-          g.globalCompositeOperation = 'source-over';
+          g.moveTo(bx + i - p.blades / 2, by); g.quadraticCurveTo(bx, by - hp * 0.5, tx, ty);
+          tips.push(tx, ty);
         }
+        g.stroke();
+        g.globalCompositeOperation = 'lighter';
+        for (let i = 0; i < tips.length; i += 2) glow(g, tips[i], tips[i + 1], Hd * 0.006 * s * (1 + 2 * fresh + beatAmp), p.color, (0.6 + fresh) * lum);
         break;
       }
       case 'lily': {
         const hp = p.hC * Hd * s;
         const tx = bx + sway * hp * 0.8, ty = by - hp;
-        g.globalAlpha = depthA;
-        g.strokeStyle = p.stem;
-        g.lineWidth = Math.max(1, 1.6 * s);
-        g.beginPath(); g.moveTo(bx, by); g.quadraticCurveTo(bx + p.lean * hp * 0.1, by - hp * 0.5, tx, ty); g.stroke();
-        g.fillStyle = mix(p.color, '#1d5a3a', 0.72);
-        leaf(g, bx, by, hp * 0.3, -1.25 + p.lean * 0.1);
-        leaf(g, bx, by, hp * 0.24, Math.PI + 1.3);
+        stem(Math.max(1, 1.6 * s), o => { g.beginPath(); g.moveTo(bx + o, by); g.quadraticCurveTo(bx + o + p.lean * hp * 0.1, by - hp * 0.5, tx + o, ty); g.stroke(); });
+        leaf(g, P, bx, by, hp * 0.24, Math.PI + 1.3);
+        leaf(g, P, bx, by, hp * 0.3, -1.25 + p.lean * 0.1);
         const r = Hd * 0.017 * s * (1 + 0.08 * beatAmp + 0.15 * p.sing);
-        g.globalCompositeOperation = 'lighter';
-        glow(g, tx, ty - r * 0.6, r * (4 + 4 * p.sing), p.color, (0.25 + 0.55 * p.sing + 0.25 * beatAmp) * depthA);
-        g.globalCompositeOperation = 'source-over';
-        g.globalAlpha = depthA * 0.95;
-        const grd = g.createRadialGradient(tx, ty - r * 0.6, 0, tx, ty - r * 0.6, r * 1.4);
-        grd.addColorStop(0, mix(p.color, '#ffffff', 0.25 + 0.5 * p.sing));
-        grd.addColorStop(1, mix(p.color, '#1a0f2a', 0.3));
-        g.fillStyle = grd;
-        g.beginPath();
-        g.moveTo(tx, ty + r * 0.2);
-        g.bezierCurveTo(tx + r * 1.2, ty, tx + r * 0.7, ty - r * 1.5, tx, ty - r * 1.9);
-        g.bezierCurveTo(tx - r * 0.7, ty - r * 1.5, tx - r * 1.2, ty, tx, ty + r * 0.2);
-        g.fill();
+        back(tx, ty - r * 0.7, r, r * (4 + 4 * p.sing), 0.3 + 0.55 * p.sing + 0.25 * beatAmp);
+        const bud = (l, w) => {                // a petal of the bud, from its left edge l to its right edge w
+          g.beginPath();
+          g.moveTo(tx, ty + r * 0.2);
+          g.bezierCurveTo(tx + r * 1.2 * w, ty, tx + r * 0.7 * w, ty - r * 1.5, tx, ty - r * 1.9);
+          g.bezierCurveTo(tx + r * 0.7 * l, ty - r * 1.5, tx + r * 1.2 * l, ty, tx, ty + r * 0.2);
+          g.fill();
+        };
+        g.fillStyle = P.dark; bud(-1, 1);
+        g.fillStyle = P.body; side > 0 ? bud(-0.4, 1) : bud(-1, 0.4);
+        g.fillStyle = P.lit; bud(-0.4, 0.4);
+        if (p.sing > 0.16) {                   // lit from within while it sings
+          g.globalCompositeOperation = 'lighter';
+          glow(g, tx, ty - r * 0.6, r * 1.5, p.color, 0.8 * (p.sing - 0.15) * lum);
+        }
         break;
       }
       case 'fern': {
@@ -647,32 +781,36 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300 } = {}) {
         const x1 = bx + p.lean * L * 0.55 + sway * L, y1 = by - L * 0.85;
         const cx = bx + p.lean * L * 0.1, cy = by - L * 1.2;
         const reveal = Math.min(1, (p.count + 1.5) / (p.max + 1.5));
-        g.globalAlpha = depthA;
-        g.strokeStyle = p.stem;
-        g.lineWidth = Math.max(1, 1.8 * s);
-        quadPart(g, bx, by, cx, cy, x1, y1, reveal);
-        g.fillStyle = mix(p.color, '#ffffff', 0.05, 1);
+        stem(Math.max(1, 1.8 * s), o => quadPart(g, bx + o, by, cx + o, cy, x1 + o, y1, reveal));
+        // one side of the frond faces the moon; each side's leaflets go in two fills, not two each
+        const ls = [[], []];
         for (let i = 0; i < p.count; i++) {
           const t = (i + 1) / (p.max + 1.5);
           const [qx, qy] = quadAt(bx, by, cx, cy, x1, y1, t);
           const [dx, dy] = quadTan(bx, by, cx, cy, x1, y1, t);
-          const a = Math.atan2(dy, dx);
-          const len = L * 0.16 * (1 - t * 0.55);
-          const isNew = !baked && i === p.count - 1 && now - p.lastAdd < 0.4;
-          g.globalAlpha = depthA * 0.85;
-          leaf(g, qx, qy, len, a - 1.1);
-          leaf(g, qx, qy, len, a + 1.1);
-          if (isNew) {
-            g.globalCompositeOperation = 'lighter';
-            glow(g, qx, qy, len * 2.2, p.color, 0.9 * depthA);
-            g.globalCompositeOperation = 'source-over';
-          }
+          const a = Math.atan2(dy, dx), len = L * 0.16 * (1 - t * 0.55);
+          if (len >= 0.8) { ls[0].push([qx, qy, len, a - 1.1]); ls[1].push([qx, qy, len, a + 1.1]); }
+        }
+        for (const k of side > 0 ? [0, 1] : [1, 0]) {
+          const lit = (k === 1) === (side > 0), under = lit ? P.body : P.deep, over = lit ? P.lit : P.dark;
+          const fillAll = (some) => {
+            g.fillStyle = under; g.beginPath(); for (const l of some) leafPath(g, ...l, 0); g.fill();
+            g.fillStyle = over; g.beginPath(); for (const l of some) leafPath(g, ...l, side); g.fill();
+          };
+          fillAll(ls[k].slice(0, 13));
+          for (const l of ls[k].slice(13)) fillAll([l]);   // they crowd together at the curl, so there each lies on the last
+        }
+        if (p.count && !still && now - p.lastAdd < 0.4) {
+          const [qx, qy, len] = ls[0][ls[0].length - 1] ?? [bx, by, 0];
+          g.globalCompositeOperation = 'lighter';
+          glow(g, qx, qy, len * 2.2, p.color, 0.9 * lum);
+          g.globalCompositeOperation = 'source-over';
         }
         if (p.active || reveal < 1) {
           // the fiddlehead curl at the growing tip
           const [qx, qy] = quadAt(bx, by, cx, cy, x1, y1, reveal);
-          g.globalAlpha = depthA;
-          g.strokeStyle = mix(p.color, '#ffffff', 0.2);
+          g.globalAlpha = A;
+          g.strokeStyle = P.tip;
           g.lineWidth = Math.max(1, 1.5 * s);
           g.beginPath();
           const r0 = L * 0.05;
@@ -683,10 +821,9 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300 } = {}) {
             k ? g.lineTo(px, py) : g.moveTo(px, py);
           }
           g.stroke();
-          if (!baked) {
+          if (!still) {
             g.globalCompositeOperation = 'lighter';
-            glow(g, qx, qy - r0, L * 0.12, p.color, (0.4 + 0.5 * beatAmp) * depthA);
-            g.globalCompositeOperation = 'source-over';
+            glow(g, qx, qy - r0, L * 0.12, p.color, (0.4 + 0.5 * beatAmp) * lum);
           }
         }
         break;
@@ -694,64 +831,127 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300 } = {}) {
       case 'vine': {
         if (p.pts.length < 2) break;
         const pts = p.pts.map(([x, h]) => [x * Wd, by - h * Hd * s]);
-        const swayAt = (i) => (baked ? 0 : Math.sin(now * 0.9 + i * 0.15 + p.seed * 7) * (i / pts.length) * Hd * 0.006);
-        g.globalAlpha = depthA;
-        g.strokeStyle = p.stem;
-        g.lineWidth = Math.max(1.2, 2.6 * s);
-        g.beginPath();
-        g.moveTo(pts[0][0], pts[0][1]);
-        for (let i = 1; i < pts.length; i++) g.lineTo(pts[i][0] + swayAt(i), pts[i][1]);
-        g.stroke();
-        g.fillStyle = mix(p.color, '#2f7a4c', 0.55, 1);
+        const swayAt = (i) => (still ? 0 : Math.sin(now * 0.9 + i * 0.15 + p.seed * 7) * (i / pts.length) * Hd * 0.006 + windAt(p.x) * (i / pts.length) ** 2 * (by - pts[pts.length - 1][1]) * 0.22);
+        stem(Math.max(1.2, 2.6 * s), o => {
+          g.beginPath();
+          g.moveTo(pts[0][0] + o, pts[0][1]);
+          for (let i = 1; i < pts.length; i++) g.lineTo(pts[i][0] + swayAt(i) + o, pts[i][1]);
+          g.stroke();
+        });
         for (const lf of p.leaves) {
           const a = pts[lf.i], b = pts[Math.max(0, lf.i - 1)];
           if (!a) continue;
           const ang = Math.atan2(a[1] - b[1], a[0] - b[0]) + lf.side * 1.0;
-          const L = Hd * 0.018 * s * lf.size * (baked ? 1 : ease((now - lf.born) / 0.6));
-          g.globalAlpha = depthA * 0.9;
-          leaf(g, a[0] + swayAt(lf.i), a[1], L, ang);
+          const L = Hd * 0.018 * s * lf.size * (still ? 1 : ease((now - lf.born) / 0.6));
+          leaf(g, P, a[0] + swayAt(lf.i), a[1], L, ang);
         }
         const tip = pts[pts.length - 1];
         const tx = tip[0] + swayAt(pts.length - 1), ty = tip[1];
-        if (p.growing && !baked) {
+        if (p.growing && !still) {
           g.globalCompositeOperation = 'lighter';
-          glow(g, tx, ty, Hd * 0.03 * s * (1 + 0.4 * beatAmp), p.color, 0.8 * depthA);
-          g.globalCompositeOperation = 'source-over';
+          glow(g, tx, ty, Hd * 0.03 * s * (1 + 0.4 * beatAmp), p.color, 0.8 * lum);
         }
         if (p.bloomAt) {
-          const open = baked ? 1 : ease((now - p.bloomAt) / 0.9);
+          const open = still ? 1 : ease((now - p.bloomAt) / 0.9);
           const r = Hd * 0.02 * s * open * (1 + 0.15 * beatAmp);
-          g.globalCompositeOperation = 'lighter';
-          glow(g, tx, ty, r * 3.5, p.color, (0.35 + 0.4 * beatAmp) * depthA);
-          g.globalCompositeOperation = 'source-over';
-          g.globalAlpha = depthA * 0.95;
-          g.fillStyle = mix(p.color, '#ffffff', 0.2);
-          for (let i = 0; i < 5; i++) {
-            const a = (i / 5) * Math.PI * 2 + p.seed * 3;
-            g.beginPath();
-            g.ellipse(tx + Math.cos(a) * r * 0.55, ty + Math.sin(a) * r * 0.55, r * 0.55, r * 0.33, a, 0, Math.PI * 2);
-            g.fill();
-          }
-          g.fillStyle = mix(p.color, '#fff4c8', 0.8);
-          g.beginPath(); g.arc(tx, ty, r * 0.25, 0, Math.PI * 2); g.fill();
+          back(tx, ty, r, r * 3.5, 0.4 + 0.4 * beatAmp);
+          petals(g, P, tx, ty, r, 5, p.seed * 3, 0.55, 0.55, 0.33, 1);
+          core(g, P, tx, ty, r * 0.25);
         }
         break;
       }
     }
+    if (fold) g.restore();
     g.globalAlpha = 1;
     g.globalCompositeOperation = 'source-over';
   }
 
-  function leaf(g, x, y, len, ang) {
+  // ---- parts: two flat tones, the lighter one facing the moon ---------------------------
+  // The slice of a bell between l and w (-1 its left edge, 1 its right).
+  function bellShape(g, x, y, r, l, w) {
+    const hem = k => y + r * (1 + 0.15 * k * k);
+    g.beginPath();
+    g.moveTo(x, y - r * 0.25);
+    g.quadraticCurveTo(x + r * 0.95 * w, y, x + r * 0.85 * w, hem(w));
+    g.quadraticCurveTo(x + r * 0.425 * (l + w), y + r * (1 - 0.15 * Math.abs(w - l) / 2), x + r * 0.85 * l, hem(l));
+    g.quadraticCurveTo(x + r * 0.95 * l, y, x, y - r * 0.25);
+    g.fill();
+  }
+  // A ring of petals: those turned to the moon are lighter, and each has a crease down it.
+  function petals(g, P, x, y, r, n, turn, at, long, wide, squash) {
+    for (const tone of ['dark', 'body', 'lit']) {       // one fill a tone, not one a petal
+      g.fillStyle = P[tone];
+      g.beginPath();
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * Math.PI * 2 + turn, ca = Math.cos(a), sa = Math.sin(a);
+        const face = ca * 0.6 * P.side - sa * 0.8;
+        if (tone !== (face > 0.35 ? 'lit' : face > -0.45 ? 'body' : 'dark')) continue;
+        const px = x + ca * r * at, py = y + sa * r * at * squash;
+        g.moveTo(px + ca * r * long, py + sa * r * long);
+        g.ellipse(px, py, r * long, r * wide, a, 0, Math.PI * 2);
+      }
+      g.fill();
+    }
+    if (r < 6) return;
+    g.fillStyle = P.dark;
+    g.beginPath();
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + turn, ca = Math.cos(a) * r, sa = Math.sin(a) * r * squash;
+      sliver(g, x + ca * 0.3, y + sa * 0.3, x + ca * 0.9, y + sa * 0.9, r * 0.07);
+    }
+    g.fill();
+  }
+  function core(g, P, x, y, r) {
+    g.fillStyle = P.coreDark;
+    g.beginPath(); g.arc(x, y + r * 0.12, r * 1.12, 0, Math.PI * 2); g.fill();
+    g.fillStyle = P.core;
+    g.beginPath(); g.arc(x + P.side * r * 0.1, y - r * 0.1, r * 0.88, 0, Math.PI * 2); g.fill();
+  }
+  function ball(g, P, x, y, r) {
+    g.fillStyle = P.dark;
+    g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
+    g.fillStyle = P.lit;
+    g.beginPath(); g.arc(x + P.side * r * 0.14, y - r * 0.14, r * 0.78, 0, Math.PI * 2); g.fill();
+    g.fillStyle = P.spot;
+    g.beginPath(); g.arc(x + P.side * r * 0.32, y - r * 0.34, r * 0.28, 0, Math.PI * 2); g.fill();
+  }
+  // A leaf folded down its middle: one half lit, a midrib, and side veins once it's big enough to see them.
+  function leaf(g, P, x, y, len, ang) {
     if (len < 0.8) return;
+    g.fillStyle = P.leafDark; g.beginPath(); leafPath(g, x, y, len, ang, 0); g.fill();
+    g.fillStyle = P.leaf; g.beginPath(); leafPath(g, x, y, len, ang, P.side); g.fill();
+    if (len < 9) return;
+    const c0 = Math.cos(ang), s0 = Math.sin(ang);
+    g.fillStyle = P.vein;
+    const w = Math.max(0.9, len * 0.02);
+    g.beginPath();
+    sliver(g, x, y, x + c0 * len * 0.95, y + s0 * len * 0.95, w);
+    if (len > 30) {
+      for (let k = 1; k < 6; k++) {
+        const t = k / 7, o = len * 0.46 * t * (1 - t), u = t + 0.1;
+        const vx = x + c0 * len * t, vy = y + s0 * len * t, ex = x + c0 * len * u, ey = y + s0 * len * u;
+        sliver(g, vx, vy, ex - s0 * o, ey + c0 * o, w * 0.8);
+        sliver(g, vx, vy, ex + s0 * o, ey - c0 * o, w * 0.8);
+      }
+    }
+    g.fill();
+  }
+  // Adds a thin line to the path, w wide at its start and tapering to nothing. Filled: far cheaper than a stroke.
+  function sliver(g, x0, y0, x1, y1, w) {
+    const d = Math.hypot(x1 - x0, y1 - y0) || 1;
+    const nx = (y0 - y1) / d * w / 2, ny = (x1 - x0) / d * w / 2;
+    g.moveTo(x0 + nx, y0 + ny); g.lineTo(x1, y1); g.lineTo(x0 - nx, y0 - ny);
+  }
+  // Adds a leaf to the path: the whole of it (side 0), or the half facing the moon.
+  function leafPath(g, x, y, len, ang, side) {
     const ex = x + Math.cos(ang) * len, ey = y + Math.sin(ang) * len;
     const nx = -Math.sin(ang) * len * 0.32, ny = Math.cos(ang) * len * 0.32;
     const mx = (x + ex) / 2, my = (y + ey) / 2;
-    g.beginPath();
+    const up = nx * 0.5 * side - ny * 0.85 > 0 ? 1 : -1;
     g.moveTo(x, y);
-    g.quadraticCurveTo(mx + nx, my + ny, ex, ey);
-    g.quadraticCurveTo(mx - nx, my - ny, x, y);
-    g.fill();
+    g.quadraticCurveTo(mx + nx * up, my + ny * up, ex, ey);
+    if (side) g.lineTo(x, y);
+    else g.quadraticCurveTo(mx - nx * up, my - ny * up, x, y);
   }
 
   function quadAt(x0, y0, cx, cy, x1, y1, t) {
@@ -775,8 +975,9 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300 } = {}) {
   // ---- the scene -------------------------------------------------------------------------------
   function lerpHex(a, b, t) { return mix(a, b, Math.round(clamp(t, 0, 1) * 100) / 100); }
 
-  function draw(now, dt) {
+  function draw(now) {
     const Wd = W(), Hd = H();
+    if (!c.canvas.width || !c.canvas.height) return;   // a window with no room: nothing to draw on, and copying from nothing throws
     ctx.setTransform(c.dpr, 0, 0, c.dpr, 0, 0);
     ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = 1;
@@ -789,7 +990,7 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300 } = {}) {
     sky.addColorStop(0.55, lerpHex('#0b1638', '#251a4a', prog));
     sky.addColorStop(1, lerpHex('#1b2d5c', '#7a4a78', prog));
     ctx.fillStyle = sky;
-    ctx.fillRect(0, 0, Wd, horizonY + 2);
+    ctx.fillRect(0, 0, Wd, Hd * 0.7);             // on down behind the hills, which let it through
 
     // stars
     ctx.fillStyle = '#ffffff';
@@ -819,21 +1020,22 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300 } = {}) {
 
     // horizon glow and hills
     ctx.globalCompositeOperation = 'lighter';
-    glow(ctx, Wd * 0.5, horizonY, Wd * 0.7, lerpHex('#24346e', '#8a4a7a', prog), 0.35 + 0.1 * pulse, Hd * 0.14);
+    haze(Wd * 0.5, horizonY, Wd * 0.75, 0.5 + 0.1 * pulse, Hd * 0.12, prog);
     ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 0.42;
     hills(Wd, Hd, horizonY - Hd * 0.045, Hd * 0.04, 0.0021, 1.3, lerpHex('#101b3d', '#24204a', prog));
     hills(Wd, Hd, horizonY - Hd * 0.01, Hd * 0.03, 0.0037, 4.1, lerpHex('#0a1229', '#171631', prog));
 
-    // ground
-    const gy = horizonY + Hd * 0.01;
-    const grd = ctx.createLinearGradient(0, gy, 0, Hd);
-    grd.addColorStop(0, '#0a1622');
-    grd.addColorStop(0.4, '#08141a');
-    grd.addColorStop(1, '#040a0c');
-    ctx.fillStyle = grd;
-    ctx.fillRect(0, gy, Wd, Hd - gy);
-    // a soft light pool under each player's patch, and a pulse on the kick
+    // ground, with mist lying along its far edge
+    ctx.globalAlpha = 1;
+    if (!fits(land)) land = paintLand();
+    ctx.drawImage(land.canvas, 0, 0, Wd, Hd);
     ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 7; i++) {                // each drifts well past the edge before it comes round again
+      const x = ((i * 0.286 + now * 0.004 * (1 + i % 3 * 0.5)) % 2) - 0.5;
+      haze(x * Wd, Hd * (0.664 + 0.006 * Math.sin(i * 2.4)), Wd * (0.32 + 0.06 * (i % 3)), 0.32 + 0.06 * Math.sin(now * 0.2 + i * 2), Hd * 0.05, prog);
+    }
+    // a soft light pool under each player's patch, and a pulse on the kick
     for (const pl of players.values()) glow(ctx, pl.home * Wd, Hd * 0.84, Wd * 0.09, pl.color, 0.12 + 0.12 * pulse, Hd * 0.06);
     if (kick > 0.02) glow(ctx, Wd * 0.5, Hd * 0.9, Wd * 0.6, '#3a5a8a', kick * 0.18, Hd * 0.12);
     if (rest && now > rest.to) {               // the wave: a soft wall of light moving out both ways
@@ -846,28 +1048,44 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300 } = {}) {
     ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = 1;
 
-    // during a clear the plants fade out, are wiped, then the fresh meadow fades in
-    const show = fade ? clamp(Math.abs(fade - FADE) / FADE, 0, 1) : 1;
-    if (bake) { ctx.globalAlpha = show; ctx.drawImage(bake.canvas, 0, 0, Wd, Hd); ctx.globalAlpha = 1; }
+    // notes light the ground where they land, and a gust shows as a faint sheen running over the grass
+    ctx.globalCompositeOperation = 'lighter';
+    for (const l of lights) glow(ctx, l.x * Wd, baseY(l.z), Hd * 0.2 * scaleZ(l.z), l.color, 0.5 * l.a * lightOf(l), Hd * 0.05 * scaleZ(l.z));
+    for (let i = 2; i < air.length; i += 4) glow(ctx, i / 64 * Wd, Hd * 0.8, Wd * 0.07, '#9fc4d8', Math.abs(air[i]) * 0.16, Hd * 0.14);
 
-    drawGrass(now, 0, 0.5);
-    plantAlpha = show;
-    for (const p of plants) drawPlant(ctx, p, now, pulse);
-    plantAlpha = 1;
-    drawGrass(now, 0.5, 1.01);
-
-    // ripples on the ground
+    // ripples on the ground, under the plants
     ctx.globalCompositeOperation = 'lighter';
     for (const r of ripples) {
       const k = r.t / 1.2;
       const rx = Hd * 0.13 * r.size * scaleZ(r.z) * ease(k * 1.4);
-      ctx.globalAlpha = (1 - k) * 0.7;
+      ctx.globalAlpha = (1 - k) * 0.95;
       ctx.strokeStyle = r.color;
       ctx.lineWidth = Math.max(1, 3 * (1 - k));
       ctx.beginPath();
       ctx.ellipse(r.x * Wd, baseY(r.z), rx, rx * 0.16, 0, 0, Math.PI * 2);
       ctx.stroke();
     }
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
+
+    // during a clear the meadow fades out as one picture, is wiped, then the fresh one fades in
+    const show = fade ? clamp(Math.abs(fade - FADE) / FADE, 0, 1) : 1;
+    if (show < 1) {
+      for (let i = 0; i < SLICES; i++) drawGrass(ctx, now, i);
+      if (!fits(veil)) veil = layer();
+      const g = veil.ctx;
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.clearRect(0, 0, veil.canvas.width, veil.canvas.height);
+      g.setTransform(c.dpr, 0, 0, c.dpr, 0, 0);
+      drawMeadow(g, now);
+      ctx.globalAlpha = show;
+      ctx.drawImage(veil.canvas, 0, 0, Wd, Hd);
+      ctx.globalAlpha = 1;
+    } else drawMeadow(ctx, now);
+
+    drawFringe(ctx, now);
+
+    ctx.globalCompositeOperation = 'lighter';
     // pollen and seeds
     for (const q of particles) {
       const a = Math.min(1, q.life * 4) * (1 - q.life / q.max);
@@ -887,7 +1105,57 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300 } = {}) {
     ctx.globalAlpha = 1;
 
     if (showHud) hud(Wd, Hd, now);
-    fadeBake(dt);
+  }
+
+  const lightOf = l => Math.min(1, l.t / 0.05) * (1 - l.t / LIGHT) ** 2;   // a note's light: there at once, then dying away
+
+  // Soft light in the night's colour, which turns to the dawn's over the run.
+  function haze(x, y, r, a, ry, prog) {
+    glow(ctx, x, y, r, '#24346e', a * (1 - prog), ry);
+    glow(ctx, x, y, r, '#8a4a7a', a * prog, ry);
+  }
+
+  // The bare ground: a gently rolling edge, moonlight lying on it, and short turf all over.
+  function paintLand() {
+    const l = layer(), g = l.ctx, Wd = W(), Hd = H();
+    g.setTransform(c.dpr, 0, 0, c.dpr, 0, 0);
+    const edge = x => Hd * (0.655 + 0.007 * Math.sin(x / Hd * 2.3 + 0.8) + 0.004 * Math.sin(x / Hd * 5.9 + 2));
+    const grd = g.createLinearGradient(0, Hd * 0.645, 0, Hd);
+    grd.addColorStop(0, '#142338');
+    grd.addColorStop(0.12, '#0f1e2b');
+    grd.addColorStop(0.45, '#0a1a1c');
+    grd.addColorStop(1, '#040a0c');
+    g.fillStyle = grd;
+    g.beginPath();
+    g.moveTo(0, Hd);
+    for (let x = 0; x <= Wd + 8; x += 8) g.lineTo(x, edge(x));
+    g.lineTo(Wd, Hd);
+    g.fill();
+    g.globalCompositeOperation = 'source-atop';      // light only where there's ground
+    for (const k of [0.4, 0.7, 1.1]) glow(g, Wd * MOON_X, Hd * 0.72, Wd * 0.75 * k, '#5f7fb8', 0.15, Hd * 0.26 * k);
+    g.globalCompositeOperation = 'source-over';
+    g.globalAlpha = 1;
+    const rows = 60;
+    for (let i = 0; i < rows; i++) {                 // far to near, in three shades by how much moon reaches them
+      const z = i / rows, y0 = Hd * (0.652 + 0.35 * z ** 1.25), n = Math.round(Math.min(Wd / Hd, 6) * (190 - 110 * z));
+      const size = Hd * (0.004 + 0.016 * z), w = Hd * (0.0005 + 0.0011 * z);
+      for (const lit of [0, 1, 2]) {
+        g.fillStyle = blend(blend('#12283a', '#0f2a1f', Math.min(1, z * 2.2)), '#6f9bb0', lit * 0.13 * (1 - z * 0.6));
+        g.beginPath();
+        for (let k = 0; k < n; k++) {
+          const a = speck(i * 331 + k), b2 = speck(i * 733 + k * 3), x = (k + a) / n * Wd;
+          const u = x / Hd, patch = Math.sin(u * 7 + z * 9) * Math.sin(u * 3.1 - z * 14) + 0.5 * Math.sin(u * 17 + z * 31);   // thick here, thin there
+          if (a * 1.6 - 0.9 > patch) continue;
+          if (lit !== clamp(Math.floor(1.9 - Math.abs(x / Wd - MOON_X) * 3.2 + b2 * 0.8 + patch * 0.5), 0, 2)) continue;
+          const y = Math.max(y0 + (b2 - 0.5) * size * 1.6, edge(x) + 1), h = size * (0.6 + 0.8 * b2), to = x + (a - 0.5) * h * 1.1;
+          g.moveTo(x - w, y); g.quadraticCurveTo(x - w * 0.5, y - h * 0.6, to, y - h); g.quadraticCurveTo(x + w, y - h * 0.5, x + w, y);
+        }
+        g.fill();
+      }
+    }
+    g.globalCompositeOperation = 'source-atop';      // and a little more light over the turf, under the moon
+    for (const k of [0.5, 1]) glow(g, Wd * MOON_X, Hd * 0.76, Wd * 0.7 * k, '#7f9fd8', 0.11, Hd * 0.3 * k);
+    return l;
   }
 
   // While the drum loops rest, a ring fills round the moon; it closes on the beat they return.
@@ -968,27 +1236,76 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300 } = {}) {
     ctx.fill();
   }
 
-  function drawGrass(now, z0, z1) {
+  // The meadow, far to near: a strip of grass, then the plants standing just in front of it.
+  function drawMeadow(g, now) {
+    let k = 0;
+    for (let i = 0; i < SLICES; i++) {
+      drawGrass(g, now, i);
+      for (; k < plants.length && (plants[k].z * SLICES < i + 1 || i === SLICES - 1); k++) {
+        const p = plants[k];
+        if (!p.pic) { drawPlant(g, p, now, pulse); continue; }
+        const lean = p.type === 'mushroom' ? 0 : -swayOf(p, now);       // the picture leans from its foot
+        g.setTransform(1, 0, lean, 1, -lean * baseY(p.z) * c.dpr, 0);
+        g.drawImage(p.pic.canvas, p.pic.x, p.pic.y);
+        g.setTransform(c.dpr, 0, 0, c.dpr, 0, 0);
+      }
+    }
+  }
+
+  function drawFringe(g, now) {
+    const Wd = W(), Hd = H(), hk = 0.6 + 0.4 * growth;
+    g.globalAlpha = 1;
+    g.fillStyle = '#071216';
+    g.beginPath();
+    for (const b of fringe) {
+      const x = b.x * Wd, y = Hd * 1.005, h = b.h * Hd * hk, w = Hd * 0.0032 * b.w;
+      const sw = (Math.sin(now * 0.9 + b.ph + b.x * 4) * 0.1 + b.lean + windAt(b.x) * 0.7) * h;
+      g.moveTo(x - w, y); g.quadraticCurveTo(x + sw * 0.25 - w, y - h * 0.6, x + sw, y - h); g.quadraticCurveTo(x + sw * 0.25 + w, y - h * 0.6, x + w, y);
+    }
+    g.fill();
+  }
+
+  const bend = (b, now) => Math.sin(now * 1.1 + b.ph + b.x * 4) * 0.25 + b.lean + windAt(b.x) * (1.25 + 0.2 * Math.sin(now * 8 + b.ph));
+  function blade(g, x, y, w, h, sw) {              // sw: how far its tip is to the side
+    const top = y - h * (1 - Math.min(0.35, Math.abs(sw / h) * 0.12));
+    g.moveTo(x - w, y);
+    g.quadraticCurveTo(x + sw * 0.3 - w, y - h * 0.6, x + sw, top);
+    g.quadraticCurveTo(x + sw * 0.3 + w, y - h * 0.6, x + w, y);
+  }
+
+  function drawGrass(g, now, i) {
     const Wd = W(), Hd = H();
-    const hk = 0.3 + 0.7 * growth;
-    ctx.globalAlpha = 1;
-    ctx.lineCap = 'round';
-    for (const [lo, hi, col, wdt] of [[0, 0.34, '#10261f', 1], [0.34, 0.67, '#143326', 1.4], [0.67, 1.01, '#18402c', 1.9]]) {
-      const a = Math.max(lo, z0), b = Math.min(hi, z1);
-      if (a >= b) continue;
-      ctx.strokeStyle = col;
-      ctx.lineWidth = wdt * (Hd / 1080) * 1.6;
-      ctx.beginPath();
-      for (const gb of grass) {
-        if (gb.z < a || gb.z >= b) continue;
+    const hk = 0.55 + 0.75 * growth;
+    g.globalAlpha = 1;
+    const w = (1 + 1.1 * (i / SLICES)) * (Hd / 1080) * 1.1;   // half a blade's width at its foot
+    for (const tone of [0, 1]) {
+      g.fillStyle = grassColor[i][tone];
+      g.beginPath();
+      for (const gb of grassIn[i][tone]) {
         const x = gb.x * Wd, y = baseY(gb.z);
         const h = gb.h * Hd * scaleZ(gb.z) * hk;
-        const sw = Math.sin(now * 1.1 + gb.ph + gb.x * 4) * h * 0.25 + gb.lean * h;
-        ctx.moveTo(x, y);
-        ctx.quadraticCurveTo(x + sw * 0.3, y - h * 0.6, x + sw, y - h);
+        blade(g, x, y, w, h, bend(gb, now) * h);
       }
-      ctx.stroke();
+      g.fill();
     }
+    // blades near a note that just landed catch its colour
+    for (const l of lights) {
+      if (Math.abs(l.z * SLICES - i - 0.5) > 2.6) continue;
+      const a = lightOf(l) * l.a, far = 0.13 * scaleZ(l.z);
+      if (a < 0.03) continue;
+      g.fillStyle = l.color;
+      for (const ring of [1, 0.5]) {                 // brighter close in
+        g.globalAlpha = a * 0.5;
+        g.beginPath();
+        for (const blades of grassIn[i]) for (const gb of blades) {
+          if (Math.abs(gb.x - l.x) * Wd / Hd > far * ring) continue;
+          const h = gb.h * Hd * scaleZ(gb.z) * hk;
+          blade(g, gb.x * Wd, baseY(gb.z), w, h, bend(gb, now) * h);
+        }
+        g.fill();
+      }
+    }
+    g.globalAlpha = 1;
   }
 
   // Top-left: who's playing what. Top-centre: the chord and the beat.
@@ -1064,6 +1381,9 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300 } = {}) {
     renamePlayer(id, name) { const pl = players.get(id); if (pl) pl.name = String(name).slice(0, 16); },
     set progress(v) { progress = v; },
     set hud(v) { showHud = v; },
-    get stats() { return { live: plants.length, baked: bakedCount, particles: particles.length, notes, growth }; },
+    // where things stand, as screen fractions (for the tests)
+    get feet() { return plants.map(({ type, x, z }) => ({ type, x, z })); },
+    get lit() { return lights.map(({ x, z }) => ({ x, z })); },
+    get stats() { return { live: plants.length - old, baked: old, particles: particles.length, notes, growth }; },
   };
 }

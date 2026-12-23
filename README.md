@@ -90,7 +90,23 @@ Changes from the original:
   from its first meadow, so a long session never turns into a mess. Its header
   shows the key and tempo the band says are playing.
   Players' plants stay about 10 seconds once grown (or let go), then fade away
-  over 4, so new notes always show; only the ambient meadow piles up.
+  over 4, so new notes always show; only the ambient meadow piles up
+  (to 260 plants at most, if a song never ends).
+- Depth, in `game/garden.js`. The original drew every plant part see-through and half the
+  grass over all the plants. Now plants and grass are solid and drawn together from back to
+  front, dimmed a little towards the night (`?dim=<0 to 0.8>`), distant plants are tinted towards the night sky instead of being see-through, and
+  old meadow plants, kept as small still pictures, stay in their own place among the rest. Leaves, petals, bells, caps and ferns
+  have a lit side facing the moon, a shaded side and some detail (veins, creases, the inside
+  of a bell), and each plant lights the ground at its foot. A player's plant shrinks back into
+  the ground as it goes, and at a new song the whole meadow fades as one picture.
+- The ground, in `game/garden.js`. The original was a flat dark floor with a ruler-straight
+  edge and thin scattered grass. Now the far edge rolls gently with mist along it, short turf
+  covers the ground, taller grass grows in clumps with a dark fringe along the bottom, the
+  moon lights the ground beneath it, and each plant has a small soft shadow at its foot. The
+  glow along the horizon, which never showed in the original, now does.
+- Wind and note light, in `game/garden.js`. Every 17 seconds or so a gust crosses the meadow,
+  bending grass and plants and carrying pollen (`?wind=<0 to 2>`, read in `game/main.js`), and
+  old meadow plants now sway too. A note's colour lights the ground and grass where it lands.
 - The song cycle (new `game/song.js`). The original
   plays one 8-chord loop in D minor at 90 bpm forever. Now each new song
   (every 3 minutes, `?clear=<seconds>`) changes three things on its first beat and
