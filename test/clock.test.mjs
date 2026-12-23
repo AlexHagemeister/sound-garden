@@ -62,3 +62,32 @@ test('start pings straight away, and stop stops it', t => {
   t.mock.timers.tick(60000);
   assert.equal(sent.length, 7);
 });
+
+test('a connection that stops answering is noticed once, and an answered one is not', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let silent = 0;
+  const clock = serverClock(() => {}, { onSilent: () => silent++ });
+  clock.start();
+  t.mock.timers.tick(4000);
+  pong(clock, 5, 5);
+  t.mock.timers.tick(4999);
+  assert.equal(silent, 0, 'answered');
+  clock.stop();
+  t.mock.timers.tick(60000);
+  assert.equal(silent, 0, 'stopped');
+  clock.start();
+  t.mock.timers.tick(4999);
+  assert.equal(silent, 0);
+  t.mock.timers.tick(1);
+  assert.equal(silent, 1, 'no answer for 5 s');
+});
+
+test('a restart measures afresh, keeping the old offset until it has', () => {
+  const clock = serverClock(() => {});
+  clock.pong({ t: 'pong', c: Date.now(), s: Date.now() + 9000 });   // the best round trip, from before a clock was set
+  clock.start();
+  near(clock.offset, 9000);
+  pong(clock, 20, 20);
+  near(clock.offset, OFFSET);
+  clock.stop();
+});

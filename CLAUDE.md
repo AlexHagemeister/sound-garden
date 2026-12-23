@@ -56,11 +56,13 @@ npm run test:all # both, as CI runs them
 - Debugging beat timing on a real phone: open `/play?debug` for a readout (beats in, beats passed to the dots,
   last hold in ms, clock offset), and start the server with `SG_DEBUG=1` to log each phone's clock pings.
   On 2026-12-12 Alex's iPhone once stopped getting beats (chord and dots frozen, taps still played) until a
-  server restart; the cause was not found. If it recurs, get the `?debug` readout first.
-- Environment variables: `PORT` (8370), `HOST` (forces the IP in the QR code), `JOIN_URL` (puts a whole different URL in the QR code), `SG_LEAVE_GRACE_MS` (the 8 s leave grace; tests shorten it).
+  server restart. The likely cause, fixed 2026-12-22: only the first screen's beats reached phones, so a first
+  screen that had died without closing (he was trying a TV that night) left them with none. That reproduces
+  the symptoms, but it wasn't confirmed as that night's cause. If it recurs, get the `?debug` readout first.
+- Environment variables: `PORT` (8370), `HOST` (forces the IP in the QR code), `JOIN_URL` (puts a whole different URL in the QR code), `SG_LEAVE_GRACE_MS` (the 8 s leave grace) and `SG_HEARTBEAT_MS` (the 10 s connection check); tests shorten both.
 - After changing `server.js`, restart the server. Pages and game files only need a browser reload.
 - Never point a test at the live server on 8370 when Alex may be playing: test phones join his game,
-  and only the first screen's beats reach phones. The test tools start their own server on a spare
+  and only one screen's beats reach phones. The test tools start their own server on a spare
   port (`tools/test-server.mjs`) unless given `URL=`, so the default is safe.
 - To check that a change works, run `npm run e2e` and look at the screenshots it saves (`/tmp/sg-screen.png`, `/tmp/sg-phone.png`, `/tmp/sg-seq.png` for the drum sequencer, `/tmp/sg-rest.png`, `/tmp/sg-rest-phone.png` and `/tmp/sg-back.png` for a song change). A clean run prints `errors: none`, the `after` line shows the note count going up, the `sequencer` line shows the painted pattern and drums played, and the `song change` line shows how long the drum loop rested. Phones need the same Wi-Fi as the laptop, and real audio can only be judged by ear, so say what the test can't cover.
 
@@ -77,7 +79,8 @@ first two on every PR and every push to main.
   first sixteenth at least 30 ms ahead (eighths for bass); the per-step note caps; clock sync picks the
   fastest round trip; the server answers bad URLs with 400 and stays up, refuses paths outside public/,
   keeps a phone's slot through the leave grace, lets the newest socket win (old one closed with 4000),
-  and keeps renames. Run it after every change while building.
+  keeps renames, survives any message, drops dead connections, and gives phones the beats of a screen that's
+  alive and sounding. Run it after every change while building.
 - **Browser, `npm run e2e`** (Playwright driving Google Chrome). Run before a PR; CI runs it too.
 - **Measurement, `npm run beat-timing`**: not a pass/fail test. Run it after touching beat or clock code
   and compare with the numbers under "Beat timing" below.
@@ -125,9 +128,14 @@ How the pieces connect: the game and controller still speak the vibenight
 `postMessage` protocol to their parent page, as they did inside the party
 engine. `screen.html` and `play.html` stand in for the engine and relay over the
 WebSocket. Phone input goes to every screen. Messages from the game to phones
-are forwarded only from the first screen that connected, so two screens don't
-double them. Phone ids are kept in localStorage, and a dropped phone keeps its
-slot and colour for 8 s.
+are forwarded from one screen only, so two screens don't double them: the first
+that connected, unless another's sound is on and its isn't, or it goes silent
+(`voice` in `server.js`). Phone ids are kept in localStorage, and a dropped phone
+keeps its slot and colour for 8 s.
+
+Dead connections: a phone or TV that loses power or Wi-Fi never closes its
+socket. The server pings every socket each 10 s and drops one that misses two;
+the pages reconnect when a clock ping goes 5 s unanswered (`clock.js`).
 
 Beat timing: the game schedules music about 0.2 s ahead, so a "beat" message
 reaches phones before the beat sounds. Each beat message carries `at` (when it

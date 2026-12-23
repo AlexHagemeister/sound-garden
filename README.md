@@ -80,6 +80,10 @@ Changes from the original:
   every hit, and a loop doesn't change the player's label on the screen.
   `game/main.js` relays the `seq` and `pat` messages and adds `bar` to beats for
   the phone's playhead.
+- `game/main.js`: an error while drawing one frame is logged and the next frame
+  still draws (it used to freeze the picture for good).
+- `game/controller.html`: the hold-and-drag surface stops redrawing while nothing
+  on it is moving, to save the phone's battery.
 - `game/controller.html`: the playing surface (pads and hold-and-drag alike)
   can pulse softly in the player's colour on each beat, stronger on beat 1, and
   stays still while the screen's sound is off. Off by default, since it never
