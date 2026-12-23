@@ -33,13 +33,14 @@ function setup(clearEvery) {
     for (const end = now + seconds; now < end;) {
       now += 1 / 30;
       garden.update(now, 1 / 30);
-      garden.draw(now, 1 / 30);
+      garden.draw(now);
     }
   };
   const play = (n, ahead = 0) => { for (let i = 0; i < n; i++) garden.event({ kind: 'note', pid: 'p1', inst: 'bells', pitch: 0.5, at: now + ahead }); };
   const hold = (inst, ph) => garden.event({ kind: 'hold', pid: 'p1', inst, ph, x: 0.5, y: 0.5, at: now });
+  const sing = () => garden.event({ kind: 'note', pid: null, inst: 'bells', pitch: 0.5, at: now });   // the quiet band's own note
   const jump = seconds => { now += seconds; };   // the tab was hidden or the laptop slept
-  return { garden, run, play, hold, jump, get now() { return now; } };
+  return { garden, run, play, sing, hold, jump, get now() { return now; } };
 }
 
 test('the garden starts over after its interval, fading out and back in', () => {
@@ -132,6 +133,14 @@ test("players' plants fade away a while after they grow, and the meadow stays", 
   assert.equal(garden.stats.baked, meadow, 'and not kept in the background either');
 });
 
+test('a song that never ends keeps a full meadow without piling up', () => {
+  const { garden, run, sing } = setup(0);
+  let most = 0;
+  for (let i = 0; i < 600; i++) { sing(); run(1); most = Math.max(most, garden.stats.live + garden.stats.baked); }
+  assert.ok(garden.stats.baked > 150, `still a full meadow (${garden.stats.baked})`);
+  assert.ok(most < 320, `at most ${most} plants at once`);
+});
+
 test('an arp player who pauses and plays again grows a fresh fern', () => {
   const { garden, run } = setup(0);
   const arp = () => garden.event({ kind: 'note', pid: 'p1', inst: 'arp', pitch: 0.5, at: 0 });
@@ -142,6 +151,21 @@ test('an arp player who pauses and plays again grows a fresh fern', () => {
   arp();
   run(1);
   assert.equal(garden.stats.live, 1, 'the new note shows on a new fern');
+});
+
+test('a note lights the ground where its plant stands, whatever the instrument', () => {
+  for (const inst of ['bells', 'pluck', 'bass', 'choir', 'arp']) {
+    const { garden, run } = setup(0);
+    run(1);
+    const before = new Set(garden.feet.map(f => `${f.x} ${f.z}`));
+    for (let i = 0; i < 12; i++) {                       // quick enough that a mushroom glows again and a fern adds leaflets
+      garden.event({ kind: 'note', pid: 'p1', inst, pitch: 0.5, at: 0 });
+      run(0.2);
+      const grown = new Set(garden.feet.map(f => `${f.x} ${f.z}`).filter(f => !before.has(f)));
+      assert.ok(garden.lit.length > 0, `${inst}: no light`);
+      for (const l of garden.lit) assert.ok(grown.has(`${l.x} ${l.z}`), `${inst} note ${i}: lit ${l.x.toFixed(2)}, ${l.z.toFixed(2)}, where nothing it grew stands`);
+    }
+  }
 });
 
 test('a very busy room fades only its oldest plants, down to the cap', () => {
