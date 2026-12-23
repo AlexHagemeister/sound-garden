@@ -158,12 +158,6 @@ clock covers delay added by the speakers past what the browser reports
 
 ## Open threads
 
-- Issue #1 (parked until Alex has played it with a room): drum taps feel late,
-  because `band.js` holds each tap until the next 16th note, which averages about
-  110 ms late. The ideas: make the beat visible (phones keep time locally, in sync
-  with the speakers), snap to the nearest step using the time the finger landed,
-  snap differently per instrument, a step-sequencer mode for drums, and ways to
-  control tempo without people fighting over it.
 - Showing it on a TV (tried 2026-12-12 on Alex's bedroom Vizio): casting the
   screen page with `catt cast_site` shows the garden and draws every note, but
   plays no sound. The TV loads the page itself, and its browser blocks audio
