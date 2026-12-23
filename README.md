@@ -31,6 +31,49 @@ Settings (environment variables): `PORT` (default 8370), `HOST` to force the IP
 in the QR code if it picks the wrong network interface, `JOIN_URL` to put a
 whole different URL in the QR (a tunnel, say).
 
+## How it turns into songs
+
+Left alone, a jam on one loop gets old. So every three minutes or so the garden moves on to a
+new song, and three things change together on its first beat:
+
+- **Key.** It walks the circle of fifths: D, G, C, F, B♭ and on through all twelve. Neighbours on
+  the circle share most of their notes, so each move feels related to the last.
+- **Chord progression.** Five take turns, each with its own mood:
+  - **Drift:** wistful, wandering (the original)
+  - **Sky:** bright, floating
+  - **Lament:** hypnotic, with a falling bass
+  - **Dorian:** warm minor, hopeful
+  - **Pendulum:** minimal, rocking
+- **Tempo.** It climbs, then drops: 90, 110, 130, then 80, 100, 120, 140, and round again.
+
+With 12 keys, 5 progressions and 7 tempos, each stepping round its own circle, it takes 420 songs
+(more than 22 hours) before the same combination comes back. An evening starts like this:
+
+| Song | Key | Progression | Tempo |
+|---|---|---|---|
+| 1 | D minor | Drift | 90 |
+| 2 | G Lydian | Sky | 110 |
+| 3 | C minor | Lament | 130 |
+| 4 | F Dorian | Dorian | 80 |
+| 5 | B♭ minor | Pendulum | 100 |
+
+**Why the changes don't jar.** The last chord of every song belongs to the next song's key and
+pulls towards it, so the new key sounds like an arrival. A soft noise swells over the last four
+bars and washes out as the new song begins. Drum loops rest for four bars while the new chords
+settle, then come back on beat 1. On screen, the old meadow fades and a new one sprouts.
+
+**Why nobody plays a wrong note.** Each chord has its own five-note scale, and every pad lands on
+it. When the chord or key changes, everyone's pads move with it, and taps snap to the beat.
+
+**Try your own rules** from the big screen's address:
+
+- `/?clear=60` makes songs about a minute long.
+- `/?progressions=sky,lament` plays only those two.
+- `/?keyEvery=0` stays in one key.
+- `/?tempoOrder=random` picks each tempo at random.
+
+The rest of the settings are at the top of `public/game/song.js`.
+
 ## How it fits together
 
 ```
