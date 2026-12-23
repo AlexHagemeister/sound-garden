@@ -10,7 +10,7 @@ musicians. Nothing anyone plays should sound wrong, joining should take one
 scan, and the screen should be beautiful to look at even when nobody is playing.
 Protect that vibe when changing things.
 
-Status: provisional, a private repo (github.com/AlexHagemeister/sound-garden).
+Status: provisional, a public repo (github.com/AlexHagemeister/sound-garden).
 Built for play and tinkering, not production. It's a sandbox: Alex tries several
 directions at once, and main is the version that always works for a room (see
 "Experiments" under "How work happens").
@@ -183,8 +183,8 @@ clock covers delay added by the speakers past what the browser reports
 The game was written by qemqemqem as a piece for vibenight
 (github.com/qemqemqem/vibenight, copied 2026-12-12: `public/game/` from commit
 608cdce, the piece's last commit, and `public/sdk/` from 2fcd3da, the repo's head). The original metadata is in `ORIGIN-vibe.yaml`. vibenight has no
-license file, so don't make this repo public or publish it without asking the
-author. The README lists every change made to the original files. Keep that list
+license file. Alex made this repo public on 2026-12-22; the original makers know he has been
+building on it. Don't add a license here: the original code isn't ours to license. The README lists every change made to the original files. Keep that list
 current when you touch `public/game/` or `public/sdk/`.
 
 ## How work happens
@@ -251,8 +251,8 @@ Sound Garden is a sandbox, not a straight road, so work runs on two tracks. Deci
   bring that piece to main as an ordinary PR off main: never a wholesale squash of the experiment
   branch. The experiment can keep going after.
 - **A different toy** (an ocean instead of a garden) starts as an `exp/` branch too, and moves to its
-  own folder or repo only if it grows into its own game. Anything published still needs the vibenight
-  author's OK (see "Origin and license").
+  own folder or repo only if it grows into its own game. Publishing it is Alex's
+  call (see "Origin and license").
 - **Running several at once:** one git worktree per branch, each on its own port
   (`PORT=8371 npm start`), each with its own QR code. Keep 8370 for whatever Alex is playing. Each
   experiment gets its own Claude session in its own worktree, so parallel directions run in parallel.
