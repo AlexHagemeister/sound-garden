@@ -62,7 +62,7 @@ Sound Garden was written by **qemqemqem** as a piece for
 [vibenight](https://github.com/qemqemqem/vibenight). `public/game/` was copied
 from commit `608cdce` (the piece's last commit) and `public/sdk/` from `2fcd3da`
 (the repo's head then); the SDK changed a lot between the two. The original piece metadata is in `ORIGIN-vibe.yaml`. The vibenight
-repo has no license file, so ask the author before publishing this anywhere.
+repo has no license file, so this one doesn't either: ask before reusing the code.
 
 Changes from the original:
 
