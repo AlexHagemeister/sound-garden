@@ -44,7 +44,7 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, wind = 1,
   const ripples = [];
   const lights = [];                    // notes just landed, lighting the grass around them: { p (the plant), x, z, color, a, t }
   const pending = [];
-  let updated = Infinity;               // when the last frame was
+  let updated = -Infinity;              // when the last frame was
   const players = new Map();            // pid → { name, color, inst, home, vine, lily, fern }
   let pulse = 0, kick = 0, chordGlow = 0;
   let beat = 0, chord = '', nextChord = '', keyName = '', bpm = 0, progression = '';
