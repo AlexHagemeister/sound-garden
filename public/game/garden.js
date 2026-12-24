@@ -6,8 +6,7 @@
 //   drums → ripples, pollen bursts, puffballs, star flowers and grass tufts
 //
 // This file is what lives in the garden and when: what each note grows, how long it stays,
-// how one song's meadow gives way to the next. It also draws the words on top (who's playing,
-// the chord). It draws no plants and needs no graphics card, so the tests run it in Node.
+// how one song's meadow gives way to the next. The words on top are words.js's. It draws no plants and needs no graphics card, so the tests run it in Node.
 // The picture is world/view.js, handed in as `view`: each frame it is given the garden as it
 // stands, and sparks and pollen as they are thrown.
 //
@@ -25,6 +24,10 @@ const VINE_LEAST = 14;                  // points a vine grows to, however short
 const SEED_PLANTS = 26;                 // the ambient meadow a fresh garden starts with
 const FADE = 3;                         // seconds to fade out, and again to fade back in
 const MEADOW = ['daisy', 'daisy', 'bell', 'bell', 'mushroom', 'fern', 'lily', 'tuft', 'tuft', 'puff', 'star'];   // what grows there, by how common
+// The band plays on while the screen is hidden. What was played then isn't grown when it's back: half an hour of it at
+// once would stall the music.
+const STALE = 2;                        // seconds
+const PLAYED = new Set(['note', 'drum', 'hold']);
 const WAVE = 1.8;                       // seconds the light takes to cross the meadow when the drums come back
 const MOON_X = 0.8;                     // where the moon hangs, across the screen (world/common.js puts it there)
 const GUST_EVERY = 17;                  // seconds between gusts of wind, give or take
@@ -41,6 +44,7 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, wind = 1,
   const ripples = [];
   const lights = [];                    // notes just landed, lighting the grass around them: { p (the plant), x, z, color, a, t }
   const pending = [];
+  let updated = Infinity;               // when the last frame was
   const players = new Map();            // pid → { name, color, inst, home, vine, lily, fern }
   let pulse = 0, kick = 0, chordGlow = 0;
   let beat = 0, chord = '', nextChord = '', keyName = '', bpm = 0, progression = '';
@@ -238,10 +242,12 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, wind = 1,
       for (const p of plants) { const d = waveAt(p.x); if (d > before && d <= front) p.flash = now; }
       if (front > 1) rest = null;
     }
+    const away = now - updated > STALE;         // the screen was hidden until just now
+    updated = now;
     let keep = 0;
     for (const ev of pending) {                 // due events in the order they were made
-      if (ev.at <= now) apply(ev, now);
-      else pending[keep++] = ev;
+      if (ev.at > now) pending[keep++] = ev;
+      else if (!away || now - ev.at < STALE || !PLAYED.has(ev.kind) || ev.ph === 'e') apply(ev, now);
     }
     pending.length = keep;
     pulse *= Math.exp(-dt * 5);

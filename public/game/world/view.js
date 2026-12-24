@@ -258,7 +258,13 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
   function update(s, now) {
     // the shaders' clock: their numbers lose their fineness after an hour or two, so it starts again from
     // nothing between songs, while there is no meadow to be seen jumping (the sky does, once in 50 minutes)
-    if (now - epoch > 3000 && s.show < 0.06) { epoch = now; for (const a of arrivals.splice(0)) a.go(); }
+    if (now - epoch > 3000 && s.show < 0.06) {
+      const by = now - epoch;
+      epoch = now;
+      sparks.shift(by); comets.shift(by);
+      for (const a of arrivals) a.when -= by;
+      for (const e of oldTree.uniforms.uEmber.value) e.w -= by;
+    }
     const t = clock = now - epoch;
     shared.uTime.value = t;
     shared.uDawn.value = s.dawn;

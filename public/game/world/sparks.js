@@ -87,16 +87,16 @@ void main() {
   const fireflies = new THREE.Points(fg, fm);
   fireflies.frustumCulled = false; fireflies.renderOrder = 61;
 
-  let head = 0, first = -1, count = 0;
+  let head = 0, first = -1, count = 0, all = false;
   const until = new Float32Array(max);
   return {
     points, fireflies, px, flies: fm.uniforms,
-    throw_(k, x, y, z, vx, vy, vz, life, c, bright, size, born, chance = rng()) {
+    throw_(k, x, y, z, vx, vy, vz, life, c, bright, size, born) {
       const i = head, j = i * 4;
       at.array[j] = x; at.array[j + 1] = y; at.array[j + 2] = z; at.array[j + 3] = born;
       vel.array[j] = vx; vel.array[j + 1] = vy; vel.array[j + 2] = vz; vel.array[j + 3] = life;
       col.array[j] = c.r * bright; col.array[j + 1] = c.g * bright; col.array[j + 2] = c.b * bright; col.array[j + 3] = size;
-      kind.array[i * 2] = k; kind.array[i * 2 + 1] = chance;
+      kind.array[i * 2] = k; kind.array[i * 2 + 1] = rng();
       until[i] = born + life;
       if (first < 0) first = i;
       count++;
@@ -104,10 +104,13 @@ void main() {
     },
     flush() {
       if (first < 0) return;
-      const whole = first + count > max;
+      const whole = all || first + count > max;
+      all = false;
       for (const a of [at, vel, col, kind]) { a.clearUpdateRanges(); if (!whole) a.addUpdateRange(first * a.itemSize, count * a.itemSize); a.needsUpdate = true; }
       first = -1; count = 0;
     },
+    /** The clock has been set back by `by` seconds: everything in the air stays where it is. */
+    shift(by) { for (let i = 0; i < max; i++) { at.array[i * 4 + 3] -= by; until[i] -= by; } at.clearUpdateRanges(); at.needsUpdate = true; all = true; },
     alive(now) { let n = 0; for (const u of until) if (u > now) n++; return n; },
   };
 }

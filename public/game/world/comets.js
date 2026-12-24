@@ -5,7 +5,7 @@ import { GLSL } from './common.js';
 
 const STEPS = 40;
 
-export function createComets(shared, { max = 320 }) {
+export function createComets(shared, { max = 640 }) {
   const g = new THREE.InstancedBufferGeometry();
   const at = [], index = [];
   for (let i = 0; i <= STEPS; i++) at.push(i / STEPS, -1, 0, i / STEPS, 1, 0);      // how far back along the tail, which side
@@ -23,7 +23,7 @@ export function createComets(shared, { max = 320 }) {
     transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
     vertexShader: GLSL + /* glsl */`
 in vec4 aFrom, aTo, aCol;           // where and when it left; where it is going and how long it takes; colour, chance
-uniform float uPxH; out vec3 vC; out vec2 vAt;
+uniform float uPxH; out vec3 vC; out vec2 vAt_;
 vec3 way(float k) {
   float e = k * k * (1.6 - 0.6 * k), turn = k * 7.0 + aCol.a * 6.28;
   vec3 p = mix(aFrom.xyz, aTo.xyz, vec3(e * e, e, e * e));
@@ -31,7 +31,7 @@ vec3 way(float k) {
 }
 void main() {
   float k = (uTime - aFrom.w) / aTo.w, tail = 0.17 * smoothstep(0.0, 0.35, k);
-  if (k <= 0.0 || k >= 1.17) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vC = vec3(0.0); vAt = vec2(0.0); return; }
+  if (k <= 0.0 || k >= 1.17) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vC = vec3(0.0); vAt_ = vec2(0.0); return; }
   float here = clamp(k - position.x * tail, 0.0, 1.0);
   vec3 p = way(here), d = way(min(here + 0.004, 1.004)) - way(here - 0.004);
   vec4 v = viewMatrix * vec4(p, 1.0);
@@ -45,11 +45,12 @@ void main() {
   float fade = smoothstep(0.0, 0.04, k) * (1.0 - smoothstep(0.90, 1.0, here)) * (1.0 - smoothstep(1.0, 1.17, k));
   float thin = 1.0 - position.x;
   vC = aCol.rgb * fade * thin * thin * min(1.0, wide / least + 0.25);
-  vAt = vec2(position.x, position.y);
+  vAt_ = vec2(position.x, position.y);
 }`,
     fragmentShader: /* glsl */`precision highp float;
-in vec3 vC; in vec2 vAt; out vec4 o;
+in vec3 vC; in vec2 vAt_; out vec4 o;
 void main() {
+  vec2 vAt = clamp(vAt_, vec2(0.0, -1.0), vec2(1.0));       // a sliver thinner than a pixel reads far outside its own edges
   float r = abs(vAt.y), core = exp(-r * r * 14.0), halo = (1.0 - r) * (1.0 - r), nose = smoothstep(0.0, 0.02, vAt.x);
   float head = exp(-vAt.x * 16.0);
   o = vec4(vC * (core * (0.9 + 3.2 * head) + halo * 0.28) * nose + vec3(1.0) * dot(vC, vec3(0.33)) * core * head * 1.6 * nose, 1.0);
@@ -57,7 +58,7 @@ void main() {
   });
   const mesh = new THREE.Mesh(g, m);
   mesh.frustumCulled = false; mesh.renderOrder = 62;
-  let head = 0, first = -1, count = 0;
+  let head = 0, first = -1, count = 0, all = false;
   const until = new Float32Array(max);
   return {
     mesh, px,
@@ -73,10 +74,13 @@ void main() {
     },
     flush() {
       if (first < 0) return;
-      const whole = first + count > max;
+      const whole = all || first + count > max;
+      all = false;
       for (const a of [from, to, col]) { a.clearUpdateRanges(); if (!whole) a.addUpdateRange(first * 4, count * 4); a.needsUpdate = true; }
       first = -1; count = 0;
     },
+    /** The clock has been set back by `by` seconds: everything in the air stays where it is. */
+    shift(by) { for (let i = 0; i < max; i++) { from.array[i * 4 + 3] -= by; until[i] -= by; } all = true; from.clearUpdateRanges(); from.needsUpdate = true; },
     alive(now) { let n = 0; for (const u of until) if (u > now) n++; return n; },
   };
 }
