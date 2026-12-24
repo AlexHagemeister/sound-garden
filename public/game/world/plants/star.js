@@ -9,7 +9,7 @@ export default {
     const s = new Shape();
     for (let k = 0; k < STARS; k++) {
       s.tube(3, 8, 0, k);
-      for (let j = 0; j < 5; j++) { s.blade(4, 5, 2, 0, k, j); s.blade(1, 1, 4, 0, k, j); }
+      for (let j = 0; j < 5; j++) { s.blade(2, 9, 2, 0, k, j); s.blade(1, 1, 4, 0, k, j); }
       s.ball(7, 4, 3, 0, k, 0);
     }
     for (let k = 0; k < 6; k++) s.blade(2, 6, 1, 0, k, 0);
@@ -31,7 +31,8 @@ void form(inout Pt q) {
   if (PART(1)) { float gl = pop((age - 0.05 * k) / 0.6); q = leafAt(position.x, position.y, k * 1.05 + seed * 9.0, (0.12 + 0.08 * rnd(30.0 + k)) * gl, max(0.0065, 0.6 * px()) * gl, 0.75, 0.4); vM = vec4(1.0, 0.0, 0.8, 0.2 + 0.8 * position.y); return; }
   float g = ease((age - 0.05 * k) / 0.6);
   if (PART(0)) {
-  q.n = vec3(position.x, 0.0, position.z); q.p = spray(k, aP.y * g) + q.n * max(0.0026 - 0.0014 * aP.y, 0.7 * px());
+  vec3 b = spray(k, aP.y * g);
+  q.n = stand(normalize(spray(k, aP.y * g + 0.02) - b + vec3(0.0, 1e-4, 0.0))) * vec3(position.x, 0.0, position.z); q.p = b + q.n * max(0.0026 - 0.0014 * aP.y, 0.7 * px());
   vM = vec4(0.0, smoothstep(0.55, 1.0, aP.y) * g, 0.2, 0.3 + 0.7 * aP.y); return;
   }
   vec3 c = spray(k, g), T = normalize(c - spray(k, g - 0.06) + vec3(0.0, 1e-4, 0.0));
@@ -59,19 +60,24 @@ void form(inout Pt q) {
   frag: LEAFY + /* glsl */`
 uniform float uBeat;
 in float vWhich;
+// A darker shade of the player's colour. Darkened alone, a pale colour turns harsh, so it keeps a little grey light too;
+// and amber leans to orange as it darkens, or it would go olive.
+vec3 shadeOf(vec3 c) { float grey = dot(c, vec3(0.30, 0.55, 0.15)); c.g *= 1.0 - 0.16 * sat(c.r - c.b); return c * 0.84 + 0.13 * grey * vec3(1.0, 0.92, 0.95); }
 void surface(inout vec3 alb, inout vec3 emit, inout float thin, inout float gloss, inout vec3 n, vec3 v, bool back) {
   float beat = 0.75 + 0.8 * uBeat;
-  vec3 deep = vCol * (0.55 + 0.45 * vCol);
+  vec3 deep = shadeOf(vCol);
   if (vM.x < 0.5) { alb = green(0.8); emit = deep * 0.22 * beat * vM.y; gloss = 0.1; return; }      // the stem takes a little of its flower's light
   if (vM.x < 1.5) { leafSurface(alb, thin, gloss, n); alb *= 0.7; gloss = 0.1; return; }
-  if (vM.x > 3.5) { alb = vCol * 0.4; emit = mix(vCol, vec3(1.0, 0.85, 0.55), 0.5) * (0.4 + 2.2 * vUv.y) * beat * vM.y; return; }
-  if (vM.x > 2.5) { alb = vCol * 0.3; emit = mix(vCol, vec3(1.0, 0.88, 0.60), 0.55) * (0.5 + 2.2 * sat(dot(n, v))) * beat * vM.y; return; }
+  if (vM.x > 3.5) { alb = vCol * 0.4; emit = mix(vCol, vec3(1.0, 0.74, 0.35), 0.5) * (0.2 + 2.2 * vUv.y * vUv.y) * beat * vM.y; return; }
+  if (vM.x > 2.5) { alb = vCol * 0.05; gloss = 0.0; float f = sat(dot(n, v)); emit = mix(vCol, vec3(1.0, 0.72, 0.30), 0.2 + 0.6 * f * f) * (0.5 + 3.2 * f * f * f) * beat * vM.y; return; }
   float x = abs(vUv.x * 2.0 - 1.0), t = vUv.y, tone = hash1(vWhich + 3.3);
   float soft = sat(1.4 - fwidth(vUv.x) * 8.0);
   float rib = smoothstep(0.16, 0.0, x), veins = smoothstep(0.6, 1.0, cos((x * 2.2 - t * 2.6) * 2.0 * PI)) * soft;
-  alb = deep * mix(0.16, 0.42, smoothstep(0.1, 0.8, t)) * (0.8 + 0.3 * tone) * (1.0 - 0.25 * veins);
+  alb = deep * mix(0.35, 0.80, smoothstep(0.1, 0.8, t)) * (0.8 + 0.3 * tone) * (1.0 - 0.25 * veins);
   thin = 0.45; gloss = 0.30;
   // the heart's light spills along the keel and fades out before the edge
-  emit = deep * (0.05 + (2.8 * exp(-t * 3.2) + 0.9 * rib * (1.0 - t)) * (1.0 - 0.5 * x) + 0.12 * veins) * (back ? 0.5 : 1.0) * beat * vM.y;
+  emit = deep * (0.16 + (2.8 * exp(-t * 3.2) + 0.9 * rib * (1.0 - t)) * (1.0 - 0.5 * x) + 0.12 * veins) * (back ? 0.5 : 1.0) * beat * vM.y;
+  float own = step(vLit.y, 0.8);                                     // the meadow's own are paler and dimmer, so they need more
+  alb *= 1.0 + 1.3 * own; emit *= 1.0 + 0.9 * own;
 }`,
 };
