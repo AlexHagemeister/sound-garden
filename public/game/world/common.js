@@ -38,7 +38,8 @@ export function ground(x, z) {
   const d = EYE.z - z;
   let h = 0.16 * Math.sin(x * 0.31 + 0.8) * Math.cos(z * 0.23) + 0.1 * Math.sin(x * 0.77 + z * 0.41 + 2) + 0.05 * Math.sin(x * 1.9 - z * 1.3);
   h += smooth(9, 24, d) * (0.10 + 0.42 * Math.sin(x * 0.085 + 2.5));     // a low rise at the meadow's far side, dipping under the moon
-  h -= smooth(25, 66, d) * 6.2;                                          // and beyond it, the valley
+  h -= smooth(12, 25, d) * 0.62 * Math.exp(-(((x - d * 0.33) / (d * 0.16 + 1.5)) ** 2));     // a dip under the moon, so the lake shows
+  h -= smooth(25, 62, d) * 4.4;                                          // and beyond it, the valley
   return h;
 }
 

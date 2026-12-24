@@ -5,18 +5,20 @@ import { GLSL, EYE, ground, fbm2 } from './common.js';
 const smooth = (a, b, v) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 const ridge = (x, y) => { let s = 0, a = 0.5; for (let i = 0; i < 5; i++) { const n = 1 - Math.abs(2 * fbm2(x, y, 2) / 0.75 - 1); s += a * n * n; x = x * 2.1 + 5.2; y = y * 2.1 + 1.3; a *= 0.5; } return s; };
 
-export const WATER = -5.05;
+export const WATER = -3.75;
+/** 1 in the middle of the lake, which lies under the moon, falling to 0 well past its shores. */
+const lakeAt = (x, d) => Math.exp(-(((x - d * 0.30) / (d * 0.27 + 4)) ** 2)) * (1 - smooth(165, 200, d)) * smooth(44, 60, d);
 /** The whole land's height, hills and all. */
 export function landAt(x, z) {
   const d = Math.hypot(x, EYE.z - z);
   let h = ground(x, z);
   if (d > 40) {
     // the valley opens to the right, under the moon, where the lake lies
-    const lake = Math.exp(-(((x - d * 0.30) / (d * 0.30 + 4)) ** 2)) * (1 - smooth(150, 190, d));
-    const near = smooth(50, 96, d) * (1 - 0.6 * smooth(125, 175, d)) * (1 - 0.97 * smooth(0.12, 0.62, lake));
+    const lake = lakeAt(x, d);
+    const near = smooth(50, 96, d) * (1 - 0.6 * smooth(125, 175, d)) * (1 - 0.99 * smooth(0.10, 0.50, lake));
     h += near * (fbm2(x * 0.018 + 3.1, z * 0.018 + 8.2) * 25 - 2.6 + 3.0 * Math.sin(x * 0.024 + 2.2));
-    h -= lake * smooth(52, 74, d) * 1.6;
-    h += smooth(150, 230, d) * (fbm2(x * 0.009 + 1.7, z * 0.010) * 46 - 7);
+    h -= smooth(0.10, 0.5, lake) * 1.3;
+    h += smooth(172, 240, d) * (fbm2(x * 0.009 + 1.7, z * 0.010) * 46 - 7);
     h += smooth(235, 400, d) * (ridge(x * 0.0036 + 0.4, z * 0.0024 + 2.6) * 100 - 20 - 16 * Math.exp(-(((x - 130) / 120) ** 2)));
   }
   return h;
@@ -75,9 +77,9 @@ void main() {
 
 /** The lake: still enough to hold the sky, with the moon broken up along it. */
 export function createLake(shared, aurora) {
-  const g = new THREE.PlaneGeometry(420, 190);
+  const g = new THREE.PlaneGeometry(420, 200);
   g.rotateX(-Math.PI / 2);
-  g.translate(60, WATER, -135);
+  g.translate(60, WATER, -142);
   const m = new THREE.ShaderMaterial({
     glslVersion: THREE.GLSL3, uniforms: { ...shared, uAurora: { value: aurora }, uSize: { value: new THREE.Vector2(1, 1) }, uHorizon: { value: 0.5 } },
     vertexShader: /* glsl */`out vec3 vP; void main() { vP = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`,
@@ -97,10 +99,10 @@ void main() {
   // the moon's road: narrow far off, breaking up nearer
   float side = (v.x / -v.z) - uMoonDir.x / -uMoonDir.z + (a * 0.9 + b * 0.5) * 0.045 * (0.4 + calm);
   float near = smoothstep(190.0, 60.0, -vP.z);
-  float road = exp(-sq(side / (0.018 + 0.030 * near)));
+  float road = exp(-sq(side / (0.026 + 0.040 * near)));
   float glint = pow(sat(0.5 + a * 1.25 + b * 1.1), 5.0);
-  c += vec3(0.95, 1.05, 1.20) * road * (0.10 + 3.6 * glint) + vec3(0.20, 0.27, 0.38) * exp(-sq(side / 0.11)) * 0.30;
-  o = vec4(haze(c, vP), 1.0);
+  c += vec3(0.95, 1.05, 1.20) * road * (0.22 + 9.0 * glint) + vec3(0.20, 0.27, 0.38) * exp(-sq(side / 0.11)) * 0.45;
+  o = vec4(mix(haze(c, vP), c, 0.55), 1.0);            // half the haze it should have: the water is what the eye goes to
 }`,
   });
   const mesh = new THREE.Mesh(g, m);
@@ -129,7 +131,7 @@ export function createTrees(shared, { many = 2600, rng }) {
     const wood = fbm2(x * 0.034 + 50, z * 0.034 + 50, 4);
     if (wood < 0.44 + 0.16 * rng()) continue;
     const y = landAt(x, z);
-    if (y < WATER + 0.5) continue;
+    if (y < WATER + 0.35 || (lakeAt(x, d) > 0.06 && rng() < 0.93)) continue;
     at.set([x, y - 0.2, z, (1.7 + 3.0 * rng() * rng() + 1.3 * rng()) * (0.7 + wood)], n++ * 4);
   }
   g.setAttribute('iAt', new THREE.InstancedBufferAttribute(at, 4));
@@ -160,7 +162,7 @@ void main() {
 
 /** Banks of mist lying between the hills, sliding slowly by. */
 export function createBanks(shared) {
-  const banks = [[-30, -4.6, -62, 120, 5.5], [34, -4.4, -78, 130, 5.0], [-45, -3.2, -104, 200, 9], [60, -3.4, -140, 260, 9], [-30, -1, -182, 380, 17], [60, 3, -250, 560, 26]];
+  const banks = [[-36, -3.4, -62, 100, 5.5], [-60, -2.6, -104, 170, 9], [72, -1.4, -178, 260, 4], [-30, -1, -182, 380, 17], [60, 3, -250, 560, 26]];
   const g = new THREE.InstancedBufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0]), 3));
   g.setIndex([0, 1, 2, 0, 2, 3]);

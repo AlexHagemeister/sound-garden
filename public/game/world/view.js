@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { FOV, EYE, PITCH, TALL, MOON_DIR, place, distOf, wideAt, noiseTexture, sharedUniforms } from './common.js';
 import { createSky, CURTAINS } from './sky.js';
 import { createLand, createLake, createTrees, createBanks, createOldTree } from './land.js';
-import { createGrass } from './grass.js';
+import { createGrass, createFlorets } from './grass.js';
 import { createLightMap } from './lightmap.js';
 import { createPlants } from './plants.js';
 import { VINES, VINE_POINTS } from './limits.js';
@@ -57,11 +57,12 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
     { from: 8, to: 18, n: n(62000), segs: 3, tall: 0.32, wide: 0.0068 },
     { from: 17, to: 44, n: n(52000), segs: 2, tall: 0.42, wide: 0.0120 },
   ] });
+  const florets = createFlorets(shared, { rng, many: n(5200) });
   const light = createLightMap(shared, { width: Q.light[0], height: Q.light[1] });
   const plants = createPlants(shared, { dim: (1 - dim) / 0.75 });
   const sparks = createSparks(shared, { rng });
   const post = createPost(shared, { mist: Q.mist, bloom: Q.bloom, samples: Q.samples });
-  scene.add(land, lake, trees, oldTree, banks, grass.group, plants.group, sky.mesh, sparks.points, sparks.fireflies);
+  scene.add(land, lake, trees, oldTree, banks, grass.group, florets, plants.group, sky.mesh, sparks.points, sparks.fireflies);
 
   // ---- small helpers ----------------------------------------------------------------------------
   const colours = new Map();
@@ -99,7 +100,7 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
     sparks.px.value = H / 2;
     const px = 2 * Math.tan(camera.fov * Math.PI / 360) / H;
     sky.sky.uniforms.uPx.value = Math.max(px, 0.0005);
-    grass.material.uniforms.uPxAt.value = px;
+    grass.material.uniforms.uPxAt.value = florets.material.uniforms.uPxAt.value = px;
   }
 
   // ---- the camera ----------------------------------------------------------------------------------
@@ -306,7 +307,7 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
   const everything = new THREE.Scene();
   for (const m of post.materials) { const q = new THREE.Mesh(post.quad.geometry, m); q.frustumCulled = false; everything.add(q); }
   const kinds = Object.values(plants.kinds);
-  const world = [land, lake, trees, oldTree, banks, grass.group, sky.mesh, sparks.points, sparks.fireflies];
+  const world = [land, lake, trees, oldTree, banks, grass.group, florets, sky.mesh, sparks.points, sparks.fireflies];
   function prepare() {
     ready = compiled = false;
     step = 0;
