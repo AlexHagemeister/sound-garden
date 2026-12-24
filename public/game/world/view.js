@@ -21,7 +21,7 @@ import { createPost } from './post.js';
 
 // pixels: the most the scene is drawn at (a bigger window is scaled up). fps: how often at most.
 const QUALITY = {
-  high: { pixels: 1920 * 1080 * 1.5, fps: 72, samples: 4, mist: true, bloom: 6, aurora: 3, steps: 34, grass: 1, land: [250, 260], trees: 2600, light: [512, 352] },
+  high: { pixels: 1920 * 1080 * 1.5, fps: 72, samples: 4, mist: true, bloom: 6, aurora: 3, steps: 28, grass: 1, land: [250, 260], trees: 2600, light: [512, 352] },
   low: { pixels: 480 * 270, fps: 12, samples: 0, mist: false, bloom: 3, aurora: 6, steps: 6, grass: 0.035, land: [90, 80], trees: 200, light: [128, 88] },
 };
 const WIDEST = 2.1;                                    // width over height
@@ -155,16 +155,18 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
   };
   /**
    * A note's light leaves its plant and flies: most climb into the sky and brighten the aurora there in the
-   * player's colour, and one in three goes to the old tree and lights some of its leaves.
+   * player's colour, and now and then one goes to the old tree and lights some of its leaves: as often for a
+   * player of a few long notes as for one of many, so the tree is everyone's.
    */
   const sky_ = new Map();                           // colour → { at: where across the sky, v: how strongly it glows }
   const arrivals = [];                              // lights on their way: { when, go }
   const spot = new THREE.Vector3(), from_ = new THREE.Vector3();
-  let flown = 0, ember = 0;
+  const toldTree = new Map();                       // colour → when it last sent a light to the tree
+  let ember = 0;
   const mote = (p, bright) => {
-    const s = standing(p), c = col(p.color), top = s.y + topOf(p) * 0.92, toTree = ++flown % 3 === 0, chance = rng();
+    const s = standing(p), c = col(p.color), top = s.y + topOf(p) * 0.92, toTree = clock - (toldTree.get(p.color) ?? -9) > 1.6, chance = rng();
     let life = 2.6;
-    if (toTree) { oldTree.somewhere(spot); life = 1.9 + 0.035 * Math.hypot(spot.x - s.x, spot.z - s.z); }
+    if (toTree) { toldTree.set(p.color, clock); oldTree.somewhere(spot); life = 1.9 + 0.035 * Math.hypot(spot.x - s.x, spot.z - s.z); }
     else spot.set(s.x * 1.7 + (rng() - 0.5) * 3, 9 + rng() * 2, s.z - 13 - rng() * 6);
     from_.set(s.x, top, s.z);
     comets.send(from_, spot, life, c, bright * 1.5 / (1 + (arrivals.length / 6) ** 1.5), clock, chance);   // a busy sky stays a quiet one
@@ -265,6 +267,7 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
       epoch = now;
       sparks.shift(by); comets.shift(by);
       for (const a of arrivals) a.when -= by;
+      toldTree.clear();
       for (const e of oldTree.uniforms.uEmber.value) e.w -= by;
     }
     const t = clock = now - epoch;
