@@ -175,7 +175,7 @@ void main() {
       float a = fract(atan(m.x, m.y) / (2.0 * PI));
       float full = 1.0 - smoothstep(uRing.x - 0.004, uRing.x + 0.004, a);
       float head = exp(-sq(min(abs(a - uRing.x), 1.0 - abs(a - uRing.x)) * 60.0)) * step(uRing.x, 0.999);
-      c += vec3(0.72, 0.88, 1.25) * uRing.y * (line * (0.10 + full * 1.9 + head * 4.0) + soft * full * 0.24);
+      c += vec3(0.72, 0.88, 1.25) * uRing.y * (line * (0.10 + full * 1.9 + head * 4.0) + soft * 0.24 * uRing.x);
     }
   }
   o = vec4(c, 1.0);

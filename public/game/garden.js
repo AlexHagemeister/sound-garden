@@ -15,7 +15,7 @@
 // Players' plants live a short while once grown, then fold away, so new notes always
 // show. The ambient meadow's plants stay (`old` once settled), and pile up through a song.
 // Every few minutes the garden fades out and starts again from its first meadow.
-import { INST } from './shared.js';
+import { createWords } from './words.js';
 
 const MOON = ['#a9e8ff', '#cbb8ff', '#e6f0ff', '#a6ffd9', '#ffd6f0'];
 const MAX_LIVE = 200;
@@ -125,6 +125,7 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, wind = 1,
     const pl = ev.pid != null ? players.get(ev.pid) : null;
     // what a player is on now: their notes say, but not their drum loop playing on its own (loop)
     if (pl && ev.inst && !ev.loop) pl.inst = ev.inst;
+    if (pl) pl.played = now;
     if (ev.kind === 'note') {
       notes++;
       const s = spot(ev.pid);
@@ -368,6 +369,7 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, wind = 1,
   });
 
   // ---- drawing -------------------------------------------------------------------------
+  const words = createWords(ctx);
   const scene = { plants, lights, ripples, players, moonX: MOON_X };
   function draw(now) {
     const Wd = c.width, Hd = c.height;
@@ -383,55 +385,7 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, wind = 1,
     ctx.setTransform(c.dpr, 0, 0, c.dpr, 0, 0);
     ctx.globalCompositeOperation = 'source-over';
     ctx.clearRect(0, 0, Wd, Hd);
-    if (showHud) hud(Wd, Hd, now);
-  }
-
-  // Top-left: who's playing what. Top-centre: the chord and the beat.
-  function hud(Wd, Hd, now) {
-    const u = Hd / 1080;
-    ctx.textBaseline = 'middle';
-    // chord
-    ctx.textAlign = 'center';
-    ctx.globalAlpha = 0.9;
-    ctx.fillStyle = '#eef2ff';
-    ctx.font = `600 ${Math.round(40 * u)}px system-ui, -apple-system, Segoe UI, sans-serif`;
-    if (chord) ctx.fillText(chord, Wd / 2, 52 * u);
-    ctx.globalAlpha = 0.5;
-    ctx.font = `500 ${Math.round(18 * u)}px system-ui, -apple-system, Segoe UI, sans-serif`;
-    ctx.fillText([progression, keyName, bpm && `${bpm} bpm`, nextChord && `next ${nextChord}`].filter(Boolean).join(' · '), Wd / 2, 88 * u);
-    for (let i = 0; i < 4; i++) {
-      const on = i === beat;
-      ctx.globalAlpha = on ? 0.55 + 0.45 * pulse : 0.22;
-      ctx.fillStyle = on ? '#ffffff' : '#9aa8d8';
-      ctx.beginPath();
-      ctx.arc(Wd / 2 + (i - 1.5) * 22 * u, 112 * u, (on ? 5 + 2 * pulse : 4) * u, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    // players
-    ctx.textAlign = 'left';
-    const list = [...players.values()];
-    const row = 30 * u;
-    let y = 40 * u;
-    if (!list.length) {
-      ctx.globalAlpha = 0.55 + 0.15 * Math.sin(now * 1.5);
-      ctx.fillStyle = '#dfe6ff';
-      ctx.font = `500 ${Math.round(20 * u)}px system-ui, -apple-system, Segoe UI, sans-serif`;
-      ctx.fillText('📱 Join on your phone and play an instrument', 32 * u, y);
-    }
-    ctx.font = `600 ${Math.round(19 * u)}px system-ui, -apple-system, Segoe UI, sans-serif`;
-    for (const pl of list.slice(0, 16)) {
-      const inst = INST[pl.inst];
-      ctx.globalAlpha = 0.9;
-      ctx.fillStyle = pl.color;
-      ctx.beginPath(); ctx.arc(40 * u, y, 8 * u, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#f2f4ff';
-      ctx.fillText(pl.name.slice(0, 16), 58 * u, y);
-      const w = ctx.measureText(pl.name.slice(0, 16)).width;
-      ctx.globalAlpha = 0.6;
-      ctx.fillText(inst ? `${inst.emoji} ${inst.name}` : '', 58 * u + w + 12 * u, y);
-      y += row;
-    }
-    ctx.globalAlpha = 1;
+    if (showHud) words(Wd, Hd, now, { chord, beat, pulse, players, about: [progression, keyName, bpm && `${bpm} bpm`, nextChord && `next ${nextChord}`].filter(Boolean).join('  ·  ') });
   }
 
   // ---- public ------------------------------------------------------------------------------
