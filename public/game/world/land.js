@@ -194,7 +194,7 @@ void main() {
 
 /** One old tree, leaning, on the meadow's left: bare enough to see the sky through, with small pale leaves. */
 export const EMBERS = 48;
-export function createOldTree(shared, { rng, leaves = 5200 }) {
+export function createOldTree(shared, { rng, leaves = 8000 }) {
   const foot = new THREE.Vector3(-7.6, 0, EYE.z - 21); foot.y = landAt(foot.x, foot.z) - 0.15;
   const p = [], nn = [], al = [], ix = [], tips = [];
   const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -248,13 +248,13 @@ void main() {
   const group = new THREE.Group();
   const wood = new THREE.Mesh(g, bark);
   const lg = new THREE.InstancedBufferGeometry();
-  lg.setAttribute('position', new THREE.BufferAttribute(new Float32Array([0, 0, 0, 0.5, 0.45, 0.06, 0, 1, 0, -0.5, 0.45, 0.06]), 3));
-  lg.setIndex([0, 1, 2, 0, 2, 3]);
+  lg.setAttribute('position', new THREE.BufferAttribute(new Float32Array([0, 0, 0, 0.27, 0.28, 0.07, 0.30, 0.58, 0.06, 0, 1, -0.10, -0.30, 0.58, 0.06, -0.27, 0.28, 0.07, 0, 0.45, -0.02]), 3));
+  lg.setIndex([6, 0, 1, 6, 1, 2, 6, 2, 3, 6, 3, 4, 6, 4, 5, 6, 5, 0]);      // a small leaf, folded along its middle
   const at = new Float32Array(leaves * 4), way = new Float32Array(leaves * 4);
   for (let i = 0; i < leaves; i++) {
     const t = tips[Math.floor(rng() * tips.length)], r = 0.24 * rng();
     const a = rng() * 6.283, b = rng() * 2 - 1;
-    at.set([t.x + Math.cos(a) * r, t.y + b * r * 0.8, t.z + Math.sin(a) * r, 0.055 + 0.055 * rng()], i * 4);
+    at.set([t.x + Math.cos(a) * r, t.y + b * r * 0.8, t.z + Math.sin(a) * r, 0.050 + 0.050 * rng()], i * 4);
     way.set([rng() * 6.283, (rng() - 0.65) * 2.2, rng(), rng()], i * 4);
   }
   lg.setAttribute('iAt', new THREE.InstancedBufferAttribute(at, 4));
@@ -273,7 +273,7 @@ void main() {
   // a note that flew here lights a few leaves in its colour; they keep some of it for the rest of the song
   vec4 e = uEmber[int(iWay.w * ${EMBERS}.0) % ${EMBERS}];
   float t = uTime - e.w - iWay.z * 0.35;
-  vLit = t > 0.0 ? e.rgb * (2.6 * exp(-t * 1.6) + (0.55 + 0.40 * uPulse) * exp(-t / 70.0) * uKeep) * smoothstep(0.0, 0.12, t) * (0.25 + 0.75 * fract(iWay.z * 7.3)) : vec3(0.0);
+  vLit = t > 0.0 ? e.rgb * (2.6 * exp(-t * 1.6) + (0.55 + 0.40 * uPulse) * exp(-t / 70.0) * uKeep) * smoothstep(0.0, 0.12, t) * (0.10 + 0.90 * sq(fract(iWay.z * 7.3))) : vec3(0.0);      // some leaves take much more of it than others
   gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0);
 }`,
     fragmentShader: GLSL + /* glsl */`in vec3 vP, vN; in vec3 vK; in vec3 vLit; out vec4 o;
