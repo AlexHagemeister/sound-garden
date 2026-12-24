@@ -6,8 +6,7 @@
 //   drums → ripples, pollen bursts, puffballs, star flowers and grass tufts
 //
 // This file is what lives in the garden and when: what each note grows, how long it stays,
-// how one song's meadow gives way to the next. It also draws the words on top (who's playing,
-// the chord). It draws no plants and needs no graphics card, so the tests run it in Node.
+// how one song's meadow gives way to the next. The words on top are words.js's. It draws no plants and needs no graphics card, so the tests run it in Node.
 // The picture is world/view.js, handed in as `view`: each frame it is given the garden as it
 // stands, and sparks and pollen as they are thrown.
 //
@@ -15,7 +14,7 @@
 // Players' plants live a short while once grown, then fold away, so new notes always
 // show. The ambient meadow's plants stay (`old` once settled), and pile up through a song.
 // Every few minutes the garden fades out and starts again from its first meadow.
-import { INST } from './shared.js';
+import { createWords } from './words.js';
 
 const MOON = ['#a9e8ff', '#cbb8ff', '#e6f0ff', '#a6ffd9', '#ffd6f0'];
 const MAX_LIVE = 200;
@@ -25,6 +24,10 @@ const VINE_LEAST = 14;                  // points a vine grows to, however short
 const SEED_PLANTS = 26;                 // the ambient meadow a fresh garden starts with
 const FADE = 3;                         // seconds to fade out, and again to fade back in
 const MEADOW = ['daisy', 'daisy', 'bell', 'bell', 'mushroom', 'fern', 'lily', 'tuft', 'tuft', 'puff', 'star'];   // what grows there, by how common
+// The band plays on while the screen is hidden. What was played then isn't grown when it's back: half an hour of it at
+// once would stall the music.
+const STALE = 2;                        // seconds
+const PLAYED = new Set(['note', 'drum', 'hold']);
 const WAVE = 1.8;                       // seconds the light takes to cross the meadow when the drums come back
 const MOON_X = 0.8;                     // where the moon hangs, across the screen (world/common.js puts it there)
 const GUST_EVERY = 17;                  // seconds between gusts of wind, give or take
@@ -41,6 +44,7 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, wind = 1,
   const ripples = [];
   const lights = [];                    // notes just landed, lighting the grass around them: { p (the plant), x, z, color, a, t }
   const pending = [];
+  let updated = -Infinity;              // when the last frame was
   const players = new Map();            // pid → { name, color, inst, home, vine, lily, fern }
   let pulse = 0, kick = 0, chordGlow = 0;
   let beat = 0, chord = '', nextChord = '', keyName = '', bpm = 0, progression = '';
@@ -125,6 +129,7 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, wind = 1,
     const pl = ev.pid != null ? players.get(ev.pid) : null;
     // what a player is on now: their notes say, but not their drum loop playing on its own (loop)
     if (pl && ev.inst && !ev.loop) pl.inst = ev.inst;
+    if (pl) pl.played = now;
     if (ev.kind === 'note') {
       notes++;
       const s = spot(ev.pid);
@@ -237,10 +242,12 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, wind = 1,
       for (const p of plants) { const d = waveAt(p.x); if (d > before && d <= front) p.flash = now; }
       if (front > 1) rest = null;
     }
+    const away = now - updated > STALE;         // the screen was hidden until just now
+    updated = now;
     let keep = 0;
     for (const ev of pending) {                 // due events in the order they were made
-      if (ev.at <= now) apply(ev, now);
-      else pending[keep++] = ev;
+      if (ev.at > now) pending[keep++] = ev;
+      else if (!away || now - ev.at < STALE || !PLAYED.has(ev.kind) || ev.ph === 'e') apply(ev, now);
     }
     pending.length = keep;
     pulse *= Math.exp(-dt * 5);
@@ -368,12 +375,13 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, wind = 1,
   });
 
   // ---- drawing -------------------------------------------------------------------------
+  const words = createWords(ctx);
   const scene = { plants, lights, ripples, players, moonX: MOON_X };
   function draw(now) {
     const Wd = c.width, Hd = c.height;
     if (view) {
       Object.assign(scene, {
-        pulse, kick, chordGlow, growth, rest, wave: WAVE, gusts: gustsAt(now), fading: fade > 0 && fade < FADE,
+        pulse, kick, chord, chordGlow, growth, rest, wave: WAVE, gusts: gustsAt(now), fading: fade > 0 && fade < FADE,
         dawn: clamp(progress ?? (now - started) / 90, 0, 1),
         show: fade ? clamp(Math.abs(fade - FADE) / FADE, 0, 1) : 1,   // the whole meadow goes and comes as one
       });
@@ -383,55 +391,7 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, wind = 1,
     ctx.setTransform(c.dpr, 0, 0, c.dpr, 0, 0);
     ctx.globalCompositeOperation = 'source-over';
     ctx.clearRect(0, 0, Wd, Hd);
-    if (showHud) hud(Wd, Hd, now);
-  }
-
-  // Top-left: who's playing what. Top-centre: the chord and the beat.
-  function hud(Wd, Hd, now) {
-    const u = Hd / 1080;
-    ctx.textBaseline = 'middle';
-    // chord
-    ctx.textAlign = 'center';
-    ctx.globalAlpha = 0.9;
-    ctx.fillStyle = '#eef2ff';
-    ctx.font = `600 ${Math.round(40 * u)}px system-ui, -apple-system, Segoe UI, sans-serif`;
-    if (chord) ctx.fillText(chord, Wd / 2, 52 * u);
-    ctx.globalAlpha = 0.5;
-    ctx.font = `500 ${Math.round(18 * u)}px system-ui, -apple-system, Segoe UI, sans-serif`;
-    ctx.fillText([progression, keyName, bpm && `${bpm} bpm`, nextChord && `next ${nextChord}`].filter(Boolean).join(' · '), Wd / 2, 88 * u);
-    for (let i = 0; i < 4; i++) {
-      const on = i === beat;
-      ctx.globalAlpha = on ? 0.55 + 0.45 * pulse : 0.22;
-      ctx.fillStyle = on ? '#ffffff' : '#9aa8d8';
-      ctx.beginPath();
-      ctx.arc(Wd / 2 + (i - 1.5) * 22 * u, 112 * u, (on ? 5 + 2 * pulse : 4) * u, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    // players
-    ctx.textAlign = 'left';
-    const list = [...players.values()];
-    const row = 30 * u;
-    let y = 40 * u;
-    if (!list.length) {
-      ctx.globalAlpha = 0.55 + 0.15 * Math.sin(now * 1.5);
-      ctx.fillStyle = '#dfe6ff';
-      ctx.font = `500 ${Math.round(20 * u)}px system-ui, -apple-system, Segoe UI, sans-serif`;
-      ctx.fillText('📱 Join on your phone and play an instrument', 32 * u, y);
-    }
-    ctx.font = `600 ${Math.round(19 * u)}px system-ui, -apple-system, Segoe UI, sans-serif`;
-    for (const pl of list.slice(0, 16)) {
-      const inst = INST[pl.inst];
-      ctx.globalAlpha = 0.9;
-      ctx.fillStyle = pl.color;
-      ctx.beginPath(); ctx.arc(40 * u, y, 8 * u, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#f2f4ff';
-      ctx.fillText(pl.name.slice(0, 16), 58 * u, y);
-      const w = ctx.measureText(pl.name.slice(0, 16)).width;
-      ctx.globalAlpha = 0.6;
-      ctx.fillText(inst ? `${inst.emoji} ${inst.name}` : '', 58 * u + w + 12 * u, y);
-      y += row;
-    }
-    ctx.globalAlpha = 1;
+    if (showHud) words(Wd, Hd, now, { chord, beat, pulse, players, about: [progression, keyName, bpm && `${bpm} bpm`, nextChord && `next ${nextChord}`].filter(Boolean).join('  ·  ') });
   }
 
   // ---- public ------------------------------------------------------------------------------

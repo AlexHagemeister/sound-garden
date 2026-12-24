@@ -1,0 +1,68 @@
+// The words over the picture: the chord and the beat at the top, who is playing what at the left.
+import { INST } from './shared.js';
+
+const SERIF = 'ui-serif, "New York", "Iowan Old Style", Georgia, serif', SANS = 'system-ui, -apple-system, "Segoe UI", sans-serif';
+const MOST = 16;                // rows in the player list
+
+export function createWords(ctx) {
+  // a soft dark breath behind each word keeps it readable over the aurora and the moon's glow
+  function say(text, x, y, font, colour, alpha, blur, spacing = '0px') {
+    ctx.font = font; ctx.fillStyle = colour; ctx.globalAlpha = alpha; ctx.letterSpacing = spacing;
+    ctx.shadowColor = 'rgba(4, 8, 24, 0.75)'; ctx.shadowBlur = blur;
+    ctx.fillText(text, x, y);
+    const w = ctx.measureText(text).width;
+    ctx.shadowBlur = 0;
+    return w;
+  }
+  return function words(Wd, Hd, now, { chord, about, beat, pulse, players }) {
+    const u = Hd / 1080, px = n => `${Math.round(n * u * 10) / 10}px`;
+    ctx.textBaseline = 'alphabetic';
+    const soft = 14 * u * (ctx.getTransform().a || 1);
+    ctx.textAlign = 'center';
+    if (chord) {
+      // the serif has no flat or sharp of its own, so those are set smaller, raised and close
+      const parts = chord.split(/([♭♯])/).filter(Boolean).map(t => ({ t, sign: /[♭♯]/.test(t), font: /[♭♯]/.test(t) ? `400 ${px(36)} ${SANS}` : `400 ${px(50)} ${SERIF}` }));
+      ctx.textAlign = 'left'; ctx.letterSpacing = '0px';
+      for (const p of parts) {
+        ctx.font = p.font;
+        const m = ctx.measureText(p.t);
+        p.back = p.sign ? m.actualBoundingBoxLeft : 0;                          // where its ink starts, so the gaps can be ours
+        p.w = p.sign ? m.actualBoundingBoxLeft + m.actualBoundingBoxRight + 5 * u : m.width;
+      }
+      let x = Wd / 2 - parts.reduce((n, p) => n + p.w, 0) / 2;
+      for (const p of parts) { say(p.t, x + p.back + (p.sign ? 1.5 * u : 0), (p.sign ? 62 : 72) * u, p.font, '#f4f6ff', 0.95, soft); x += p.w; }
+      ctx.textAlign = 'center';
+    }
+    say(about, Wd / 2, 106 * u, `500 ${px(16)} ${SANS}`, '#d5defa', 0.72, soft, px(0.5));
+    // the four beats: a thread of light with the sounding one on it
+    for (let i = 0; i < 4; i++) {
+      const on = i === beat, x = Wd / 2 + (i - 1.5) * 30 * u;
+      ctx.globalAlpha = on ? 0.45 + 0.55 * pulse : 0.30;
+      ctx.fillStyle = on ? '#ffffff' : '#c3cff5';
+      ctx.beginPath();
+      ctx.arc(x, 130 * u, (on ? 3.4 + 2.2 * pulse : 2.2) * u, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.textAlign = 'left';
+    const list = [...players.values()];
+    if (!list.length) {
+      say('Sound Garden', 44 * u, 82 * u, `400 ${px(46)} ${SERIF}`, '#f4f6ff', 0.95, soft);
+      say('Scan the code, pick an instrument, and play', 46 * u, 116 * u, `500 ${px(19)} ${SANS}`, '#d5defa', 0.70 + 0.12 * Math.sin(now * 1.2), soft);
+    }
+    let y = 62 * u;
+    for (const pl of list.slice(0, MOST)) {
+      const lit = Math.exp(-Math.max(0, now - (pl.played ?? -1e3)) * 2.2);       // the row brightens as its player plays
+      ctx.fillStyle = pl.color;
+      ctx.globalAlpha = 0.80 + 0.20 * lit;
+      ctx.shadowColor = pl.color; ctx.shadowBlur = soft * (0.5 + 1.6 * lit);
+      ctx.beginPath(); ctx.arc(50 * u, y - 7 * u, (5 + 2.2 * lit) * u, 0, Math.PI * 2); ctx.fill();
+      ctx.shadowBlur = 0;
+      const w = say(pl.name.slice(0, 16), 72 * u, y, `600 ${px(20)} ${SANS}`, '#f4f6ff', 0.82 + 0.18 * lit, soft);
+      const inst = INST[pl.inst];
+      if (inst) say(inst.name, 72 * u + w + 11 * u, y, `400 italic ${px(20)} ${SERIF}`, '#d5defa', 0.62 + 0.3 * lit, soft);
+      y += 34 * u;
+    }
+    if (list.length > MOST) say(`and ${list.length - MOST} more`, 72 * u, y, `400 italic ${px(20)} ${SERIF}`, '#d5defa', 0.62, soft);
+    ctx.globalAlpha = 1; ctx.letterSpacing = '0px';
+  };
+}

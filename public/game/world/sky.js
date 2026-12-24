@@ -78,18 +78,19 @@ void main() {
         float edge_ = (zm_ - zc) / span; float inside = smoothstep(1.0, 0.70, abs(edge_)), amount = max(cover, 0.0) * wide * 0.62 * inside; soft *= inside;
         if (amount + soft > 0.002) {
           float y = d.y * inv * zm;
-          float hem = zm * 0.085 + 1.75 + 1.0 * (n1(vec2(xm * 0.017 + 0.4 + w * 0.3, uTime * 0.0009)) - 0.5) * 2.0;
+          float hem = zm * 0.085 + 2.25 + 1.0 * (n1(vec2(xm * 0.017 + 0.4 + w * 0.3, uTime * 0.0009)) - 0.5) * 2.0;
           float al = xm * 0.8 + zm * 0.6;
           float ray = smoothstep(0.22, 0.85, n1(vec2(al * 0.105 + w * 0.7, uTime * 0.0042))), fine = n1(vec2(al * 0.52, 0.35 + uTime * 0.0075));
+          hem += 1.5 * (n1(vec2(al * 0.047 + 0.2, w * 0.4 + uTime * 0.0021)) - 0.5) - 1.3 * (fine - 0.5) * ray - 0.35 * ray;      // no ray ends just where its neighbour does
           float reach_ = (0.75 + 4.6 * ray * ray + 1.6 * fine * ray) * (1.0 + 0.55 * min(held, 1.0));
           float h = (y - hem) / reach_;
-          float up_ = smoothstep(-0.07, 0.05, (y - hem) / 1.3) * exp(-max(h, 0.0) * 1.7) * (1.0 + 1.1 * exp(-sq((y - hem) * 3.2)));
+          float up_ = smoothstep(-0.42, 0.16, (y - hem) / 1.3) * exp(-max(h, 0.0) * 1.7) * (1.0 + 1.1 * exp(-sq((y - hem) * 3.2)));
           float veil = smoothstep(-3.2, 2.2, y - hem) * exp(-max(h, 0.0) * 1.1);
           float patch_ = smoothstep(0.30, 0.66, n1(vec2(xm * 0.0105 - uTime * 0.0011, 0.63 + w * 0.2)));
           vec3 c = mix(low, mid, smoothstep(0.15, 1.0, h));
           c = mix(c, top, smoothstep(0.75, 2.2, h));
           c += vec3(0.55, 0.10, 0.42) * smoothstep(0.10, -0.06, h) * 0.55;      // the pink lower hem
-          sum += c * (amount * up_ * (0.07 + 1.3 * ray * ray + 0.9 * fine * fine * ray) * 2.1 + soft * veil * 0.45) * (0.22 + patch_) * (1.0 - 0.45 * w) * 2.0 * span / N;
+          sum += c * (amount * up_ * (0.03 + 1.3 * ray * ray + 0.9 * fine * fine * ray) * 2.1 + soft * veil * 0.45) * (0.04 + 1.15 * patch_) * (1.0 - 0.45 * w) * 2.0 * span / N;
         }
       }
       f0 = f;
@@ -104,11 +105,11 @@ void main() {
 
   const sky = new THREE.ShaderMaterial({
     glslVersion: THREE.GLSL3, depthWrite: false, depthFunc: THREE.LessEqualDepth,
-    uniforms: { ...shared, ...view, uAurora: { value: null }, uRing: { value: new THREE.Vector4() }, uPx: { value: 0.0006 }, uMoonMap: { value: moonTexture() } },
+    uniforms: { ...shared, ...view, uAurora: { value: null }, uRing: { value: new THREE.Vector4() }, uPx: { value: 0.0006 }, uMoonMap: { value: moonTexture() }, uMeteor: { value: new THREE.Vector4(0, 0, 0, 9) }, uMeteorWay: { value: new THREE.Vector2(1, -0.4) } },
     vertexShader: dirVert,
     fragmentShader: GLSL + /* glsl */`
 in vec3 vDir; in vec2 vUv; out vec4 o;
-uniform sampler2D uAurora, uMoonMap; uniform vec4 uRing; uniform float uPx;
+uniform sampler2D uAurora, uMoonMap; uniform vec4 uRing, uMeteor; uniform vec2 uMeteorWay; uniform float uPx;
 const float MOON_R = 0.037;
 vec2 h22(vec2 p) { vec3 a = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973)); a += dot(a, a.yzx + 33.33); return fract((a.xx + a.yz) * a.zy); }
 vec3 stars(vec2 p, float scale, float some, float bright) {
@@ -117,10 +118,10 @@ vec3 stars(vec2 p, float scale, float some, float bright) {
   if (r2.x > some) return vec3(0.0);
   float dist = length((fract(g) - 0.15 - 0.7 * r) / scale);
   float mag = pow(r2.y, 7.0);
-  float size = uPx * (0.75 + 1.1 * mag);
+  float size = uPx * (0.55 + 0.72 * mag);
   float tw = 0.72 + 0.28 * sin(uTime * (0.7 + 2.6 * r.x) + r.y * 40.0) * sin(uTime * 1.7 + r2.y * 30.0);
   vec3 c = mix(vec3(0.72, 0.84, 1.15), vec3(1.15, 0.92, 0.72), smoothstep(0.7, 1.0, r.y));
-  return c * exp(-dist * dist / (size * size)) * (0.10 + 2.6 * mag) * bright * tw;
+  return c * exp(-dist * dist / (size * size)) * (0.13 + 3.6 * mag) * bright * tw;
 }
 void main() {
   vec3 d = normalize(vDir);
@@ -135,6 +136,13 @@ void main() {
   float washed = (1.0 - 0.9 * smoothstep(0.86, 0.995, dot(d, uMoonDir))) * (1.0 - 0.55 * uDawn);
   c += (vec3(0.030, 0.036, 0.062) + vec3(0.030, 0.018, 0.030) * fine) * band * (0.35 + 0.95 * dust * fine * 1.6) * (1.0 - 0.72 * lane) * up * washed;
   c += (stars(p, 24.0, 0.20, 1.0) + stars(p + 3.7, 58.0, 0.26 + 0.45 * band, 0.42) + stars(p + 9.1, 130.0, 0.14 + 0.62 * band, 0.20)) * up * washed;
+  // a shooting star (uMeteor: where it starts, how long it runs, how far through it is)
+  if (uMeteor.w < 1.0) {
+    vec2 q = p - uMeteor.xy; float along = dot(q, uMeteorWay), off = abs(dot(q, vec2(-uMeteorWay.y, uMeteorWay.x)));
+    float head = uMeteor.z * (1.0 - sq(1.0 - uMeteor.w)), tail = head - along;
+    float life = smoothstep(0.0, 0.1, uMeteor.w) * smoothstep(1.0, 0.55, uMeteor.w);
+    c += vec3(0.85, 0.95, 1.2) * life * step(0.0, along) * step(0.0, tail) * exp(-tail * 9.0) * exp(-sq(off / (uPx * 1.5))) * 5.0;
+  }
   // aurora
   vec3 au = texture(uAurora, vUv).rgb;
   c += au;
@@ -167,7 +175,7 @@ void main() {
       float a = fract(atan(m.x, m.y) / (2.0 * PI));
       float full = 1.0 - smoothstep(uRing.x - 0.004, uRing.x + 0.004, a);
       float head = exp(-sq(min(abs(a - uRing.x), 1.0 - abs(a - uRing.x)) * 60.0)) * step(uRing.x, 0.999);
-      c += vec3(0.72, 0.88, 1.25) * uRing.y * (line * (0.10 + full * 1.9 + head * 4.0) + soft * full * 0.24);
+      c += vec3(0.72, 0.88, 1.25) * uRing.y * (line * (0.10 + full * 1.9 + head * 4.0) + soft * 0.24 * uRing.x);
     }
   }
   o = vec4(c, 1.0);

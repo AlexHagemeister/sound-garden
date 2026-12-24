@@ -1,5 +1,4 @@
-// Everything small that flies: pollen thrown up by drums, seeds drifting off the lilies, the motes of light a
-// note sends up into the sky, and the fireflies. A spark is written once, when it is thrown; from then on the
+// Everything small that flies: pollen thrown up by drums, seeds drifting off the lilies, and the fireflies. A spark is written once, when it is thrown; from then on the
 // shader works out where it is from its age.
 import * as THREE from 'three';
 import { GLSL, EYE } from './common.js';
@@ -14,9 +13,9 @@ void main() {
 }`;
 const additive = { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor };
 
-export const POLLEN = 0, SEED = 1, MOTE = 2;
+export const POLLEN = 0, SEED = 1;
 
-export function createSparks(shared, { max = 4096, flies = 170, rng }) {
+export function createSparks(shared, { max = 8192, flies = 170, rng }) {
   const px = { value: 1080 };
   const g = new THREE.BufferGeometry();
   const at = new THREE.BufferAttribute(new Float32Array(max * 4), 4).setUsage(THREE.DynamicDrawUsage);
@@ -41,15 +40,10 @@ void main() {
     p += aVel.xyz * s; p.y -= 0.30 * t * t * 0.5;
     p.xz += windAt(p).xy * t * 0.35;
     a = min(1.0, t * 14.0) * (1.0 - k) * (0.65 + 0.35 * sin(t * 19.0 + ph));
-  } else if (aKind.x < 1.5) {     // a seed: drifts up and away, turning
+  } else {                       // a seed: drifts up and away, turning
     p += aVel.xyz * t; p.x += sin(t * 1.5 + ph) * 0.10 * t * 0.5; p.z += cos(t * 1.2 + ph) * 0.07 * t * 0.5;
     p.xz += windAt(p).xy * t * 0.22;
     a = smoothstep(0.0, 0.14, k) * smoothstep(1.0, 0.45, k) * (0.6 + 0.4 * sin(t * 3.4 + ph));
-  } else {                        // a mote: carried from the plant up into the aurora (aVel is where to)
-    float e = k * k * (1.6 - 0.6 * k), r = sin(PI * min(k * 1.15, 1.0)) * 0.34;
-    p = mix(aAt.xyz, aVel.xyz, vec3(e * e, e, e * e));
-    p += vec3(cos(k * 9.0 + ph) * r, 0.0, sin(k * 9.0 + ph) * r);
-    a = smoothstep(0.0, 0.05, k) * pow(1.0 - k, 0.8); vSoft = 0.5; size *= 1.0 + 3.0 * k * k;
   }
   vec4 v = viewMatrix * vec4(p, 1.0);
   gl_Position = projectionMatrix * v;
@@ -93,7 +87,7 @@ void main() {
   const fireflies = new THREE.Points(fg, fm);
   fireflies.frustumCulled = false; fireflies.renderOrder = 61;
 
-  let head = 0, first = -1, count = 0;
+  let head = 0, first = -1, count = 0, all = false;
   const until = new Float32Array(max);
   return {
     points, fireflies, px, flies: fm.uniforms,
@@ -110,10 +104,13 @@ void main() {
     },
     flush() {
       if (first < 0) return;
-      const whole = first + count > max;
+      const whole = all || first + count > max;
+      all = false;
       for (const a of [at, vel, col, kind]) { a.clearUpdateRanges(); if (!whole) a.addUpdateRange(first * a.itemSize, count * a.itemSize); a.needsUpdate = true; }
       first = -1; count = 0;
     },
+    /** The clock has been set back by `by` seconds: everything in the air stays where it is. */
+    shift(by) { for (let i = 0; i < max; i++) { at.array[i * 4 + 3] -= by; until[i] -= by; } at.clearUpdateRanges(); at.needsUpdate = true; all = true; },
     alive(now) { let n = 0; for (const u of until) if (u > now) n++; return n; },
   };
 }

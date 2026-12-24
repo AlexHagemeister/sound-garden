@@ -234,3 +234,16 @@ test('a song heard of only after its rest is over still starts the garden again'
   assert.equal(garden.stats.notes, 0);
   assert.ok(garden.stats.live + garden.stats.baked >= 20, 'the fresh meadow never came');
 });
+
+// ---- a screen that was hidden --------------------------------------------------------------
+test("a screen back from being hidden doesn't grow everything it missed at once", () => {
+  const { garden, run } = setup(0);
+  run(2);
+  const all = () => garden.stats.live + garden.stats.baked, before = all();
+  // half an hour of notes arrives while nothing is drawn, and then the screen is shown again
+  for (let i = 0; i < 14400; i++) garden.event({ kind: 'note', pid: 'p1', inst: 'bells', pitch: 0.5, at: 2 + i / 8 });
+  garden.event({ kind: 'note', pid: 'p1', inst: 'bells', pitch: 0.5, at: 1802 });
+  garden.update(1802, 1 / 30);
+  const grown = all() - before;
+  assert.ok(grown >= 1 && grown <= 20, `${grown} plants grew in one frame`);
+});

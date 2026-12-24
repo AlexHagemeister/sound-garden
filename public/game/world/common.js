@@ -38,7 +38,8 @@ export function ground(x, z) {
   const d = EYE.z - z;
   let h = 0.16 * Math.sin(x * 0.31 + 0.8) * Math.cos(z * 0.23) + 0.1 * Math.sin(x * 0.77 + z * 0.41 + 2) + 0.05 * Math.sin(x * 1.9 - z * 1.3);
   h += smooth(9, 24, d) * (0.10 + 0.42 * Math.sin(x * 0.085 + 2.5));     // a low rise at the meadow's far side, dipping under the moon
-  h -= smooth(25, 66, d) * 6.2;                                          // and beyond it, the valley
+  h -= smooth(12, 25, d) * 0.62 * Math.exp(-(((x - d * 0.33) / (d * 0.16 + 1.5)) ** 2));     // a dip under the moon, so the lake shows
+  h -= smooth(25, 62, d) * 4.4;                                          // and beyond it, the valley
   return h;
 }
 
@@ -199,7 +200,7 @@ vec2 pushAt(vec3 p) { vec2 u = mapUv(p); return textureLod(uPush, u, 0.0).rg * m
 // A chord change washes over the land from the hills towards us.
 float washAt(vec3 p) {
   float d = length(p.xz - uEye.xz) + (texture(uNoise, p.xz * 0.03).r - 0.5) * 7.0;
-  float s = (d - uWave.x) / 2.6;
+  float s = (d - uWave.x) / 2.0;
   return uWave.y * exp(-s * s * (s > 0.0 ? 0.35 : 1.6));
 }
 `;

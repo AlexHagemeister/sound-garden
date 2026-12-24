@@ -5,18 +5,20 @@ import { GLSL, EYE, ground, fbm2 } from './common.js';
 const smooth = (a, b, v) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 const ridge = (x, y) => { let s = 0, a = 0.5; for (let i = 0; i < 5; i++) { const n = 1 - Math.abs(2 * fbm2(x, y, 2) / 0.75 - 1); s += a * n * n; x = x * 2.1 + 5.2; y = y * 2.1 + 1.3; a *= 0.5; } return s; };
 
-export const WATER = -5.05;
+export const WATER = -3.75;
+/** 1 in the middle of the lake, which lies under the moon, falling to 0 well past its shores. */
+const lakeAt = (x, d) => Math.exp(-(((x - d * 0.30) / (d * 0.27 + 4)) ** 2)) * (1 - smooth(165, 200, d)) * smooth(44, 60, d);
 /** The whole land's height, hills and all. */
 export function landAt(x, z) {
   const d = Math.hypot(x, EYE.z - z);
   let h = ground(x, z);
   if (d > 40) {
     // the valley opens to the right, under the moon, where the lake lies
-    const lake = Math.exp(-(((x - d * 0.30) / (d * 0.30 + 4)) ** 2)) * (1 - smooth(150, 190, d));
-    const near = smooth(50, 96, d) * (1 - 0.6 * smooth(125, 175, d)) * (1 - 0.97 * smooth(0.12, 0.62, lake));
+    const lake = lakeAt(x, d);
+    const near = smooth(50, 96, d) * (1 - 0.6 * smooth(125, 175, d)) * (1 - 0.99 * smooth(0.10, 0.50, lake));
     h += near * (fbm2(x * 0.018 + 3.1, z * 0.018 + 8.2) * 25 - 2.6 + 3.0 * Math.sin(x * 0.024 + 2.2));
-    h -= lake * smooth(52, 74, d) * 1.6;
-    h += smooth(150, 230, d) * (fbm2(x * 0.009 + 1.7, z * 0.010) * 46 - 7);
+    h -= smooth(0.10, 0.5, lake) * 1.3;
+    h += smooth(172, 240, d) * (fbm2(x * 0.009 + 1.7, z * 0.010) * 46 - 7);
     h += smooth(235, 400, d) * (ridge(x * 0.0036 + 0.4, z * 0.0024 + 2.6) * 100 - 20 - 16 * Math.exp(-(((x - 130) / 120) ** 2)));
   }
   return h;
@@ -75,9 +77,9 @@ void main() {
 
 /** The lake: still enough to hold the sky, with the moon broken up along it. */
 export function createLake(shared, aurora) {
-  const g = new THREE.PlaneGeometry(420, 190);
+  const g = new THREE.PlaneGeometry(420, 200);
   g.rotateX(-Math.PI / 2);
-  g.translate(60, WATER, -135);
+  g.translate(60, WATER, -142);
   const m = new THREE.ShaderMaterial({
     glslVersion: THREE.GLSL3, uniforms: { ...shared, uAurora: { value: aurora }, uSize: { value: new THREE.Vector2(1, 1) }, uHorizon: { value: 0.5 } },
     vertexShader: /* glsl */`out vec3 vP; void main() { vP = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`,
@@ -97,10 +99,10 @@ void main() {
   // the moon's road: narrow far off, breaking up nearer
   float side = (v.x / -v.z) - uMoonDir.x / -uMoonDir.z + (a * 0.9 + b * 0.5) * 0.045 * (0.4 + calm);
   float near = smoothstep(190.0, 60.0, -vP.z);
-  float road = exp(-sq(side / (0.018 + 0.030 * near)));
+  float road = exp(-sq(side / (0.026 + 0.040 * near)));
   float glint = pow(sat(0.5 + a * 1.25 + b * 1.1), 5.0);
-  c += vec3(0.95, 1.05, 1.20) * road * (0.10 + 3.6 * glint) + vec3(0.20, 0.27, 0.38) * exp(-sq(side / 0.11)) * 0.30;
-  o = vec4(haze(c, vP), 1.0);
+  c += vec3(0.95, 1.05, 1.20) * road * (0.22 + 9.0 * glint) + vec3(0.20, 0.27, 0.38) * exp(-sq(side / 0.11)) * 0.45;
+  o = vec4(mix(haze(c, vP), c, 0.55), 1.0);            // half the haze it should have: the water is what the eye goes to
 }`,
   });
   const mesh = new THREE.Mesh(g, m);
@@ -129,7 +131,7 @@ export function createTrees(shared, { many = 2600, rng }) {
     const wood = fbm2(x * 0.034 + 50, z * 0.034 + 50, 4);
     if (wood < 0.44 + 0.16 * rng()) continue;
     const y = landAt(x, z);
-    if (y < WATER + 0.5) continue;
+    if (y < WATER + 0.35 || (lakeAt(x, d) > 0.06 && rng() < 0.93)) continue;
     at.set([x, y - 0.2, z, (1.7 + 3.0 * rng() * rng() + 1.3 * rng()) * (0.7 + wood)], n++ * 4);
   }
   g.setAttribute('iAt', new THREE.InstancedBufferAttribute(at, 4));
@@ -160,7 +162,7 @@ void main() {
 
 /** Banks of mist lying between the hills, sliding slowly by. */
 export function createBanks(shared) {
-  const banks = [[-30, -4.6, -62, 120, 5.5], [34, -4.4, -78, 130, 5.0], [-45, -3.2, -104, 200, 9], [60, -3.4, -140, 260, 9], [-30, -1, -182, 380, 17], [60, 3, -250, 560, 26]];
+  const banks = [[-36, -3.4, -62, 100, 5.5], [-60, -2.6, -104, 170, 9], [72, -1.4, -178, 260, 4], [-30, -1, -182, 380, 17], [60, 3, -250, 560, 26]];
   const g = new THREE.InstancedBufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0]), 3));
   g.setIndex([0, 1, 2, 0, 2, 3]);
@@ -191,7 +193,8 @@ void main() {
 }
 
 /** One old tree, leaning, on the meadow's left: bare enough to see the sky through, with small pale leaves. */
-export function createOldTree(shared, { rng, leaves = 5200 }) {
+export const EMBERS = 48;
+export function createOldTree(shared, { rng, leaves = 8000 }) {
   const foot = new THREE.Vector3(-7.6, 0, EYE.z - 21); foot.y = landAt(foot.x, foot.z) - 0.15;
   const p = [], nn = [], al = [], ix = [], tips = [];
   const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -245,29 +248,35 @@ void main() {
   const group = new THREE.Group();
   const wood = new THREE.Mesh(g, bark);
   const lg = new THREE.InstancedBufferGeometry();
-  lg.setAttribute('position', new THREE.BufferAttribute(new Float32Array([0, 0, 0, 0.5, 0.45, 0.06, 0, 1, 0, -0.5, 0.45, 0.06]), 3));
-  lg.setIndex([0, 1, 2, 0, 2, 3]);
+  lg.setAttribute('position', new THREE.BufferAttribute(new Float32Array([0, 0, 0, 0.27, 0.28, 0.07, 0.30, 0.58, 0.06, 0, 1, -0.10, -0.30, 0.58, 0.06, -0.27, 0.28, 0.07, 0, 0.45, -0.02]), 3));
+  lg.setIndex([6, 0, 1, 6, 1, 2, 6, 2, 3, 6, 3, 4, 6, 4, 5, 6, 5, 0]);      // a small leaf, folded along its middle
   const at = new Float32Array(leaves * 4), way = new Float32Array(leaves * 4);
   for (let i = 0; i < leaves; i++) {
     const t = tips[Math.floor(rng() * tips.length)], r = 0.24 * rng();
     const a = rng() * 6.283, b = rng() * 2 - 1;
-    at.set([t.x + Math.cos(a) * r, t.y + b * r * 0.8, t.z + Math.sin(a) * r, 0.055 + 0.055 * rng()], i * 4);
+    at.set([t.x + Math.cos(a) * r, t.y + b * r * 0.8, t.z + Math.sin(a) * r, 0.050 + 0.050 * rng()], i * 4);
     way.set([rng() * 6.283, (rng() - 0.65) * 2.2, rng(), rng()], i * 4);
   }
   lg.setAttribute('iAt', new THREE.InstancedBufferAttribute(at, 4));
   lg.setAttribute('iWay', new THREE.InstancedBufferAttribute(way, 4));
   lg.instanceCount = leaves;
   const leaf = new THREE.ShaderMaterial({
-    glslVersion: THREE.GLSL3, side: THREE.DoubleSide, uniforms: { ...shared, uFoot },
-    vertexShader: GLSL + /* glsl */`uniform vec3 uFoot; in vec4 iAt, iWay; out vec3 vP, vN; out vec3 vK; ${sway}
+    glslVersion: THREE.GLSL3, side: THREE.DoubleSide,
+    uniforms: { ...shared, uFoot, uEmber: { value: Array.from({ length: EMBERS }, () => new THREE.Vector4(0, 0, 0, -1e6)) }, uKeep: { value: 1 } },
+    vertexShader: GLSL + /* glsl */`uniform vec3 uFoot; in vec4 iAt, iWay; out vec3 vP, vN; out vec3 vK; out vec3 vLit;
+uniform vec4 uEmber[${EMBERS}]; uniform float uKeep; ${sway}
 void main() {
   vec3 p0 = lean(iAt.xyz); vec2 w = windAt(uFoot + iAt.xyz);
   float a = iWay.x, b = iWay.y + sin(uTime * (2.0 + 3.0 * iWay.z) + iWay.w * 40.0) * (0.12 + 0.6 * length(w));
   vec3 up = vec3(cos(a) * cos(b), sin(b), sin(a) * cos(b)), sd = normalize(vec3(-sin(a), 0.0, cos(a)) + 1e-4), n = cross(sd, up);
   vP = uFoot + p0 + (sd * position.x + up * position.y + n * position.z) * iAt.w; vN = n; vK = vec3(iWay.zw, position.y);
+  // a note that flew here lights a few leaves in its colour; they keep some of it for the rest of the song
+  vec4 e = uEmber[int(iWay.w * ${EMBERS}.0) % ${EMBERS}];
+  float t = uTime - e.w - iWay.z * 0.35;
+  vLit = t > 0.0 ? e.rgb * (2.6 * exp(-t * 1.6) + (0.55 + 0.40 * uPulse) * exp(-t / 70.0) * uKeep) * smoothstep(0.0, 0.12, t) * (0.10 + 0.90 * sq(fract(iWay.z * 7.3))) : vec3(0.0);      // some leaves take much more of it than others
   gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0);
 }`,
-    fragmentShader: GLSL + /* glsl */`in vec3 vP, vN; in vec3 vK; out vec4 o;
+    fragmentShader: GLSL + /* glsl */`in vec3 vP, vN; in vec3 vK; in vec3 vLit; out vec4 o;
 void main() {
   vec3 n = normalize(vN), v = normalize(uEye - vP);
   float side = abs(dot(n, uMoonDir));
@@ -275,12 +284,15 @@ void main() {
   vec3 alb = mix(vec3(0.020, 0.052, 0.048), vec3(0.060, 0.085, 0.090), vK.x);
   vec3 c = alb * MOONLIGHT * side * (0.6 + 2.6 * through) + alb * vec3(0.10, 0.17, 0.32);
   c += uWaveCol * washAt(vP) * 0.35 * (0.2 + vK.y);
-  float spark = step(0.93, vK.y) * (0.5 + 0.5 * sin(uTime * (0.6 + vK.x) + vK.x * 60.0));
+  c += vLit * (0.55 + 0.45 * vK.z);
+  float spark = step(0.965, vK.y) * (0.5 + 0.5 * sin(uTime * (0.6 + vK.x) + vK.x * 60.0));
   c += vec3(0.35, 0.85, 0.80) * spark * (0.30 + 1.2 * uPulse * vK.x);           // a few of them glow
   o = vec4(haze(c, vP), 1.0);
 }`,
   });
   const foliage = new THREE.Mesh(lg, leaf);
   for (const m of [wood, foliage]) { m.frustumCulled = false; m.renderOrder = 4; group.add(m); }
-  return group;
+  // where its leaves are, for things that fly to them or fall from them
+  const somewhere = out => { const t = tips[Math.floor(rng() * tips.length)]; return out.copy(t).add(foot); };
+  return { group, somewhere, uniforms: leaf.uniforms };
 }
