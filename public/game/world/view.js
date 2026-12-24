@@ -19,7 +19,7 @@ import { createPost } from './post.js';
 
 // pixels: the most the scene is drawn at (a bigger window is scaled up). fps: how often at most.
 const QUALITY = {
-  high: { pixels: 1920 * 1080 * 1.2, fps: 72, samples: 4, mist: true, bloom: 6, aurora: 3, steps: 18, grass: 1, land: [250, 260], trees: 2600, light: [512, 352] },
+  high: { pixels: 1920 * 1080 * 1.5, fps: 72, samples: 4, mist: true, bloom: 6, aurora: 3, steps: 18, grass: 1, land: [250, 260], trees: 2600, light: [512, 352] },
   low: { pixels: 480 * 270, fps: 12, samples: 0, mist: false, bloom: 3, aurora: 6, steps: 6, grass: 0.035, land: [90, 80], trees: 200, light: [128, 88] },
 };
 const WIDEST = 2.1;                                    // width over height

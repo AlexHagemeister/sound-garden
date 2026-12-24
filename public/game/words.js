@@ -59,7 +59,7 @@ export function createWords(ctx) {
       ctx.shadowBlur = 0;
       const w = say(pl.name.slice(0, 16), 72 * u, y, `600 ${px(20)} ${SANS}`, '#f4f6ff', 0.82 + 0.18 * lit, soft);
       const inst = INST[pl.inst];
-      if (inst) say(inst.name.toLowerCase(), 72 * u + w + 11 * u, y, `400 italic ${px(20)} ${SERIF}`, '#d5defa', 0.62 + 0.3 * lit, soft);
+      if (inst) say(inst.name, 72 * u + w + 11 * u, y, `400 italic ${px(20)} ${SERIF}`, '#d5defa', 0.62 + 0.3 * lit, soft);
       y += 34 * u;
     }
     if (list.length > MOST) say(`and ${list.length - MOST} more`, 72 * u, y, `400 italic ${px(20)} ${SERIF}`, '#d5defa', 0.62, soft);

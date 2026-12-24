@@ -46,6 +46,17 @@ await game.evaluate(() => {
 });
 await page.waitForTimeout(seconds * 1000);
 const r = await game.evaluate(() => { const v = window.__sg.view; return { ...window.__T, frames3d: v?.frames ?? 0, card: v?.card, mode: v?.mode, size: v?.size, calls: v?.renderer.info.render.calls, tris: v?.renderer.info.render.triangles, stats: window.__sg.garden.stats }; });
+// The card slows its clock when it has time to spare, so the time it takes over one frame says little. Drawn as
+// fast as it can, it shows what a frame really costs.
+const flat = await game.evaluate(async () => {
+  const v = window.__sg.view; if (!v) return null;
+  let args; const draw = v.draw; v.draw = (...a) => { args = a; };
+  while (!args) await new Promise(r => setTimeout(r, 20));
+  const gl = v.renderer.getContext(), px = new Uint8Array(4), n = v.mode === 'low' ? 5 : 60;
+  const go = k => { for (let i = 0; i < k; i++) draw(args[0], args[1] += 0.03); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); };
+  go(n >> 2); const t = performance.now(); go(n); const ms = (performance.now() - t) / n;
+  v.draw = draw; return ms;
+});
 const pct = (a, p) => { const s = [...a].sort((x, y) => x - y); return s.length ? s[Math.min(s.length - 1, Math.floor(s.length * p))] : NaN; };
 const line = a => `half ${pct(a, 0.5).toFixed(1)}, 95% ${pct(a, 0.95).toFixed(1)}, 99% ${pct(a, 0.99).toFixed(1)}, worst ${pct(a, 1).toFixed(1)}`;
 console.log(`${r.card} · ${r.mode} ${r.size?.join('x')} · ready ${load} ms after the page began`);
@@ -53,6 +64,7 @@ console.log(`frames: ${r.frames3d} drawn in ${seconds} s (${(r.frames3d / second
 console.log(`between frames (ms): ${line(r.frames)} · over 33: ${r.frames.filter(f => f > 33.4).length}, over 100: ${r.frames.filter(f => f > 100).length}`);
 console.log(`this thread's work a frame (ms): ${line(r.work)}`);
 if (r.gpu.length) console.log(`graphics card a frame (ms): ${line(r.gpu)}`);
+if (flat) console.log(`drawing flat out, a frame takes ${flat.toFixed(1)} ms`);
 console.log('longest gaps [at ms, for ms]:', JSON.stringify(r.long.sort((a, b) => b[1] - a[1]).slice(0, 6)));
 const hand = r.hand.map(h => h[2]);
 const late = hand.filter(h => h <= 0);

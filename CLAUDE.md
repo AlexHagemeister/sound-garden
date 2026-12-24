@@ -110,7 +110,8 @@ first two on every PR and every push to main.
 - **Measurement, `npm run frame-timing`**: a full `?demo` room through a song change. It names the graphics card,
   then gives the frame times and how long before its moment each sound was scheduled (0 or less is late, and fails).
   Run it after touching anything the screen draws, with nothing else drawing on the machine.
-  On 2026-12-24, 1920x1080, Apple M1 Pro: 60 a second, worst gap 27 ms, 9 ms on the card, least time in hand 87 ms.
+  On 2026-12-24, 1920x1080, Apple M1 Pro: 60 a second, least time in hand 84 ms, 7 ms a frame drawn
+  flat out. Go by that last one: the card slows its clock when it can, so its time over a single frame reads up to 16 ms.
 - **Looking, `node tools/shots.mjs`**: takes pictures of the screen at given moments, or close up on one kind of plant.
 
 Rules for writing and using tests here:
@@ -142,11 +143,12 @@ public/game/         the game (from vibenight, nearly unchanged)
   song.js            the song cycle: which key, progression and tempo play when, and all its knobs (SONG)
   band.js            timing: the 16th-note grid, snapping taps onto it, the backing bed
   audio.js           every sound, synthesized live with Web Audio (no samples), plus the mix chain
-  garden.js          what grows, when and for how long, and the words on the screen; draws no plants, so tests run it in Node
+  garden.js          what grows, when and for how long; draws no plants, so tests run it in Node
+  words.js           the words on the screen: chord, beat, who is playing
   world/             the 3D picture of the garden (three.js, WebGL2), made of shaders and shapes built at load
     view.js          puts it together: quality, camera, and turning the garden's state into numbers each frame
     common.js        where a place in the meadow is in the world; the night air, wind and light every shader shares
-    sky.js land.js grass.js plants.js sparks.js   the parts of the scene
+    sky.js land.js grass.js plants.js sparks.js comets.js birds.js   the parts of the scene (a comet is a note's light, flying)
     plants/          one file for each kind of plant (its shape and its two shaders), and kit.js, what they share
     lightmap.js      what glows and what is shaded, seen from above; grass, ground and mist read it
     post.js          mist, bloom, and the final grade

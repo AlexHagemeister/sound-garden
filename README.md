@@ -182,6 +182,8 @@ Changes from the original:
   long, and the words on top. The new `game/world/` draws it all as a 3D meadow with three.js (vendored in
   `public/vendor/three/`, MIT licence): the flat 2D ground, grass, hills, sky, aurora and plants described
   above are replaced by a lit scene of the same things. `game/main.js` adds the canvas it draws on and
-  `?quality=high|low`, and `game/index.html` says where three.js is.
+  `?quality=high|low`, and `game/index.html` says where three.js is. A note's light flies on from its plant to
+  the aurora or the old tree, a chord change rolls over the land, and a song ends with the meadow going up as
+  light. The words are drawn by the new `game/words.js`.
 - It runs until you stop it, with no 90-second timer. The sky still warms from
   night to pre-dawn over the first 90 seconds, then stays.
