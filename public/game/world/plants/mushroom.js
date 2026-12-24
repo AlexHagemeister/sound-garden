@@ -34,10 +34,10 @@ void form(inout Pt q) {
   // which build
   float b = rnd(11.0) * 4.0, wide = 1.0, tallness = 1.0, skirt = 0.0;
   cWave = 0.012 + 0.02 * rnd(12.0);
-  if (b < 1.15)      { cH = 1.05; cP = 1.75; cUmbo = 0.12; cLip = 0.10; wide = 0.74; tallness = 1.34; }
-  else if (b < 2.1)  { cH = 0.36; cP = 2.1;  cUmbo = 0.15; cLip = 0.0;  wide = 1.12; tallness = 1.32; skirt = 1.0; }
-  else if (b < 3.0)  { cH = 0.68; cP = 2.7;  cUmbo = 0.0;  cLip = 0.0;  wide = 0.94; tallness = 1.05; skirt = step(0.5, rnd(13.0)); }
-  else               { cH = 0.20; cP = 1.7;  cUmbo = 0.07; cLip = 0.20; wide = 1.06; tallness = 1.20; cWave += 0.012; }
+  if (b < 1.15)      { cH = 1.05; cP = 1.75; cUmbo = 0.12; cLip = 0.10; wide = 0.70; tallness = 1.42; }
+  else if (b < 2.1)  { cH = 0.36; cP = 2.1;  cUmbo = 0.15; cLip = 0.0;  wide = 0.98; tallness = 1.46; skirt = 1.0; }
+  else if (b < 3.0)  { cH = 0.68; cP = 2.7;  cUmbo = 0.0;  cLip = 0.0;  wide = 0.84; tallness = 1.24; skirt = step(0.5, rnd(13.0)); }
+  else               { cH = 0.20; cP = 1.7;  cUmbo = 0.07; cLip = 0.20; wide = 0.94; tallness = 1.38; cWave += 0.012; }
   cH *= 0.85 + 0.35 * rnd(15.0 + k); tallness *= 0.88 + 0.26 * rnd(19.0 + k);
   // growing: the stem first, then the cap swings open, past its shape and back
   float rise = pop(a / 0.62) * on;
@@ -90,9 +90,9 @@ void surface(inout vec3 alb, inout vec3 emit, inout float thin, inout float glos
   float fib = texture(uNoise, vec2(uv.x * 3.0, uv.y * 0.25 + 0.3)).g;
   alb = mix(vec3(0.17, 0.16, 0.18), vCol, 0.25) * (0.20 + 1.0 * fib * fib) * (0.35 + 0.65 * uv.y); thin = 0.5; gloss = 0.12;
   float top = uv.y * uv.y * uv.y;
-  emit = vCol * (0.015 + 0.12 * top + 0.8 * top * top * top) * (0.55 + 0.7 * fib) * live; return;
+  emit = vCol * (0.05 + 0.40 * top + 1.0 * top * top * top) * (0.55 + 0.7 * fib) * live; return;
   }
-  if (vM.x > 4.5) { alb = mix(vec3(0.40), vCol, 0.35) * (0.5 + 0.4 * uv.y); thin = 0.9; emit = vCol * (0.05 + 0.22 * uv.y * uv.y) * live; return; }
+  if (vM.x > 4.5) { alb = mix(vec3(0.16), vCol, 0.35) * (0.25 + 0.6 * uv.y) * (0.6 + 0.4 * cos(uv.x * PI * 44.0)); thin = 0.6; gloss = 0.05; emit = vCol * (0.05 + 0.22 * uv.y * uv.y) * live; return; }
   float turns = uv.x * 88.0, fine = 1.0 - smoothstep(0.22, 0.6, fwidth(turns));
   float line = 0.5 + 0.5 * cos(turns * PI * 2.0);
   if (vM.x > 3.5) {       // the gills: bright plates with dark between, hottest by the stem; short ones fill in at the edge
@@ -103,17 +103,22 @@ void surface(inout vec3 alb, inout vec3 emit, inout float thin, inout float glos
   float heat = 0.45 + 4.2 * in_ * in_;
   emit = mix(vCol, vec3(1.0, 0.95, 0.9), 0.10 * g + 0.22 * in_ * in_ * in_) * (0.07 + 1.0 * g * g * g) * heat * live; return;
   }
-  // the cap: dark at the crown, the colour deepest in the middle, the gills' light coming through at the edge
+  // the cap: a pale satin crown in the moon, the colour deepest lower down, the gills' light coming through at the edge
   float r = sin(uv.y * PI * 0.5), r2 = r * r, r6 = r2 * r2 * r2;
   float silk = texture(uNoise, vec2(uv.x * 9.0, r * 0.35)).g, blot = texture(uNoise, vec2(uv.x * 2.0, r * 0.6)).r;
   float reach_ = smoothstep(0.52 + 0.30 * silk, 1.0, r);                    // how far in from the edge each stripe runs differs
   float stripe = mix(0.4, line * line, fine);
-  alb = mix(vCol * vCol * 0.05 + 0.004, vCol * 0.42, smoothstep(0.10, 1.0, r + (blot - 0.5) * 0.45)) * (0.35 + 1.1 * silk);
-  alb *= 1.0 - 0.6 * reach_ * (1.0 - stripe);
+  // moonlight is blue: lean the other way, and towards grey, or a lilac cap comes out violet
+  vec3 skin = mix(vCol, vec3(dot(vCol, vec3(0.30, 0.55, 0.15))), 0.30) * vec3(1.42, 1.10, 0.80);
+  alb = skin * mix(1.75, 0.62, smoothstep(0.15, 0.90, r + (blot - 0.5) * 0.40)) * (0.50 + 0.85 * silk);
+  alb *= 1.0 - 0.55 * reach_ * (1.0 - stripe);
   gloss = 0.15 + 0.7 * (1.0 - r2) * silk; thin = 0.25 + 0.6 * r6;
   n = normalize(n + v * 0.30);                                               // softens the moon's rim, so the colour stays
   float edge = smoothstep(0.955, 1.0, uv.y);
-  emit = vCol * (0.020 + 0.10 * r2 * silk + reach_ * reach_ * (0.12 + 0.75 * stripe) + 0.8 * edge * (0.4 + 0.6 * stripe)) * live;
+  emit = mix(vCol, vec3(1.0), 0.10 * r6) * (0.020 + 0.10 * r2 * silk + reach_ * reach_ * (0.16 + 0.95 * stripe) + 1.3 * edge * (0.5 + 0.5 * stripe)) * live;
+  vec3 h = normalize(v + uMoonDir * 1.0 + vec3(0.0, 0.9, 0.0));                 // satin: a broad soft shine, broken by the silk
+  float satin = sat(dot(n, h)); satin *= satin; satin *= satin; satin *= satin;
+  emit += mix(skin, vec3(0.70, 0.80, 1.0), 0.45) * satin * (0.10 + 0.34 * silk);
   float ring = (r - 1.25 * (1.0 - mz)) * 5.0;                              // played again, light runs out from crown to edge
   emit += vCol * exp(-ring * ring) * mz * 0.8;
   if (vM.x > 2.5) {       // a few pale flakes left on the crown of the domed ones
@@ -123,7 +128,7 @@ void surface(inout vec3 alb, inout vec3 emit, inout float thin, inout float glos
   vec2 f = vec2((fract(cx) - 0.5 - (r1 - 0.5) * 0.4) * 6.2832 * max(row + 0.5, 0.5) / cnt, fract(y) - 0.5 - (rr - 0.5) * 0.3);
   float ragged = (texture(uNoise, vec2(uv.x * 5.0, r * 2.2)).a - 0.5) * 0.30;
   float flake = (1.0 - smoothstep(0.0, 0.07, length(f) - (0.06 + 0.17 * rr) + ragged)) * step(0.5, row) * step(0.42 + 0.10 * row, r1);
-  alb = mix(alb, vec3(0.50, 0.48, 0.52) * (0.6 + 0.6 * silk), flake * 0.85); emit *= 1.0 - 0.7 * flake; gloss *= 1.0 - flake;
+  alb = mix(alb, vec3(1.25, 1.05, 0.90) * (0.6 + 0.6 * silk), flake * 0.85); emit *= 1.0 - 0.5 * flake; gloss *= 1.0 - flake;
   }
 }`,
 };

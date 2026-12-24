@@ -81,7 +81,7 @@ void surface(inout vec3 alb, inout vec3 emit, inout float thin, inout float glos
   float slit = (1.0 - x * x) * smoothstep(1.05, 0.25, t);
   emit = mix(vCol, vec3(1.0, 0.92, 0.75), 0.16 * slit) * (0.02 + (0.35 + 1.5 * mz * mz) * slit * slit * slit) * live; return;
   }
-  alb = mix(vCol, vec3(1.0), 0.25) * 0.45; thin = 1.0; gloss = 0.05;
+  alb = mix(vCol, vec3(1.0), 0.12) * 0.40; thin = 1.0; gloss = 0.05;
   emit = mix(vCol, vec3(1.0), 0.10) * (0.12 + 0.55 * (1.0 - t) * (1.0 - t)) * live * mz;
 }`,
 };
