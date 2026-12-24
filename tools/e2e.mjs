@@ -18,6 +18,12 @@ screen.on('console', m => { if (m.type() === 'error') errs.push('screen: ' + m.t
 screen.on('pageerror', e => errs.push('screen: ' + e.message));
 await screen.goto(B + '/');
 await screen.waitForTimeout(1500);
+// which graphics this machine gives the page: a frame rate means nothing from a software renderer
+console.log('webgl2:', await screen.evaluate(() => {
+  const gl = document.createElement('canvas').getContext('webgl2');
+  const info = gl?.getExtension('WEBGL_debug_renderer_info');
+  return gl ? gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER) : 'none';
+}));
 await screen.mouse.click(800, 450);
 
 const phones = [];
