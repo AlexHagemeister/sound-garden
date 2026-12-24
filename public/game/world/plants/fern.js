@@ -15,11 +15,12 @@ export default {
   },
   sway: 0.8,
   vert: /* glsl */`
+float crease;          // some fronds are bent over partway along
 // Where a frond is at s along it when it has unrolled as far as U. Up to U it arches; past U it is a neat spiral.
 void frond(float s, float U, float L, float lift, float drop, out vec3 p, out vec3 T) {
   float a = min(s, U), ds = a / 10.0; vec2 c = vec2(0.0);
-  for (int i = 0; i < 10; i++) { float m = (float(i) + 0.5) * ds, th = lift - drop * m * m; c += vec2(cos(th), sin(th)) * ds; }
-  float th = lift - drop * a * a;
+  for (int i = 0; i < 10; i++) { float m = (float(i) + 0.5) * ds, th = lift - drop * m * m - crease * smoothstep(0.42, 0.62, m); c += vec2(cos(th), sin(th)) * ds; }
+  float th = lift - drop * a * a - crease * smoothstep(0.42, 0.62, a);
   vec2 t = vec2(cos(th), sin(th));
   if (s > U) {
   float left = 1.0 - U, w = (s - U) / max(left, 1e-3), r0 = 0.105 * sqrt(left) * (0.35 + 0.65 * left);
@@ -41,23 +42,28 @@ void form(inout Pt q) {
   float lift = 1.50 - (lead > 0.5 ? 0.08 : 0.16 + 0.42 * rnd(10.0 + k)), drop = 1.25 + 0.85 * rnd(50.0 + k);
   float phi = lead > 0.5 ? (rnd(1.0) < 0.5 ? 0.25 : PI - 0.25) : (k + 0.55 * rnd(60.0 + k)) * 1.0472 + rnd(20.0) * 6.0;
   mat3 R = rotY(-phi);
+  crease = (1.0 - lead) * step(0.72, rnd(130.0 + k)) * (0.6 + 0.6 * rnd(140.0 + k));
+  // something has been nibbling the meadow's own: a leaflet gone here and there, now and then a whole tip
+  float wild = step(1.0, iCol.a), cut = mix(1.0, 0.45 + 0.35 * rnd(150.0 + k), wild * step(0.70, rnd(160.0 + k)));
   vec3 c, T; float s = aP.y;
   if (PART(0)) { float body = mix(0.08, 0.80, U * U); s = s < body ? s / body * U : U + (s - body) / (1.0 - body) * (1.0 - U); }   // most of the stalk's points go where it is rolled
+  if (PART(0)) s = min(s, cut);
   frond(s, U, L, lift, drop, c, T);
   vec3 N = vec3(-T.y, T.x, 0.0), B = vec3(0.0, 0.0, 1.0);
   c.z += 0.10 * L * (rnd(70.0 + k) - 0.5) * s * s * 2.0;                       // no frond lies quite in one plane
-  float px = 0.0006 * distance(uEye, iPos.xyz);
   float curl = smoothstep(U - 0.02, U + 0.10, s), near = (s - U) * 7.0, fresh = exp(-near * near) * (1.0 - 0.75 * smoothstep(0.80, 1.0, iB.x));
   if (PART(0)) {
   vec3 r = N * position.x + B * position.z;
-  q.p = R * (c + N * 0.003 + r * max((0.0042 * (1.0 - 0.75 * s) + 0.0040 * curl * (1.0 - 0.6 * s)) * (0.5 + 0.6 * H), px * 0.6)); q.n = R * r;
+  q.p = R * (c + N * 0.003 + r * max((0.0042 * (1.0 - 0.75 * s) + 0.0040 * curl * (1.0 - 0.6 * s)) * (0.5 + 0.6 * H), px() * 0.6)); q.n = R * r;
   vM = vec4(0.0, max(curl, fresh), s, 0.25 + 0.75 * sat(s * 4.0)); return;
   }
   float side = position.z, v = position.y, x = position.x;
   float open = 1.0 - smoothstep(U - 0.16, U + 0.02, s);                        // leaflets spread a little behind the unrolling
   float shape = smoothstep(0.05, 0.36, s) * pow(max(1.0 - s, 0.0), 0.72) * 1.42;
-  float len = L * (0.175 + 0.065 * rnd(80.0)) * shape * mix(0.20, 1.0, open) * (0.90 + 0.20 * hash1(aP.w * 3.1 + side + k * 7.0));
-  float w = min(L * 0.0190, len * 0.15) * (1.0 - 0.94 * v * v * v) * mix(0.55, 1.0, open);
+  float len = L * (0.175 + 0.065 * rnd(80.0)) * shape * mix(0.20, 1.0, open) * (0.84 + 0.30 * hash1(aP.w * 3.1 + side + k * 7.0));
+  float bite = hash1(aP.w * 5.3 + side * 2.0 + k * 11.0 + seed * 31.0);
+  len *= step(s, cut) * (1.0 - wild * 0.75 * step(0.93, bite));
+  float w = min(L * 0.0148, len * 0.13) * (1.0 - 0.94 * v * v * v) * mix(0.55, 1.0, open);
   float ahead = mix(1.3, 0.30 + 0.75 * s, open);
   vec3 out_ = normalize(B * side + T * (ahead + 0.25 * v) - N * (0.10 + 0.34 * v * v - 0.22 * sin(PI * s)));
   vec3 across = normalize(T - out_ * dot(T, out_) + vec3(1e-4));
@@ -81,17 +87,19 @@ void surface(inout vec3 alb, inout vec3 emit, inout float thin, inout float glos
   float x = abs(uv.x * 2.0 - 1.0), t = uv.y;
   float ph = t * 9.0 - x * 0.85, seen = 1.0 - smoothstep(0.14, 0.42, fwidth(ph));
   float l = abs(fract(ph) - 0.5) * 2.0, lobe = sqrt(max(1.0 - l * l, 0.0));
-  float rim = mix(0.80, mix(0.24, 1.0, lobe), seen);
+  float rim = mix(0.80, mix(0.20, 1.0, lobe), seen);
   if (x > rim) discard;
   float rib = smoothstep(0.16, 0.0, x), vein = smoothstep(0.30, 0.0, l) * seen * smoothstep(1.0, 0.2, x);
   // moonlight is blue: lean the other way, and towards grey, or a lilac frond comes out violet
   vec3 skin = mix(vCol, vec3(dot(vCol, vec3(0.30, 0.55, 0.15))), 0.22) * vec3(1.40, 1.08, 0.80);
   vec3 deep = mix(vec3(0.004, 0.020, 0.012), skin * 0.10, 0.5), young = mix(skin, vec3(0.08, 0.20, 0.10), 0.15) * 0.52;
   alb = mix(deep, young, sat(0.05 + 0.55 * t * t + 0.55 * s * s)) * (0.55 + 0.45 * smoothstep(0.0, 0.35, x)) * (1.0 - 0.45 * smoothstep(rim - 0.35, rim, x) * seen);
+  float along = 0.30 + 1.15 * smoothstep(0.05, 0.95, s) * (0.65 + 0.35 * t);                 // dark in the crown, light at the tips
+  alb = mix(mix(alb, vec3(0.006, 0.026, 0.015), 0.55 * (1.0 - s)), alb, sat(s * 1.4)) * along;
   if (back) alb *= 0.7;
   n = normalize(n + v * 0.7);                                                 // softens the moon's rim, so the colour stays
   thin = 0.95; gloss = 0.02;
-  emit = mix(vCol, vec3(1.0), 0.12) * (0.006 + 0.42 * rib * rib * (1.0 - 0.75 * t) + 0.13 * vein * (0.4 + t) + 0.24 * t * t * t * t + 0.20 * s * s * s + 0.22 * pulse * (0.15 + rib)) * live;
+  emit = mix(vCol, vec3(1.0), 0.12) * (0.006 + 0.42 * rib * rib * (1.0 - 0.75 * t) + 0.13 * vein * (0.4 + t) + 0.24 * t * t * t * t + 0.20 * s * s * s + 0.22 * pulse * (0.15 + rib)) * live * along;
   emit += vCol * my * (0.16 + 0.35 * rib + 0.45 * uBeat * rib);
 }`,
 };

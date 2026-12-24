@@ -108,7 +108,7 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
     sparks.px.value = comets.px.value = H / 2;
     const px = 2 * Math.tan(camera.fov * Math.PI / 360) / H;
     sky.sky.uniforms.uPx.value = Math.max(px, 0.0005);
-    grass.material.uniforms.uPxAt.value = florets.material.uniforms.uPxAt.value = px;
+    shared.uPxAt.value = px;
   }
 
   // ---- the camera ----------------------------------------------------------------------------------

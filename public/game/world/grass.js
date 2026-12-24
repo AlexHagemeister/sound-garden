@@ -19,7 +19,7 @@ function bladeShape(segs) {
 export function createGrass(shared, { rng, bands }) {
   const group = new THREE.Group();
   const material = new THREE.ShaderMaterial({
-    glslVersion: THREE.GLSL3, side: THREE.DoubleSide, uniforms: { ...shared, uGrow: { value: 0.3 }, uPxAt: { value: 0.0006 } },
+    glslVersion: THREE.GLSL3, side: THREE.DoubleSide, uniforms: { ...shared, uGrow: { value: 0.3 } },
     vertexShader: GLSL + /* glsl */`
 in vec4 iPos;      // foot x y z, facing
 in vec4 iForm;     // height, half width, lean, tone
@@ -116,52 +116,125 @@ void main() {
   return { group, material, blades };
 }
 
-/** Wildflowers no bigger than a fingernail, thick in some places and missing in others: the meadow's own stars. */
+/**
+ * Wildflowers no bigger than a fingernail, thick in some places and missing in others: the meadow's own stars.
+ * Three kinds, each keeping to its own patches: an open five-petal, a little nodding cup, and a head of tiny blossoms.
+ * Near ones have rounded, folded petals; far ones, a few pixels wide, are only a rounded outline.
+ */
 export function createFlorets(shared, { rng, many }) {
-  const p = [], ix = [];
-  for (let k = 0; k < 5; k++) {                       // five petals, each a kite, round a middle
-    const a = k / 5 * Math.PI * 2, b = p.length / 3, at = (r, t, y) => p.push(Math.cos(a + t) * r, y, Math.sin(a + t) * r);
-    at(0.08, 0, 0); at(0.62, 0.42, 0.16); at(1, 0, 0.10); at(0.62, -0.42, 0.16);
-    ix.push(b, b + 1, b + 2, b, b + 2, b + 3);
+  const NEAR_TO = 10.5, PETALS = 7;
+  // x across, y along, z which petal; aPart 0 petal, 1 heart, 2 stalk
+  const near = { p: [], a: [], ix: [] }, far = { p: [], a: [], ix: [] };
+  const vert = (to, x, y, z, part) => { to.p.push(x, y, z); to.a.push(part); return to.a.length - 1; };
+  for (let k = 0; k < PETALS; k++) {
+    const s = near.a.length;
+    for (let j = 0; j <= 3; j++) for (let i = 0; i <= 2; i++) vert(near, i - 1, j / 3, k, 0);
+    for (let j = 0; j < 3; j++) for (let i = 0; i < 2; i++) { const a = s + j * 3 + i; near.ix.push(a, a + 3, a + 1, a + 1, a + 3, a + 4); }
   }
-  const g = new THREE.InstancedBufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(p), 3));
-  g.setIndex(ix);
-  const P = new Float32Array(many * 4), F = new Float32Array(many * 4);
-  for (let n = 0; n < many;) {
-    const d = 2 + 26 * rng() ** 0.85, x = (rng() - 0.5) * 2 * (HALF * d * 1.2 + 0.7), z = EYE.z - d;
-    if (fbm2(x * 0.30 + 80, z * 0.30 + 11, 3) < 0.44 + 0.20 * rng()) continue;
-    P.set([x, ground(x, z), z, rng() * 6.283], n * 4);
-    F.set([0.17 + 0.17 * rng(), 0.013 + 0.012 * rng(), rng(), rng()], n++ * 4);
+  const heart = vert(near, 0, 1, 0, 1);
+  for (let i = 0; i < 6; i++) vert(near, Math.cos(i / 6 * Math.PI * 2), 0, Math.sin(i / 6 * Math.PI * 2), 1);
+  for (let i = 0; i < 6; i++) near.ix.push(heart, heart + 1 + i, heart + 1 + (i + 1) % 6);
+  const st = vert(near, -1, 0, 0, 2); vert(near, 1, 0, 0, 2); vert(near, -1, 1, 0, 2); vert(near, 1, 1, 0, 2);
+  near.ix.push(st, st + 1, st + 2, st + 1, st + 3, st + 2);
+  const mid = vert(far, 0, 0.10, 0, 3);
+  for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2, r = i % 2 ? 0.62 : 1; vert(far, Math.cos(a) * r, 0.16, Math.sin(a) * r, 3); }
+  for (let i = 0; i < 10; i++) far.ix.push(mid, mid + 1 + i, mid + 1 + (i + 1) % 10);
+
+  const put = { near: { P: [], F: [] }, far: { P: [], F: [] } };
+  for (let n = 0; n < many * 2; n++) {                // a try on bare ground plants nothing
+    const d = 3.5 + 24.5 * rng() ** 0.85, x = (rng() - 0.5) * 2 * (HALF * d * 1.2 + 0.7), z = EYE.z - d;
+    const thick = fbm2(x * 0.30 + 80, z * 0.30 + 11, 3), kind = fbm2(x * 0.45 + 7, z * 0.45 + 140, 2) + (rng() - 0.5) * 0.16;
+    if (thick < 0.46 + 0.20 * rng()) continue;
+    const to = d < NEAR_TO ? put.near : put.far;
+    to.P.push(x, ground(x, z), z, rng() * 6.283);
+    to.F.push(0.13 + 0.19 * rng(), 0.014 + 0.010 * rng(), rng(), (kind < 0.37 ? 0 : kind < 0.45 ? 1 : 2) + rng() * 0.98);
   }
-  g.setAttribute('iPos', new THREE.InstancedBufferAttribute(P, 4));
-  g.setAttribute('iForm', new THREE.InstancedBufferAttribute(F, 4));
-  g.instanceCount = many;
   const m = new THREE.ShaderMaterial({
-    glslVersion: THREE.GLSL3, side: THREE.DoubleSide, uniforms: { ...shared, uPxAt: { value: 0.0006 } },
-    vertexShader: GLSL + /* glsl */`in vec4 iPos, iForm; uniform float uPxAt; out vec3 vP; out vec3 vK; out vec4 vGlow;
+    glslVersion: THREE.GLSL3, side: THREE.DoubleSide, uniforms: { ...shared },
+    vertexShader: GLSL + /* glsl */`in vec4 iPos, iForm; in float aPart; uniform float uPxAt;
+out vec3 vP, vN; out vec2 vAt; flat out vec3 vK; out vec4 vGlow;      // vAt: across and along a petal; vK: part, kind, its own number
+mat3 turnY(float a) { float c = cos(a), s = sin(a); return mat3(c, 0.0, -s, 0.0, 1.0, 0.0, s, 0.0, c); }
 void main() {
-  float d = distance(iPos.xyz, uEye), h = iForm.x;
-  vec2 bend = windAt(iPos.xyz) * 0.95 + pushAt(iPos.xyz) * 1.2 + (iForm.zw - 0.5) * 0.7;
-  float size = max(iForm.y, uPxAt * d * 1.15), c = cos(iPos.w), s = sin(iPos.w);
-  vec3 q = position * size; q.xz = mat2(c, s, -s, c) * q.xz;
-  vec3 up = normalize(vec3(bend.x * 0.8, 1.0, bend.y * 0.8 + 0.75));     // they look up and a little our way
-  vec3 a = normalize(cross(up, vec3(0.0, 0.0, 1.0))), b = cross(a, up);
-  vP = iPos.xyz + vec3(bend.x * h * 0.9, h, bend.y * h * 0.9) + a * q.x + up * q.y + b * q.z;
-  vK = vec3(iForm.z, length(position.xz), iForm.w); vGlow = glowAt(iPos.xyz);
+  float d = distance(iPos.xyz, uEye), h = iForm.x, kind = floor(iForm.w), own = fract(iForm.w) / 0.98, other = iForm.z;
+  if (kind > 1.5) h = h * 1.15 + 0.03;
+  vec2 bend = windAt(iPos.xyz) * 0.95 + pushAt(iPos.xyz) * 1.2 + (vec2(other, own) - 0.5) * 0.9;
+  float size = max(iForm.y * (kind < 0.5 ? 1.0 : kind < 1.5 ? 0.86 : 1.15), uPxAt * d * 1.15);
+  vec3 foot = iPos.xyz, top_ = foot + vec3(bend.x * h * 0.9, h, bend.y * h * 0.9);
+  // open flowers look up, each its own way and a little ours; cups hang over
+  vec3 up = normalize(vec3(bend.x * 0.9 + (own - 0.5) * 1.3, 1.0, bend.y * 0.9 + 0.35 + 0.7 * other));
+  if (kind > 0.5 && kind < 1.5) up = normalize(vec3((own - 0.5) * 1.6, 0.30 - 0.5 * other, 0.75));
+  vec3 a = normalize(cross(up, vec3(0.0, 0.0, 1.0)) + vec3(1e-4, 0.0, 0.0)), b = cross(a, up);
+  mat3 M = mat3(a, up, b) * turnY(iPos.w);
+  vec3 q = vec3(0.0), n = vec3(0.0, 1.0, 0.0);
+  vAt = vec2(position.x, position.y); vP = top_;
+  if (aPart > 2.5) { q = position * size; vAt = vec2(0.0, length(position.xz)); }
+  else if (aPart > 1.5) {      // the stalk
+  float t = position.y;
+  vP = foot + vec3(bend.x * h * 0.9 * t * t, h * t, bend.y * h * 0.9 * t * t) + vec3(position.x * max(0.0014, uPxAt * d * 0.45), 0.0, 0.0);
+  n = vec3(0.0, 0.3, 1.0);
+  } else if (aPart > 0.5) {      // the heart
+  float r = kind < 0.5 ? 0.20 : kind < 1.5 ? 0.13 : 0.0;
+  q = position * vec3(r, r * 0.8, r) * size + vec3(0.0, kind < 0.5 ? 0.05 : 0.22, 0.0) * size; n = normalize(position + vec3(0.0, 0.3, 0.0));
+  } else {
+  float x = position.x, v = position.y, k = position.z, wob = hash1(k * 3.1 + own * 40.0);
+  float wide = mix(0.22, 1.0, smoothstep(0.0, 0.62, v)) * (1.0 - 0.42 * smoothstep(0.70, 1.0, v));                        // narrow foot, round shoulders
+  float round_ = v - 0.16 * x * x * smoothstep(0.5, 1.0, v);              // and a rounded end
+  if (kind < 1.5) {
+    if (k > 4.5) { x = 0.0; round_ = 0.0; }                                 // these have five; the spare two shrink to nothing
+    float phi = (k + 0.18 * (wob - 0.5)) * 1.25664, open = kind < 0.5 ? 1.12 + 0.30 * (wob - 0.5) : 0.42, lip = kind < 0.5 ? 0.50 : 0.95 * v;
+    vec3 o_ = vec3(cos(phi), 0.0, sin(phi)), sd = vec3(-o_.z, 0.0, o_.x);
+    float an = open + lip * v - (kind < 0.5 ? 0.35 : 0.0) * (1.0 - v);
+    vec3 N = normalize(vec3(0.0, sin(an), 0.0) - o_ * cos(an));
+    float w = wide * (kind < 0.5 ? 0.42 : 0.46);
+    q = (o_ * (0.10 + round_ * sin(open + 0.5 * lip * v)) + vec3(0.0, round_ * cos(open + 0.5 * lip * v), 0.0) + sd * x * w + N * abs(x) * w * 0.38) * size * (0.88 + 0.24 * wob);
+    n = normalize(N - sd * x * 0.75);
+  } else {                                                                  // a shallow dome of seven tiny blossoms
+    float phi = k * 1.0472 + own * 6.0, out_ = k > 5.5 ? 0.0 : 0.66 + 0.22 * wob;
+    vec3 mid = vec3(cos(phi) * out_, 0.34 - 0.34 * out_ * out_, sin(phi) * out_);
+    float s = (v - 0.5) * 2.0, w = sqrt(max(1.0 - s * s * 0.90, 0.0));
+    q = (mid + vec3(x * w * 0.35, 0.10 * (1.0 - x * x), s * 0.35)) * size;
+    n = normalize(mid + vec3(x * 0.6, 0.6, s * 0.6));
+  }
+  }
+  if (aPart < 1.5 || aPart > 2.5) { vP += M * q; n = M * n; }
+  vN = n; vK = vec3(aPart, kind, own); vGlow = glowAt(foot);
   gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0);
 }`,
-    fragmentShader: GLSL + /* glsl */`in vec3 vP; in vec3 vK; in vec4 vGlow; out vec4 o;
+    fragmentShader: GLSL + /* glsl */`in vec3 vP, vN; in vec2 vAt; flat in vec3 vK; in vec4 vGlow; out vec4 o;
 void main() {
-  vec3 tint = vK.x < 0.55 ? vec3(0.50, 0.60, 0.78) : vK.x < 0.8 ? vec3(0.42, 0.34, 0.78) : vec3(0.80, 0.62, 0.30);
-  vec3 c = tint * (0.10 + 0.20 * vK.y) * (0.6 + 0.6 * vK.z);
-  c += vec3(0.9, 0.7, 0.3) * 0.25 * smoothstep(0.35, 0.05, vK.y);
-  c += tint * vGlow.rgb * 0.55 + uWaveCol * washAt(vP) * 0.30;
+  float x = clamp(abs(vAt.x), 0.0, 1.0), t = clamp(vAt.y, 0.0, 1.0);
+  vec3 v = normalize(uEye - vP), n = vN / max(length(vN), 1e-5);
+  if (dot(n, v) < 0.0) n = -n;
+  vec3 tint = vK.y < 0.5 ? mix(vec3(0.62, 0.72, 0.92), vec3(0.72, 0.60, 0.92), step(0.62, vK.z)) : vK.y < 1.5 ? mix(vec3(0.38, 0.36, 0.86), vec3(0.52, 0.34, 0.80), vK.z) : mix(vec3(0.78, 0.84, 0.88), vec3(0.88, 0.80, 0.52), step(0.80, vK.z));
+  vec3 warm = vec3(1.0, 0.70, 0.32);
+  float moon = sat(dot(n, uMoonDir) * 0.45 + 0.55), low = smoothstep(0.02, 0.22, vP.y);
+  vec3 c;
+  if (vK.x > 2.5) c = tint * (0.17 + 0.20 * t) * (0.7 + 0.5 * vK.z) + warm * 0.16 * smoothstep(0.55, 0.0, t) * step(vK.y, 0.5);
+  else if (vK.x > 1.5) c = vec3(0.012, 0.030, 0.020);
+  else if (vK.x > 0.5) c = warm * (0.20 + 0.45 * n.y * n.y);
+  else {
+  float fold = 1.0 - 0.50 * smoothstep(0.34, 0.0, x);                     // the crease, in shadow
+  if (vK.y > 1.5) { float r = length(vec2(x, t * 2.0 - 1.0)); c = tint * (0.08 + 0.42 * moon) * (1.0 - 0.35 * r) + warm * 0.10 * smoothstep(0.45, 0.0, r); }
+  else c = tint * (0.07 + 0.52 * moon * moon) * fold * mix(0.40, 1.0, t) + warm * 0.12 * exp(-t * 7.0);
+  }
+  c *= 0.55 + 0.70 * low;                                                   // sunk in the grass, they darken
+  c += (tint * 0.5 + 0.05) * vGlow.rgb * 0.75 * step(vK.x, 1.5) + tint * vGlow.rgb * 0.45 * step(2.5, vK.x) + uWaveCol * washAt(vP) * 0.24 * step(0.02, tint.r - step(1.5, vK.x) * step(vK.x, 2.5));
   o = vec4(haze(c, vP), 1.0);
 }`,
   });
-  const mesh = new THREE.Mesh(g, m);
-  mesh.frustumCulled = false;
-  mesh.renderOrder = 6;
-  return mesh;
+  const group = new THREE.Group();
+  for (const [shape, { P, F }] of [[near, put.near], [far, put.far]]) {
+    const g = new THREE.InstancedBufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(shape.p), 3));
+    g.setAttribute('aPart', new THREE.BufferAttribute(new Float32Array(shape.a), 1));
+    g.setIndex(shape.ix);
+    g.setAttribute('iPos', new THREE.InstancedBufferAttribute(new Float32Array(P), 4));
+    g.setAttribute('iForm', new THREE.InstancedBufferAttribute(new Float32Array(F), 4));
+    g.instanceCount = P.length / 4;
+    const mesh = new THREE.Mesh(g, m);
+    mesh.frustumCulled = false;
+    mesh.renderOrder = 6;
+    group.add(mesh);
+  }
+  return group;
 }

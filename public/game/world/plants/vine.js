@@ -21,8 +21,6 @@ export default {
 uniform sampler2D uPaths;
 out float vI;        // how far up the vine
 out float vHeld;     // 1 while the pad is held
-float px() { return 2.0 * distance(uEye, iPos.xyz) / (projectionMatrix[1][1] * 1080.0); }      // a pixel's width out here
-vec3 nz(vec3 a) { return a / max(length(a), 1e-6); }
 vec3 path(float i) {
   i = clamp(i, 0.0, iB.x);
   float a = floor(i + 0.5), f = i - a;                            // a soft curve through the points, so a sharp turn of the finger still bends
@@ -99,9 +97,6 @@ void form(inout Pt q) {
   frag: LEAFY + /* glsl */`
 uniform float uBeat;
 in float vI, vHeld;
-// A darker shade of the player's colour. Darkened alone, a pale colour turns harsh, so it keeps a little grey light too;
-// and amber leans to orange as it darkens, or it would go olive.
-vec3 shadeOf(vec3 c) { float grey = dot(c, vec3(0.30, 0.55, 0.15)); c.g *= 1.0 - 0.16 * sat(c.r - c.b); return c * 0.84 + 0.13 * grey * vec3(1.0, 0.92, 0.95); }
 void surface(inout vec3 alb, inout vec3 emit, inout float thin, inout float gloss, inout vec3 n, vec3 v, bool back) {
   vec3 deep = shadeOf(vCol);
   float beat = (0.75 + 0.7 * uBeat) * mix(1.0, 0.68 / max(vLit.x, 0.2), vHeld);      // a held note never dims, however long it is held

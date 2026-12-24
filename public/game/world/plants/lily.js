@@ -16,8 +16,6 @@ export default {
   sway: 0.9,
   vert: /* glsl */`
 out float vIn;       // which ring of petals: 0 outer, 1 inner
-float px() { return 2.0 * distance(uEye, iPos.xyz) / (projectionMatrix[1][1] * 1080.0); }      // a pixel's width out here
-vec3 nz(vec3 a) { return a / max(length(a), 1e-6); }
 vec3 stalk(float t) { float b = (rnd(1.0) - 0.5) * 0.34; return vec3(H * (b * t * t + 0.022 * sin(t * 6.0 + seed * 9.0) * t), H * t, H * (rnd(2.0) - 0.5) * 0.10 * t * t); }
 // A petal's surface, one unit tall: bowed out round the light, drawn in to a waist, the tip just turned out.
 vec3 paper(float x, float v, float phi, float sing, float inner, float full) {
@@ -78,9 +76,6 @@ void form(inout Pt q) {
   frag: LEAFY + /* glsl */`
 uniform float uBeat;
 in float vIn;
-// A darker shade of the player's colour. Darkened alone, a pale colour turns harsh, so it keeps a little grey light too;
-// and amber leans to orange as it darkens, or it would go olive.
-vec3 shadeOf(vec3 c) { float grey = dot(c, vec3(0.30, 0.55, 0.15)); c.g *= 1.0 - 0.16 * sat(c.r - c.b); return c * 0.84 + 0.13 * grey * vec3(1.0, 0.92, 0.95); }
 void surface(inout vec3 alb, inout vec3 emit, inout float thin, inout float gloss, inout vec3 n, vec3 v, bool back) {
   if (vM.x < 0.5) { alb = green(0.45); gloss = 0.12; return; }
   if (vM.x < 1.5) { leafSurface(alb, thin, gloss, n); alb *= 0.65; gloss = 0.14; return; }

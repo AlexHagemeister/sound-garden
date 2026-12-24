@@ -22,8 +22,6 @@ export default {
   sway: 1.0,
   vert: /* glsl */`
 out float vIn;       // how far this bell has opened
-float px() { return 2.0 * distance(uEye, iPos.xyz) / (projectionMatrix[1][1] * 1080.0); }      // a pixel's width out here
-vec3 nz(vec3 a) { return a / max(length(a), 1e-6); }
 vec3 arch(float t) {
   float b = 0.24 + 0.42 * rnd(1.0), t2 = t * t;
   return H * vec3(b * t2 * (0.35 + 0.65 * t) - 0.07 * sin(t * 3.1), 1.34 * t - (0.42 + 0.16 * rnd(73.0)) * t2 * t2, (rnd(3.0) - 0.5) * 0.16 * t2 + 0.012 * sin(t * 9.0 + seed * 20.0) * t);
@@ -104,9 +102,6 @@ void form(inout Pt q) {
   frag: LEAFY + /* glsl */`
 uniform float uBeat;
 in float vIn;
-// A darker shade of the player's colour. Darkened alone, a pale colour turns harsh, so it keeps a little grey light too;
-// and amber leans to orange as it darkens, or it would go olive.
-vec3 shadeOf(vec3 c) { float grey = dot(c, vec3(0.30, 0.55, 0.15)); c.g *= 1.0 - 0.16 * sat(c.r - c.b); return c * 0.84 + 0.13 * grey * vec3(1.0, 0.92, 0.95); }
 void surface(inout vec3 alb, inout vec3 emit, inout float thin, inout float gloss, inout vec3 n, vec3 v, bool back) {
   if (vM.x < 0.5) { alb = green(0.75); emit = shadeOf(vCol) * 0.16 * vM.y; gloss = 0.05; return; }       // the stem takes a little of the bells' light
   if (vM.x < 1.5) { leafSurface(alb, thin, gloss, n); alb *= 0.7; gloss = 0.12; return; }

@@ -35,12 +35,12 @@ void form(inout Pt q) {
   float k = aP.z, t0 = age - 0.05 * k, g = pop(t0 / 0.8);
   if (PART(1)) {
   float gl = ease((age - 0.02 * k) / 0.6);
-  q = leafAt(position.x, position.y, k * 2.4 + seed * 9.0, H * (0.75 + 0.5 * rnd(20.0 + k)) * gl, max(0.0050, px * 0.7), 0.90, 0.4);
+  q = leafAt(position.x, position.y, k * 2.4 + seed * 9.0, H * (0.75 + 0.5 * rnd(20.0 + k)) * gl, max(0.0050, px() * 0.7), 0.90, 0.4);
   vM = vec4(1.0, 0.0, 0.0, 0.2 + 0.8 * position.y); return;
   }
   if (PART(0)) {
   float t = position.y; vec3 c = stalk(k, t, g), T = stalk(k, t + 0.02, g) - c;
-  q.p = c + beside(c, T) * position.x * max(0.0030 - 0.0018 * t, px * 0.6); q.n = normalize(eyeAt - c + vec3(0.0, 0.0, 1e-4));
+  q.p = c + beside(c, T) * position.x * max(0.0030 - 0.0018 * t, px() * 0.6); q.n = normalize(eyeAt - c + vec3(0.0, 0.0, 1e-4));
   vM = vec4(0.0, 1.0, t, 0.3 + 0.7 * t); return;
   }
   // the plume: grains set round the last part of the stalk, small at both ends
@@ -63,7 +63,7 @@ void form(inout Pt q) {
   vec3 hair = normalize(dir + (u * cos(a + h * 1.6) + w * sin(a + h * 1.6)) * 0.42 * fluff - vec3(0.0, 0.10 * h, 0.0));
   float reach_ = 0.092 * S * (0.35 + 0.65 * full) * (0.7 + 0.5 * hash1(j + h * 9.0 + k * 3.0)) * sat(fluff + 0.25);
   vec3 b0 = base + dir * len * (0.3 + 0.2 * h);
-  float thick = max(0.0005, px * 0.42);
+  float thick = max(0.0005, px() * 0.42);
   q.p = b0 + hair * reach_ * position.y + beside(b0, hair) * position.x * thick; q.n = normalize(r + hair);
   vM = vec4(3.0, sat(fluff), clamp(0.0005 / thick, 0.35, 1.0), 1.0);
 }`,

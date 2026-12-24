@@ -41,7 +41,10 @@ in vec4 iA;       // height, age in seconds, how much of it is left (1 to 0), fl
 in vec4 iB;       // the kind's own numbers
 out vec3 vP, vN, vCol; out vec2 vUv; out vec4 vM; out vec2 vLit;   // vLit: how alight it is, how pale; vM: material, glow, how thin it is, shade
 #define PART(n) (abs(aP.x - float(n)) < 0.5)
+uniform float uPxAt;
 float seed, H, age;
+float px() { return uPxAt * distance(uEye, iPos.xyz); }      // a pixel's width out here
+vec3 nz(vec3 a) { return a / max(length(a), 1e-6); }
 float rnd(float n) { return hash1(seed * 57.0 + n * 3.7); }
 float ease(float t) { t = sat(t); return 1.0 - pow(1.0 - t, 3.0); }
 float pop(float t) { t = sat(t) - 1.0; return t * t * (2.7 * t + 1.7) + 1.0; }      // grows a touch past its size and settles
@@ -128,6 +131,9 @@ void main() {
   o = vec4(haze(c * uDim, vP), 1.0);
 }`;
 export const LEAFY = /* glsl */`
+// A darker shade of the player's colour. Darkened alone, a pale colour turns harsh, so it keeps a little grey light too;
+// and amber leans to orange as it darkens, or it would go olive.
+vec3 shadeOf(vec3 c) { float grey = dot(c, vec3(0.30, 0.55, 0.15)); c.g *= 1.0 - 0.16 * sat(c.r - c.b); return c * 0.84 + 0.13 * grey * vec3(1.0, 0.92, 0.95); }
 vec3 green(float t) { return mix(vec3(0.010, 0.040, 0.022), mix(vec3(0.045, 0.125, 0.062), vCol, 0.08), t); }
 void leafSurface(inout vec3 alb, inout float thin, inout float gloss, inout vec3 n) {
   float x = abs(vUv.x * 2.0 - 1.0);

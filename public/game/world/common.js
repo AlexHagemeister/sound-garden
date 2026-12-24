@@ -133,6 +133,7 @@ export function sharedUniforms() {
     uWaveCol: { value: new THREE.Color(0.5, 0.8, 1) },
     uPulse: { value: 0 },
     uEye: { value: EYE.clone() },
+    uPxAt: { value: 0.0006 },              // a pixel's width, a step away from the eye; set from the real drawing height
     uFar: { value: 1 },                    // 0 while the meadow is hidden
   };
 }

@@ -4,8 +4,8 @@ import { Shape, LEAFY } from './kit.js';
 
 // Threads: strips that always face the eye and never get thinner than about a pixel (used by the tufts too).
 export const THREAD = /* glsl */`
-vec3 eyeAt; float px;              // the eye as the plant sees it, before it is turned; and how wide a pixel is out here
-void look() { eyeAt = (uEye - iPos.xyz) * rotY(iPos.w); px = 0.0006 * length(eyeAt); }
+vec3 eyeAt;              // the eye as the plant sees it, before it is turned
+void look() { eyeAt = (uEye - iPos.xyz) * rotY(iPos.w); }
 vec3 beside(vec3 p, vec3 along) { vec3 c = cross(along, eyeAt - p); return c / max(length(c), 1e-5); }
 `;
 const SEEDS = 148, HAIRS = 11;
@@ -36,7 +36,7 @@ void form(inout Pt q) {
   vec3 up = normalize(vec3(bend * 1.7, 1.0, crook));
   if (PART(0)) {
   float t = aP.y; vec3 r = vec3(position.x, 0.0, position.z);
-  q.p = vec3(c.x * t * t, c.y * t, c.z * sin(t * PI * 0.5) + 0.010 * sin(t * PI * 2.0) * g) + r * max(0.0046 - 0.0018 * t, px * 0.7);
+  q.p = vec3(c.x * t * t, c.y * t, c.z * sin(t * PI * 0.5) + 0.010 * sin(t * PI * 2.0) * g) + r * max(0.0046 - 0.0018 * t, px() * 0.7);
   q.n = r; vM = vec4(0.0, 1.0, t, 0.25 + 0.75 * t); return;
   }
   float size = iB.x * 1.12 * (0.30 + 0.70 * ease((age - 0.25) / 0.5)) * (1.0 + 0.05 * uPulse + 0.16 * iA.w);
@@ -66,7 +66,7 @@ void form(inout Pt q) {
   keep = smoothstep(0.0, 0.05, t) * smoothstep(1.0, 0.7, t) * step(4.0, age);
   }
   // Far off, hairs can't get finer than a pixel, so there are fewer of them: the ball stays see-through.
-  float across_ = size / px, full = PART(2) ? across_ / 210.0 : across_ / 120.0;
+  float across_ = size / px(), full = PART(2) ? across_ / 210.0 : across_ / 120.0;
   if (!PART(5)) keep *= step(hash1(i * 7.31 + aP.w * 13.7 + seed * 17.0), max(full, 0.10));
   vec3 along, base; float wide, len;
   if (PART(2)) {
@@ -75,7 +75,7 @@ void form(inout Pt q) {
   } else if (PART(1)) { base = d * 0.13; along = d * 0.635; wide = 0.0040; vM = vec4(1.0, op, position.y, 1.0); }
   else { base = d * 0.12; along = d * 0.17; wide = 0.012; vM = vec4(5.0, op, position.y, 1.0); }
   vec3 at = M * (base * far) * size, run = M * along * size * far;
-  float thick = max(size * wide, px * 0.40);
+  float thick = max(size * wide, px() * 0.40);
   q.p = c + off + (at + run * position.y) * keep + beside(c + off + at, run) * position.x * thick * keep;
   q.n = M * normalize(d + 0.4 * along); vM.w = clamp(size * wide / thick, 0.35, 1.0);
 }`,
