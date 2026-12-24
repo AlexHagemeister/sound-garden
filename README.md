@@ -97,7 +97,7 @@ screen.
 The music lives in `public/game/`: `shared.js` (instruments), `music.js`
 (the chord progressions, scales), `song.js` (the song cycle: which tempo, key and
 progression play when, and every knob for it), `band.js` (timing and the groove), `audio.js` (the synths),
-`garden.js` (the visuals), `controller.html` (the phone interface).
+`garden.js` (what grows and when), `world/` (the 3D picture of it), `controller.html` (the phone interface).
 
 ## Where it came from
 
@@ -178,5 +178,10 @@ Changes from the original:
   beat and washes out during the rest (`sweep()` in `game/audio.js`, timed by
   `game/band.js`; `?rise=<bars>`, `?riseLevel=<0 to 2>`).
   The `?demo` drummer now plays a painted loop instead of taps, so it rests too.
+- The 3D garden (this branch). `game/garden.js` no longer draws plants: it keeps what grows, when and for how
+  long, and the words on top. The new `game/world/` draws it all as a 3D meadow with three.js (vendored in
+  `public/vendor/three/`, MIT licence): the flat 2D ground, grass, hills, sky, aurora and plants described
+  above are replaced by a lit scene of the same things. `game/main.js` adds the canvas it draws on and
+  `?quality=high|low`, and `game/index.html` says where three.js is.
 - It runs until you stop it, with no 90-second timer. The sky still warms from
   night to pre-dawn over the first 90 seconds, then stays.

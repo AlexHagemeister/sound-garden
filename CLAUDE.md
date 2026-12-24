@@ -47,6 +47,7 @@ npm run e2e      # browser smoke test: one headless screen plus two phones tap, 
                  # (starts its own server on a spare port; URL=... points it at a running one instead;
                  #  exits 1 on a page error or if no notes grew)
 npm run test:all # both, as CI runs them
+npm run frame-timing # does drawing ever make the music late? run it alone, about 40 s
 ```
 
 - The screen needs one click before it makes sound (browser autoplay rules).
@@ -68,8 +69,9 @@ npm run test:all # both, as CI runs them
   `?breath=<bars>` sets the length (1 to 8, always leaving the loops two bars of the shortest progression), `?rise=<bars>` the noise's rise (0 to 8, 0 is no noise) and `?riseLevel=` its loudness (0 to 2, default 0.5);
   `?transition=none` turns it all off. The knob is `TRANSITION` in
   `public/game/song.js`. To hear it soon: `/?demo&clear=1&progressions=lament` changes song every 14 to 24 s.
-- `?dim=<0 to 0.8>` on the screen sets how far the plants are dimmed into the night (default 0.25, `DIM` in
-  `public/game/garden.js`; 0 is brightest). Glows aren't dimmed.
+- `?dim=<0 to 0.8>` on the screen sets how far the plants are dimmed into the night (default 0.25; 0 is brightest).
+- `?quality=high|low` on the screen picks how much the 3D picture draws. Left out, a machine with no graphics card
+  (CI) gets `low`. The numbers are `QUALITY` at the top of `public/game/world/view.js`.
 - `?wind=<0 to 2>` on the screen sets how hard the gusts blow (default 1, 0 for a still night).
 - `/play?pulse` on a phone brings back the playing surface's beat pulse (off by default: it read as out of step).
 - Keys on the screen: Q toggles the QR code, F toggles fullscreen.
@@ -105,6 +107,11 @@ first two on every PR and every push to main.
 - **Browser, `npm run e2e`** (Playwright driving Google Chrome). Run before a PR; CI runs it too.
 - **Measurement, `npm run beat-timing`**: not a pass/fail test. Run it after touching beat or clock code
   and compare with the numbers under "Beat timing" below.
+- **Measurement, `npm run frame-timing`**: a full `?demo` room through a song change. It names the graphics card,
+  then gives the frame times and how long before its moment each sound was scheduled (0 or less is late, and fails).
+  Run it after touching anything the screen draws, with nothing else drawing on the machine.
+  On 2026-12-24, 1920x1080, Apple M1 Pro: 60 a second, worst gap 27 ms, 9 ms on the card, least time in hand 87 ms.
+- **Looking, `node tools/shots.mjs`**: takes pictures of the screen at given moments, or close up on one kind of plant.
 
 Rules for writing and using tests here:
 
@@ -135,14 +142,24 @@ public/game/         the game (from vibenight, nearly unchanged)
   song.js            the song cycle: which key, progression and tempo play when, and all its knobs (SONG)
   band.js            timing: the 16th-note grid, snapping taps onto it, the backing bed
   audio.js           every sound, synthesized live with Web Audio (no samples), plus the mix chain
-  garden.js          all the visuals (canvas 2D)
+  garden.js          what grows, when and for how long, and the words on the screen; draws no plants, so tests run it in Node
+  world/             the 3D picture of the garden (three.js, WebGL2), made of shaders and shapes built at load
+    view.js          puts it together: quality, camera, and turning the garden's state into numbers each frame
+    common.js        where a place in the meadow is in the world; the night air, wind and light every shader shares
+    sky.js land.js grass.js plants.js sparks.js   the parts of the scene
+    plants/          one file for each kind of plant (its shape and its two shaders), and kit.js, what they share
+    lightmap.js      what glows and what is shaded, seen from above; grass, ground and mist read it
+    post.js          mist, bloom, and the final grade
   controller.html    the phone interface (instrument picker, pads, XY surfaces)
   demo.js            ?demo pretend band
+public/vendor/three/ three.js, unmodified, with its MIT licence (VERSION.txt says which)
 public/sdk/          vibenight SDK files the game imports from /sdk/ (vendored from 2fcd3da, unchanged)
 test/                unit tests (npm test)
 tools/test-server.mjs  starts server.js on a spare port, for tests and tools
 tools/e2e.mjs        headless smoke test
 tools/beat-timing.mjs  phone beat dots vs the sound, in ms (SKEW= and JITTER= for hard cases)
+tools/frame-timing.mjs frame times and whether sounds are scheduled in time, under a full room
+tools/shots.mjs      pictures of the big screen, for judging how it looks
 ```
 
 How the pieces connect: the game and controller still speak the vibenight
@@ -184,6 +201,9 @@ clock covers delay added by the speakers past what the browser reports
   host pages now depend on it: `screen.html` reads `__sg.ac.state` for the sound
   overlay and calls `__sg.garden.renamePlayer`, and `tools/e2e.mjs` reads it to
   count notes. Don't remove or rename it.
+- The music is scheduled on the thread that draws. Everything the 3D picture needs is made in `createView` or
+  `warm()` before it is shown; adding a light, a shader define or a new shape later would stall a frame and make
+  notes late. A note may only write numbers into buffers that exist.
 
 ## Open threads
 

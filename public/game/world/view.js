@@ -1,0 +1,379 @@
+// The picture: draws the garden (garden.js) as a 3D meadow at night. garden.js says what grows where and
+// when; this file turns that into light, plants and weather each frame.
+//
+// The music shares this thread and is only scheduled 0.2 s ahead, so nothing here may take long once it is
+// playing: every shape, texture and shader is made in createView, or in warm() a piece at a time before the
+// picture is shown, and after that a note only ever writes numbers into buffers that exist already.
+import * as THREE from 'three';
+import { FOV, EYE, PITCH, TALL, MOON_DIR, place, distOf, wideAt, noiseTexture, sharedUniforms } from './common.js';
+import { createSky, CURTAINS } from './sky.js';
+import { createLand, createLake, createTrees, createBanks, createOldTree } from './land.js';
+import { createGrass } from './grass.js';
+import { createLightMap } from './lightmap.js';
+import { createPlants } from './plants.js';
+import { VINES, VINE_POINTS } from './limits.js';
+import { createSparks, POLLEN, SEED, MOTE } from './sparks.js';
+import { createPost } from './post.js';
+
+// pixels: the most the scene is drawn at (a bigger window is scaled up). fps: how often at most.
+const QUALITY = {
+  high: { pixels: 1920 * 1080 * 1.2, fps: 72, samples: 4, mist: true, bloom: 6, aurora: 3, steps: 18, grass: 1, land: [250, 260], trees: 2600, light: [512, 352] },
+  low: { pixels: 480 * 270, fps: 12, samples: 0, mist: false, bloom: 3, aurora: 6, steps: 6, grass: 0.035, land: [90, 80], trees: 200, light: [128, 88] },
+};
+const WIDEST = 2.1;                                    // width over height
+const SOFTWARE = /swiftshader|llvmpipe|software|basic render/i;
+
+/** The picture, on `canvas`. Null if this browser can't draw it; the music and the words carry on without. */
+export function createView(canvas, { quality = null, dim = 0.25, rng = Math.random } = {}) {
+  let renderer;
+  try {
+    renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance' });
+  } catch (e) { console.warn('no 3D picture here:', e.message); return null; }
+  const gl = renderer.getContext();
+  const info = gl.getExtension('WEBGL_debug_renderer_info');
+  const card = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+  const mode = QUALITY[quality] ? quality : SOFTWARE.test(card) ? 'low' : 'high';
+  const Q = QUALITY[mode];
+  renderer.autoClear = false;
+  renderer.toneMapping = THREE.NoToneMapping;
+  renderer.outputColorSpace = THREE.LinearSRGBColorSpace;     // post.js does the grade and the encoding itself
+  renderer.setPixelRatio(1);
+
+  const shared = sharedUniforms();
+  shared.uNoise.value = noiseTexture();
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(FOV, 16 / 9, 0.12, 900);
+  const sky = createSky(shared, { steps: Q.steps });
+  const auroraTo = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+  sky.sky.uniforms.uAurora.value = auroraTo.texture;
+  const land = createLand(shared, { rows: Q.land[0], cols: Q.land[1] });
+  const lake = createLake(shared, auroraTo.texture), banks = createBanks(shared);
+  const trees = createTrees(shared, { many: Q.trees, rng });
+  const oldTree = createOldTree(shared, { rng, leaves: Q.trees * 2 });
+  const n = k => Math.round(k * Q.grass);
+  const grass = createGrass(shared, { rng, bands: [
+    { from: 1.35, to: 3.4, n: n(9000), segs: 6, tall: 0.33, wide: 0.0048 },
+    { from: 3.2, to: 8.5, n: n(46000), segs: 4, tall: 0.29, wide: 0.0052 },
+    { from: 8, to: 18, n: n(62000), segs: 3, tall: 0.32, wide: 0.0068 },
+    { from: 17, to: 44, n: n(52000), segs: 2, tall: 0.42, wide: 0.0120 },
+  ] });
+  const light = createLightMap(shared, { width: Q.light[0], height: Q.light[1] });
+  const plants = createPlants(shared, { dim: (1 - dim) / 0.75 });
+  const sparks = createSparks(shared, { rng });
+  const post = createPost(shared, { mist: Q.mist, bloom: Q.bloom, samples: Q.samples });
+  scene.add(land, lake, trees, oldTree, banks, grass.group, plants.group, sky.mesh, sparks.points, sparks.fireflies);
+
+  // ---- small helpers ----------------------------------------------------------------------------
+  const colours = new Map();
+  const col = hex => { let c = colours.get(hex); if (!c) { c = new THREE.Color(hex); colours.set(hex, c); } return c; };
+  const clamp01 = v => Math.max(0, Math.min(1, v));
+  const spotOf = new WeakMap();                     // plant → where it stands in the world
+  const standing = p => { let s = spotOf.get(p); if (!s) { s = place(p.x, p.z); s.turn = p.seed * 6.283; s.wide = wideAt(distOf(p.z)); spotOf.set(p, s); } return s; };
+  const at = {};
+  const rows = new Array(VINES).fill(null);     // which vine has each row of the path texture
+
+  let W = 0, H = 0, scale = 1;
+  let asked = '', askedAt = 0;
+  // While a window is being dragged the picture just stretches: remaking everything it is drawn on, once a
+  // frame, would stall the music. It is remade when the size has held still a moment.
+  function settle(now) {
+    const want = `${innerWidth} ${innerHeight} ${window.devicePixelRatio} ${scale}`;
+    if (want !== asked) { asked = want; askedAt = now; }
+    if (now - askedAt > 0.3) fit();
+  }
+  function fit() {
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const w = Math.max(2, innerWidth * dpr), h = Math.max(2, innerHeight * dpr);
+    const k = Math.min(1, Math.sqrt(Q.pixels / (w * h))) * scale;
+    const nw = Math.max(2, Math.round(w * k)), nh = Math.max(2, Math.round(h * k));
+    if (nw === W && nh === H) return;
+    W = nw; H = nh;
+    renderer.setSize(W, H, false);
+    post.size(W, H);
+    auroraTo.setSize(Math.ceil(W / Q.aurora), Math.ceil(H / Q.aurora));
+    camera.aspect = W / H;
+    // a window narrower than 16:9 keeps the meadow's width by looking wider; a wider one sees more, up to WIDEST,
+    // where the grass ends; past that it looks closer instead
+    camera.fov = 2 * Math.atan(Math.tan(FOV * Math.PI / 360) * Math.max(1, Math.min(1.5, (16 / 9) / camera.aspect)) * Math.min(1, WIDEST / camera.aspect)) * 180 / Math.PI;
+    camera.updateProjectionMatrix();
+    sparks.px.value = H / 2;
+    const px = 2 * Math.tan(camera.fov * Math.PI / 360) / H;
+    sky.sky.uniforms.uPx.value = Math.max(px, 0.0005);
+    grass.material.uniforms.uPxAt.value = px;
+  }
+
+  // ---- the camera ----------------------------------------------------------------------------------
+  let held = null;                                  // { eye, at }: held somewhere, for a close look (tools)
+  const aim = new THREE.Vector3();
+  function moveCamera(t) {
+    if (held) { camera.position.fromArray(held.eye); aim.fromArray(held.at); }
+    else {
+      camera.position.set(EYE.x + 0.42 * Math.sin(t * 0.043) + 0.10 * Math.sin(t * 0.13), EYE.y + 0.09 * Math.sin(t * 0.061 + 1), EYE.z + 0.22 * Math.sin(t * 0.037 + 2));
+      const yaw = 0.012 * Math.sin(t * 0.031 + 0.5), pitch = PITCH + 0.006 * Math.sin(t * 0.047);
+      aim.set(camera.position.x + Math.sin(yaw), camera.position.y + pitch, camera.position.z - Math.cos(yaw));
+    }
+    camera.lookAt(aim);
+    camera.updateMatrixWorld();
+    shared.uEye.value.copy(camera.position);
+  }
+
+  // ---- things thrown (called by the garden as they happen) --------------------------------------------
+  let clock = 0, epoch = 0;
+  const burst = (x, z, hex, many) => {
+    const p = place(x, z, at), c = col(hex);
+    for (let i = 0; i < many; i++) {
+      const a = rng() * Math.PI * 2, out = 0.25 + rng() * 0.75, up = 0.7 + rng() * 1.7;
+      sparks.throw_(POLLEN, p.x, p.y + 0.18, p.z, Math.cos(a) * out, up, Math.sin(a) * out, 0.9 + rng() * 1.1, c, 1.6, 0.030 + rng() * 0.030, clock);
+    }
+  };
+  const seed = p => {
+    const s = standing(p), c = col(p.color);
+    sparks.throw_(SEED, s.x + (rng() - 0.5) * 0.12, s.y + lilyTall(p) + 0.16, s.z, (rng() - 0.5) * 0.10, 0.16 + rng() * 0.20, (rng() - 0.5) * 0.08, 3.5 + rng() * 3, c, 1.5, 0.030 + rng() * 0.030, clock);
+  };
+  const blown = (x, z, way, hex) => {
+    const p = place(x, z, at);
+    sparks.throw_(SEED, p.x, p.y + 0.15 + rng() * 0.5, p.z, way * (0.7 + rng() * 0.7), 0.05 + rng() * 0.12, 0.1, 2.5 + rng() * 2, col(hex), 0.7, 0.020 + rng() * 0.016, clock);
+  };
+  /** A note's light leaves its plant and climbs into the sky: a mote with a short tail. */
+  const mote = (p, bright) => {
+    const s = standing(p), c = col(p.color), top = s.y + topOf(p) * 0.9;
+    const tx = s.x * 1.25 + (rng() - 0.5) * 2, tz = s.z - 9 - rng() * 5, ty = 7 + rng() * 2.5;
+    for (let i = 0; i < 7; i++) sparks.throw_(MOTE, s.x, top, s.z, tx, ty, tz, 3.4, c, bright * (1 - i / 8), 0.075 * (1 - i / 10), clock + i * 0.028);
+  };
+  const bellTall = p => 0.36 + p.h * TALL * 1.0, daisyTall = p => 0.24 + p.h * TALL * 0.92, lilyTall = p => p.hC * TALL * 1.12 + 0.22 * Math.min(1, p.hC * 8);
+  const topOf = p => {
+    switch (p.type) {
+      case 'bell': return bellTall(p) * 0.85;
+      case 'daisy': return daisyTall(p);
+      case 'lily': return lilyTall(p) + 0.15;
+      case 'fern': return p.L * TALL * 0.9;
+      case 'vine': return p.pts[p.pts.length - 1][1] * TALL * 1.15;
+      case 'mushroom': return p.h * TALL * 1.6 + 0.15;
+      default: return 0.25;
+    }
+  };
+
+  // ---- one frame --------------------------------------------------------------------------------------
+  const seenLights = new WeakSet();
+  let chordWas = 0, washAtTime = -1e3, washBig = 1;
+  const white = new THREE.Color(0.75, 0.88, 1.15);
+
+  function plantInto(p, now, s, show) {
+    const c = col(p.color), age = Math.min(90, now - p.born);
+    const flash = p.flash ? clamp01(1 - (now - p.flash) / 0.7) : 0;
+    const left = p.alpha * show, S = s.pulse * (0.35 + 0.65 * Math.exp(-age / 10));
+    const w = standing(p);
+    const fresh = Math.max(flash, clamp01(1 - age / 0.8));
+    const ember = p.ambient ? 0.42 : 0.40 + 0.60 * Math.exp(-age * 0.35);
+    let glow = 0.30, r = 0.7, wide = 0.10, tall = topOf(p);
+    const put = (h, a, b, e, d) => plants.put(p.type, w.x, w.y - 0.012, w.z, w.turn, c, p.seed * 0.999 + (p.ambient ? 1 : 0), h, age, left, flash, a, b, e, d);
+    switch (p.type) {
+      case 'bell': put(bellTall(p), Math.round(p.bells * 1.5 + 1.5), 0, 0, 0); r = 0.75 + 0.35 * p.h * TALL; glow = 0.34; break;
+      case 'daisy': put(daisyTall(p), 0, p.size, 0, 0); r = 0.62; glow = 0.20; break;
+      case 'mushroom': put(0.09 + p.h * TALL * 1.45, p.cluster.length + 1, p.capW * TALL * 0.98, 0, 0); r = 0.55 + p.capW * TALL * 1.6; glow = 0.42; wide = p.capW * TALL; break;
+      case 'lily': put(lilyTall(p), p.sing, 0, 0, 0); r = 0.9 + 0.5 * p.sing; glow = 0.22 + 0.60 * p.sing; wide = 0.13; break;
+      case 'fern': put(p.L * TALL * 1.12, p.count / p.max, 0, 0, 0); r = 0.7; glow = 0.10 + 0.25 * (p.active ? 1 : 0); wide = 0.26; break;
+      case 'puff': put(0.12 + p.h * TALL * 2.8, p.r * TALL * 3.3, 0, 0, 0); r = 0.42; glow = 0.26; wide = 0.05; break;
+      case 'star': put(0.10 + p.h * TALL * 1.5, p.r * TALL * 1.75, 0, 0, 0); r = 0.42; glow = 0.24; wide = 0.06; break;
+      case 'tuft': put(0.20 + p.h * TALL * 2.4, 0, 0, 0, 0); r = 0.4; glow = 0.10; wide = 0.12; break;
+      case 'vine': {
+        const row = vineRow(p, w, now);
+        if (row < 0) return;
+        const lit = p.growing ? 1 : clamp01(1 - (now - (p.bloomAt ?? now)) / 2.5);
+        put(1, p.pts.length - 1, lit, p.growing || p.bloomAt == null ? 0 : (now - p.bloomAt) / 1.6, row);
+        r = 0.8; glow = 0.22 + 0.35 * lit; wide = 0.08;
+        const end = p.pts[p.pts.length - 1];
+        light.pool(w.x + (end[0] - p.x) * w.wide, w.z, 0.9, c, 0.40 * lit * left * Math.max(0.15, 1 - end[1] * 1.4));
+        break;
+      }
+    }
+    const up = p.type === 'vine' && !p.growing ? 1 : Math.min(1, age / 0.5);     // (letting go of a vine counts as its birth)
+    light.pool(w.x, w.z, r * (0.8 + 0.2 * up), c, (glow * ember + 0.30 * S * ember + 0.55 * fresh) * left * up, 0.30 * left * up);
+    light.shade(w.x, w.z, tall * up, wide * 1.5, 0.55 * left);
+  }
+
+  function vineRow(p, w, now) {
+    let row = rows.indexOf(p);
+    if (row < 0) { row = rows.indexOf(null); if (row < 0) return -1; rows[row] = p; p.sent = 0; }
+    p.kept = now;
+    if (p.sent !== p.pts.length) {
+      const a = plants.paths.image.data;
+      for (let i = p.sent; i < Math.min(p.pts.length, VINE_POINTS); i++) {
+        const k = (row * VINE_POINTS + i) * 4;
+        a[k] = (p.pts[i][0] - p.x) * w.wide; a[k + 1] = p.pts[i][1] * TALL * 1.15; a[k + 2] = 0.10 * Math.sin(i * 0.11 + p.seed * 9);
+      }
+      plants.paths.addUpdateRange((row * VINE_POINTS + p.sent) * 4, (Math.min(p.pts.length, VINE_POINTS) - p.sent) * 4);
+      p.sent = p.pts.length;
+      plants.paths.needsUpdate = true;
+    }
+    return row;
+  }
+
+  function update(s, now) {
+    // the shaders' clock: their numbers lose their fineness after an hour or two, so it starts again from
+    // nothing between songs, while there is no meadow to be seen jumping (the sky does, once in 50 minutes)
+    if (now - epoch > 3000 && s.show < 0.06) epoch = now;
+    const t = clock = now - epoch;
+    shared.uTime.value = t;
+    shared.uDawn.value = s.dawn;
+    shared.uPulse.value = s.pulse;
+    s.gusts.forEach((g, i) => shared.uGust.value[i].set(g.since, g.way, g.force));
+    plants.extra.uBeat.value = s.pulse;
+    grass.material.uniforms.uGrow.value = s.growth;
+    sparks.flies.uMany.value = 0.26 + 0.74 * s.growth;
+    sparks.flies.uKick.value = s.kick;
+
+    // a chord change washes light over the land; when the drums come back, a brighter one
+    if (s.chordGlow > chordWas + 0.2) { washAtTime = now; washBig = 1; }
+    chordWas = s.chordGlow;
+    if (s.rest && now >= s.rest.to && washBig !== 2) { washAtTime = now; washBig = 2; }
+    if (!s.rest && washBig === 2 && now - washAtTime > 4) washBig = 1;
+    const wk = (now - washAtTime) / (washBig === 2 ? 2.0 : 3.4);
+    shared.uWave.value.set(34 * (1 - wk) - 3, wk >= 0 && wk < 1 ? (washBig === 2 ? 1.1 : 0.34) * Math.min(1, wk * 6) * (1 - wk * 0.35) : 0, 0, 0);
+
+    // the aurora: always breathing, and a curtain for each player holding pads, choir or arp
+    const cu = sky.aurora.uniforms;
+    cu.uGlow.value = 0.44 + 0.10 * Math.sin(now * 0.23) + 0.30 * s.chordGlow + 0.05 * s.pulse;
+    let k = 0;
+    const many = [...s.players.values()].filter(p => (p.aur ?? 0) > 0.01);
+    const share = Math.min(1, 1.7 / Math.sqrt(many.length || 1));
+    for (const p of many.sort((a, b) => b.aur - a.aur)) {
+      if (k === CURTAINS) break;
+      const c = col(p.color);
+      cu.uCurtain.value[k].set(c.r, c.g, c.b, p.aur * share);
+      cu.uCurtainAt.value[k++] = p.home;
+    }
+    for (; k < CURTAINS; k++) cu.uCurtain.value[k].w = 0;
+
+    // the ring round the moon while the drums rest
+    const ring = sky.sky.uniforms.uRing.value;
+    if (s.rest && now > s.rest.from) {
+      const full = clamp01((now - s.rest.from) / (s.rest.to - s.rest.from)), after = Math.max(0, now - s.rest.to);
+      ring.set(full, after ? Math.max(0, 1 - after / 0.9) : clamp01((now - s.rest.from) / 0.6), after, 0);
+    } else ring.set(0, 0, 0, 0);
+
+    // the garden itself
+    light.begin();
+    plants.begin();
+    // what is being played now goes first, so if there were ever too much to light, that isn't what is missed
+    for (const pl of s.players.values()) { place(pl.home, 0.45, at); light.pool(at.x, at.z, 2.4, col(pl.color), 0.035 + 0.05 * s.pulse); }
+    for (const l of s.lights) {                       // a note just landed: a flare on the grass and a ring running out
+      const w = standing(l.p), c = col(l.color), a = (1 - l.t / 1.1) ** 2 * l.a;
+      light.pool(w.x, w.z, 1.15, c, 1.25 * a, 0, 0.55 * a);
+      light.ring(w.x, w.z, 0.35 + l.t * 2.3, 0.34, c, 0.55 * a, 0.75 * a);
+      if (!seenLights.has(l)) { seenLights.add(l); mote(l.p, l.a); }
+    }
+    for (const r of s.ripples) {
+      const q = r.t / 1.2, a = (1 - q) ** 1.5;
+      place(r.x, Math.min(1, r.z), at);
+      light.ring(at.x, at.z, 0.25 + 3.2 * r.size * (1 - (1 - q) ** 2), 0.30 + 0.35 * q, col(r.color), 1.15 * a * (0.5 + 0.5 * r.size), 1.35 * a * r.size);
+    }
+    if (s.kick > 0.02) { place(0.5, 0.8, at); light.pool(at.x, at.z, 9, white, s.kick * 0.022); }
+    const show = s.show;
+    for (let i = s.plants.length - 1; i >= 0; i--) plantInto(s.plants[i], now, s, show);      // near ones first, for the same reason
+    for (let i = 0; i < rows.length; i++) if (rows[i] && rows[i].kept !== now) rows[i] = null;
+    plants.end();
+    sparks.flush();
+    moveCamera(now);
+  }
+
+  function render() {
+    renderer.info.reset();
+    light.paint(renderer);
+    for (const u of [sky.view]) {
+      u.uInvView.value.copy(camera.matrixWorld);
+      u.uTan.value.set(1 / camera.projectionMatrix.elements[0], 1 / camera.projectionMatrix.elements[5]);
+    }
+    const lu = lake.material.uniforms;
+    lu.uSize.value.set(W, H);
+    aim.set(camera.position.x, camera.position.y, camera.position.z - 1e4).project(camera);
+    lu.uHorizon.value = aim.y * 0.5 + 0.5;
+    renderer.setRenderTarget(auroraTo);
+    renderer.render(sky.auroraScene, camera);
+    renderer.setRenderTarget(post.main);
+    renderer.setClearColor(0, 1);
+    renderer.clear(true, true, false);
+    renderer.render(scene, camera);
+    post.run(renderer, camera);
+  }
+  renderer.info.autoReset = false;
+
+  // ---- getting ready: shaders are compiled off this thread where the browser can, then everything is drawn
+  // once, a piece a frame, so the first real note finds it all in place ------------------------------------
+  let ready = false, compiled = false, step = 0, shown = 0;
+  fit();
+  camera.updateMatrixWorld();
+  const everything = new THREE.Scene();
+  for (const m of post.materials) { const q = new THREE.Mesh(post.quad.geometry, m); q.frustumCulled = false; everything.add(q); }
+  const kinds = Object.values(plants.kinds);
+  const world = [land, lake, trees, oldTree, banks, grass.group, sky.mesh, sparks.points, sparks.fireflies];
+  function prepare() {
+    ready = compiled = false;
+    step = 0;
+    rows.fill(null);                               // every vine sends its whole path again
+    for (const m of world) m.visible = true;
+    for (const k of kinds) k.mesh.visible = true;
+    Promise.all([renderer.compileAsync(scene, camera), renderer.compileAsync(sky.auroraScene, camera), renderer.compileAsync(everything, post.cam)])
+      .catch(e => console.warn('compile', e)).then(() => { compiled = true; });
+  }
+  prepare();
+  const tiny = post.main.clone();
+  tiny.setSize(16, 9);
+  function warm(s, now) {
+    if (!compiled) return;
+    const parts = [...world, ...kinds.map(k => k.mesh)];
+    update(s, now);
+    if (step < parts.length) {
+      for (const p of world) p.visible = false;
+      for (const k of kinds) k.mesh.visible = false;
+      parts[step].visible = true;
+      const kind = kinds.find(k => k.mesh === parts[step]);
+      if (kind) { kind.g.instanceCount = Math.max(1, kind.n); }
+      renderer.setRenderTarget(tiny);                // the same kind of target as the real one, so nothing is left to set up, but quick to fill
+      renderer.render(scene, camera);
+      step++;
+      return;
+    }
+    for (const p of world) p.visible = true;
+    post.final.uniforms.uShow.value = 0;
+    render();
+    ready = true;
+    shown = now;
+  }
+
+  let last = -1, frames = 0, lastScene = null;
+  const now_ = () => performance.now() / 1000;
+  let lost = false;
+  canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); lost = true; console.warn('the 3D picture was lost'); });
+  canvas.addEventListener('webglcontextrestored', () => { lost = false; prepare(); });      // everything has to be made again, a piece at a time
+
+  return {
+    burst, seed, blown, mode, card, renderer, scene, camera, post, shared, plants, grass, sky,
+    draw(s, now) {
+      if (lost || !innerWidth || !innerHeight) return;
+      if (ready && now - last < 1 / Q.fps - 0.002) return;      // a fast display needn't make the card work for frames nobody can tell apart
+      last = now; lastScene = s;
+      if (!ready) return warm(s, now);
+      settle(now);
+      post.final.uniforms.uShow.value = clamp01((now - shown) / 2.2) ** 1.5;
+      update(s, now);
+      render();
+      frames++;
+    },
+    get ready() { return ready; },
+    get frames() { return frames; },
+    get particles() { return sparks.alive(clock); },
+    get size() { return [W, H]; },
+    set scale(v) { scale = v; },
+    /** Hold the camera at `eye` looking at `to` (arrays), or let it go with null. */
+    hold(eye, to) { held = eye ? { eye, at: to } : null; },
+    /** Hold the camera close to the nearest plant of a kind, `far` away. */
+    closeUp(type, far = 1.5) {
+      const p = lastScene?.plants.filter(q => q.type === type && now_() - q.born > 1).sort((a, b) => b.z - a.z)[0];
+      if (!p) return false;
+      const s = standing(p), t = topOf(p);
+      held = { eye: [s.x - far * 0.35, s.y + t * 0.75 + 0.12, s.z + far], at: [s.x, s.y + t * 0.62, s.z] };
+      return true;
+    },
+  };
+}

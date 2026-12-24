@@ -9,7 +9,8 @@
     "test": "node --test --test-force-exit --test-timeout=20000 test/*.test.mjs",
     "e2e": "node tools/e2e.mjs",
     "test:all": "npm test && npm run e2e",
-    "beat-timing": "node tools/beat-timing.mjs"
+    "beat-timing": "node tools/beat-timing.mjs",
+    "frame-timing": "node tools/frame-timing.mjs"
   },
   "engines": {
     "node": ">=26"

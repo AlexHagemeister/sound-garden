@@ -2,6 +2,7 @@
 // garden should count the notes. Needs Google Chrome; starts its own server.
 //   npm run e2e        (screenshots go to $OUT, default /tmp: sg-screen.png, sg-phone.png, sg-seq.png,
 //                   and sg-rest.png, sg-rest-phone.png, sg-back.png for a song change)
+// ARGS='--use-angle=swiftshader --enable-unsafe-swiftshader' draws without a graphics card, as CI does.
 // URL=http://host:port points it at a running server instead. Exits 1 on any page error, or if
 // the taps grew no notes.
 
@@ -11,7 +12,7 @@ import { startServer } from './test-server.mjs';
 const own = process.env.URL ? null : await startServer();
 const B = process.env.URL ?? own.url;
 const OUT = process.env.OUT ?? '/tmp';
-const browser = await chromium.launch({ channel: 'chrome', args: ['--autoplay-policy=no-user-gesture-required'] });
+const browser = await chromium.launch({ channel: 'chrome', args: ['--autoplay-policy=no-user-gesture-required', ...(process.env.ARGS?.split(' ') ?? [])] });
 const errs = [];
 const screen = await browser.newPage({ viewport: { width: 1600, height: 900 } });
 screen.on('console', m => { if (m.type() === 'error') errs.push('screen: ' + m.text()); });
@@ -55,6 +56,10 @@ for (const [i, ph] of phones.entries()) {
 await screen.waitForTimeout(1500);
 const after = await frame.evaluate(() => ({ players: [...window.__sg.band.players.keys()].length, stats: window.__sg.garden.stats }));
 console.log('after', JSON.stringify(after));
+// the 3D picture is really being drawn: a black screen would pass everything else here
+const drawn = await frame.evaluate(() => { const v = window.__sg.view; return v && { mode: v.mode, size: v.size, ready: v.ready, frames: v.frames }; });
+console.log('picture', JSON.stringify(drawn));
+if (!(drawn?.frames > 0)) errs.push('the 3D picture never drew a frame');
 const chord = await phones[0].frames().find(f => f.url().includes('controller.html')).textContent('#chord');
 console.log('phone0 chord bar:', chord);
 // the drum sequencer: phone 1 picks drums, switches to Sequence, paints a beat; the screen should play it
