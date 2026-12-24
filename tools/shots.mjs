@@ -4,6 +4,7 @@
 // (several kinds share one page, which is much quicker)
 // e.g. node tools/shots.mjs /tmp/look 'demo|demo&seed=3|12,20' 'bell|seed=3|9|0.4,0.9,2.6|0,0.6,0'
 // Shots run side by side, three at a time. SIZE=1920x1080 by default; DPR=2 for a retina screen.
+// CLEAN=1 leaves out the words and the QR code.
 import fs from 'node:fs';
 import { chromium } from 'playwright';
 import { startServer } from './test-server.mjs';
@@ -23,6 +24,11 @@ async function shoot(job) {
   const t0 = Date.now();
   const frame = page.frames().find(f => f.url().includes('/game/index.html'));
   await page.mouse.click(width / 2, height / 2);
+  if (process.env.CLEAN) {
+    await page.evaluate(() => document.getElementById('qr').classList.add('hide'));
+    await frame.waitForFunction(() => window.__sg);
+    await frame.evaluate(() => { window.__sg.garden.hud = false; });
+  }
   if (eye && !eye.includes(',')) {
     await page.waitForTimeout(Math.max(0, Number(times) * 1000 - (Date.now() - t0)));
     for (const kind of eye.split('+')) {

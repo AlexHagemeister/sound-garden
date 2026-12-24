@@ -147,6 +147,7 @@ public/game/         the game (from vibenight, nearly unchanged)
     view.js          puts it together: quality, camera, and turning the garden's state into numbers each frame
     common.js        where a place in the meadow is in the world; the night air, wind and light every shader shares
     sky.js land.js grass.js plants.js sparks.js   the parts of the scene
+    plants/          one file for each kind of plant (its shape and its two shaders), and kit.js, what they share
     lightmap.js      what glows and what is shaded, seen from above; grass, ground and mist read it
     post.js          mist, bloom, and the final grade
   controller.html    the phone interface (instrument picker, pads, XY surfaces)

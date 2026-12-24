@@ -1,0 +1,137 @@
+// What every kind of plant is built with: a shape builder, and the shader pieces its two shaders may use.
+import * as THREE from 'three';
+import { GLSL } from '../common.js';
+
+// ---- building shapes ---------------------------------------------------------------------------
+// Every vertex carries where it is on its own part (position), and aP = which part, how far along the
+// stem that part sits, which copy it is, and one spare number. The kind's shader puts it in place.
+export class Shape {
+  p = []; n = []; a = []; uv = []; ix = [];
+  vert(x, y, z, part, t, k, w, u, v) { this.p.push(x, y, z); this.n.push(0, 0, 0); this.a.push(part, t, k, w); this.uv.push(u, v); return this.p.length / 3 - 1; }
+  sheet(nu, nv, at) {              // a grid of (nu+1) × (nv+1) points
+    const s = this.p.length / 3;
+    for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) this.vert(...at(i / nu, j / nv));
+    for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const a = s + j * (nu + 1) + i, b = a + 1, c = a + nu + 1, d = c + 1; this.ix.push(a, c, b, b, c, d); }
+    return this;
+  }
+  /** Turned on a lathe: profile gives [radius, height] for v from 0 to 1. */
+  lathe(nu, nv, part, t, k, w, profile) {
+    return this.sheet(nu, nv, (u, v) => { const a = u * Math.PI * 2, [r, y] = profile(v, a); return [Math.cos(a) * r, y, Math.sin(a) * r, part, t, k, w, u, v]; });
+  }
+  tube(nu, nv, part, k = 0, w = 0) { return this.sheet(nu, nv, (u, v) => { const a = u * Math.PI * 2; return [Math.cos(a), 0, Math.sin(a), part, v, k, w, u, v]; }); }
+  /** A flat petal or leaf: x across (-1..1), y along (0..1); the shader gives it its form. */
+  blade(nu, nv, part, t, k, w) { return this.sheet(nu, nv, (u, v) => [u * 2 - 1, v, 0, part, t, k, w, u, v]); }
+  ball(nu, nv, part, t, k, w, r = 1) { return this.lathe(nu, nv, part, t, k, w, v => [Math.sin(v * Math.PI) * r, -Math.cos(v * Math.PI) * r]); }
+  geometry() {
+    const g = new THREE.InstancedBufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(this.p), 3));
+    g.setAttribute('aP', new THREE.BufferAttribute(new Float32Array(this.a), 4));
+    g.setAttribute('aUv', new THREE.BufferAttribute(new Float32Array(this.uv), 2));
+    g.setIndex(this.ix);
+    return g;
+  }
+}
+
+// ---- shader pieces every kind uses ----------------------------------------------------------------
+export const VERT = /* glsl */`
+in vec4 aP; in vec2 aUv;
+in vec4 iPos;     // foot, turn
+in vec4 iCol;     // colour, seed
+in vec4 iA;       // height, age in seconds, how much of it is left (1 to 0), flash
+in vec4 iB;       // the kind's own numbers
+out vec3 vP, vN, vCol; out vec2 vUv; out vec4 vM; out vec2 vLit;   // vLit: how alight it is, how pale; vM: material, glow, how thin it is, shade
+#define PART(n) (abs(aP.x - float(n)) < 0.5)
+float seed, H, age;
+float rnd(float n) { return hash1(seed * 57.0 + n * 3.7); }
+float ease(float t) { t = sat(t); return 1.0 - pow(1.0 - t, 3.0); }
+float pop(float t) { t = sat(t) - 1.0; return t * t * (2.7 * t + 1.7) + 1.0; }      // grows a touch past its size and settles
+mat3 stand(vec3 up) { vec3 x = normalize(cross(abs(up.y) > 0.95 ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0), up)); return mat3(x, up, cross(x, up)); }
+mat3 rotY(float a) { float c = cos(a), s = sin(a); return mat3(c, 0.0, -s, 0.0, 1.0, 0.0, s, 0.0, c); }
+mat3 rotX(float a) { float c = cos(a), s = sin(a); return mat3(1.0, 0.0, 0.0, 0.0, c, s, 0.0, -s, c); }
+mat3 rotZ(float a) { float c = cos(a), s = sin(a); return mat3(c, s, 0.0, -s, c, 0.0, 0.0, 0.0, 1.0); }
+struct Pt { vec3 p; vec3 n; };
+// A leaf from the ground, arching over: turned to phi, len long, wide across. lift: how upright.
+Pt leafAt(float across, float v, float phi, float len, float wide, float lift, float fold) {
+  vec3 out_ = vec3(cos(phi), 0.0, sin(phi)), sideways = vec3(-sin(phi), 0.0, cos(phi));
+  float r = mix(0.45, 0.95, 1.0 - lift), u = mix(0.65, 1.12, lift);
+  vec3 c = out_ * len * r * (0.35 * v + 0.65 * v * v) + vec3(0.0, len * u * (v - 0.48 * v * v), 0.0);
+  vec3 T = normalize(out_ * r * (0.35 + 1.3 * v) + vec3(0.0, u * (1.0 - 0.96 * v), 0.0));
+  float w = wide * pow(sin(PI * pow(v * 0.97 + 0.015, 0.72)), 0.85);
+  vec3 N = normalize(cross(sideways, T));
+  Pt o; o.p = c + sideways * across * w + N * abs(across) * w * fold;
+  o.n = normalize(N - sideways * sign(across) * fold * smoothstep(0.0, 0.3, abs(across)));
+  return o;
+}
+// A petal from a flower's middle: opened by \`open\` (0 closed upright, PI/2 flat), curling further by curl.
+Pt petalAt(float across, float v, float phi, float len, float w, float open, float curl, float cup) {
+  float a = open + curl * v;
+  float am = open + curl * v * 0.5;
+  vec3 out_ = vec3(cos(phi), 0.0, sin(phi)), sideways = vec3(-sin(phi), 0.0, cos(phi));
+  vec3 along = out_ * sin(am) + vec3(0.0, cos(am), 0.0);
+  vec3 N = normalize(out_ * -cos(a) + vec3(0.0, sin(a), 0.0));
+  Pt o; o.p = along * v * len + sideways * across * w + N * across * across * w * cup;
+  o.n = normalize(N - sideways * across * cup * 1.4);
+  return o;
+}
+`;
+export const MAIN = /* glsl */`
+void main() {
+  float wild = step(1.0, iCol.a);                 // nobody's plant: the meadow's own
+  seed = fract(iCol.a); H = iA.x; age = iA.y;
+  vCol = iCol.rgb; vUv = aUv; vM = vec4(0.0, 0.0, 0.0, 1.0);
+  Pt q; q.p = vec3(0.0); q.n = vec3(0.0, 1.0, 0.0);
+  form(q);
+  float gone = iA.z, fold = ease(gone * 1.6);
+  q.p *= mix(0.02, 1.0, fold);
+  mat3 turn = rotY(iPos.w);
+  vec3 p = turn * q.p, n = turn * q.n;
+  float reach = max(H, 0.12), up = max(p.y, 0.0) / reach;
+  vec2 w = windAt(iPos.xyz) * 0.34 + pushAt(iPos.xyz) * 0.30;
+  w += 0.018 * vec2(sin(uTime * 0.9 + seed * 40.0), cos(uTime * 0.7 + seed * 23.0));
+  w *= SWAY;
+  p.xz += w * up * up * reach;
+  p.y -= dot(w, w) * up * up * reach * 0.4;
+  vP = p + iPos.xyz; vN = n;
+  // Just played, a plant blazes; in a few seconds it settles to embers. The meadow's own only glimmer.
+  float lit = mix(0.40 + 0.75 * exp(-age * 0.42), 0.20 + 0.55 * exp(-age * 0.6), wild) + 0.85 * iA.w;
+  vM.y *= gone * lit; vLit = vec2(lit, mix(1.0, 0.62, wild));
+  gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0);
+}`;
+export const FRAG = GLSL + /* glsl */`
+in vec3 vP, vN, vCol; in vec2 vUv; in vec4 vM; in vec2 vLit; out vec4 o;
+uniform float uDim;
+SURFACE
+void main() {
+  vec3 v = normalize(uEye - vP), n = normalize(vN);
+  bool back = dot(n, v) < 0.0;
+  if (back) n = -n;
+  vec3 alb = vec3(0.0), emit = vec3(0.0); float thin = vM.z, gloss = 0.25;
+  surface(alb, emit, thin, gloss, n, v, back);
+  alb *= 0.50 * vLit.y;
+  vec4 g = glowAt(vP);
+  float high = sat((vP.y + 0.1) * 1.4);
+  float shade = 1.0 - 0.45 * g.a * (1.0 - high);
+  float moon = pow(sat(dot(n, uMoonDir) * 0.62 + 0.38), 1.6);
+  float through = pow(sat(dot(-n, uMoonDir) * 0.6 + 0.4), 2.0) * thin * (0.7 + 1.5 * pow(sat(dot(-v, uMoonDir)), 4.0));
+  vec3 h = normalize(v + uMoonDir);
+  float spec = pow(sat(dot(n, h)), 34.0) * gloss;
+  float rim = pow(1.0 - sat(dot(n, v)), 2.6) * sat(dot(n, uMoonDir) * 0.9 + 0.55);
+  float occ = vM.w;
+  vec3 c = alb * MOONLIGHT * (moon * 1.25 + through * 1.9) * shade * occ;
+  c += alb * vec3(0.10, 0.17, 0.32) * (0.50 + 0.50 * n.y) * occ;
+  c += (alb + 0.02) * g.rgb * 1.5 * exp(-max(vP.y, 0.0) * 1.7) * (0.55 - 0.45 * n.y);        // light coming up off the grass
+  c += MOONLIGHT * (spec * 0.55 + rim * 0.34 * (0.5 + gloss)) * shade * occ;
+  c += emit;
+  c += uWaveCol * washAt(vP) * 0.16 * (alb * 2.0 + 0.12);
+  o = vec4(haze(c * uDim, vP), 1.0);
+}`;
+export const LEAFY = /* glsl */`
+vec3 green(float t) { return mix(vec3(0.010, 0.040, 0.022), mix(vec3(0.045, 0.125, 0.062), vCol, 0.08), t); }
+void leafSurface(inout vec3 alb, inout float thin, inout float gloss, inout vec3 n) {
+  float x = abs(vUv.x * 2.0 - 1.0);
+  float rib = smoothstep(0.10, 0.0, x), vein = smoothstep(0.80, 1.0, sin((vUv.y * 13.0 - x * 2.6) * PI * 2.0) * 0.5 + 0.5) * smoothstep(0.02, 0.2, x);
+  alb = green(0.45 + 0.55 * vUv.y) * (1.0 + 0.7 * rib + 0.28 * vein);
+  thin = 0.8; gloss = 0.5;
+}
+`;
+
