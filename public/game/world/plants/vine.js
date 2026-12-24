@@ -10,9 +10,9 @@ export default {
     const s = new Shape();
     s.tube(4, 78, 0);
     for (let k = 0; k < LEAVES; k++) s.blade(4, 7, 1, (k * 3.5 + 2) / 80, k, 0);
-    for (let k = 0; k < FLOWERS; k++) { s.sheet(20, 6, (u, v) => [0, 0, 0, 2, (k * 9 + 7) / 80, k, 0, u, v]); s.tube(3, 2, 3, (k * 9 + 7) / 80, k); }
+    for (let k = 0; k < FLOWERS; k++) { s.sheet(20, 6, (u, v) => [0, 0, 0, 2, (k * 9 + 7) / 80, k, 0, u, v]); s.tube(3, 2, 3, k); }
     s.sheet(20, 8, (u, v) => [0, 0, 0, 2, 1, FLOWERS, 1, u, v]);     // the one at the tip
-    for (let k = 0; k < THREADS; k++) s.tube(3, 14, 5, (k * 10 + 5) / 80, k);
+    for (let k = 0; k < THREADS; k++) s.tube(3, 14, 5, k);
     s.ball(7, 5, 4, 0, 0, 0);
     return s;
   },
@@ -23,8 +23,11 @@ float px() { return 2.0 * distance(uEye, iPos.xyz) / (projectionMatrix[1][1] * 1
 vec3 nz(vec3 a) { return a / max(length(a), 1e-6); }
 vec3 path(float i) {
   i = clamp(i, 0.0, iB.x);
-  float a = floor(i), f = i - a;
-  vec3 p = mix(texelFetch(uPaths, ivec2(int(a), int(iB.w)), 0).xyz, texelFetch(uPaths, ivec2(int(min(a + 1.0, iB.x)), int(iB.w)), 0).xyz, f);
+  float a = floor(i + 0.5), f = i - a;                            // a soft curve through the points, so a sharp turn of the finger still bends
+  int row = int(iB.w);
+  vec3 p = texelFetch(uPaths, ivec2(int(max(a - 1.0, 0.0)), row), 0).xyz * 0.5 * (0.5 - f) * (0.5 - f)
+    + texelFetch(uPaths, ivec2(int(a), row), 0).xyz * (0.75 - f * f)
+    + texelFetch(uPaths, ivec2(int(min(a + 1.0, iB.x)), row), 0).xyz * 0.5 * (0.5 + f) * (0.5 + f);
   float s = i * 0.30 + seed * 20.0, r = 0.062 * smoothstep(0.0, 14.0, i);
   return p + vec3(cos(s) * r, 0.0, sin(s) * r * 1.5);
 }
@@ -66,10 +69,10 @@ void form(inout Pt q) {
   q.p = c + b + q.n * max(0.0017 * (1.0 - 0.4 * t), 0.6 * px()); vM = vec4(5.0, 0.30 + 0.6 * tip * iB.y, 0.0, 1.0); return;
   }
   if (PART(1)) {      // heart-shaped, on a short stalk: folded shut at first, then it opens and droops
-  float s = max((position.y * 7.0 - 1.0) / 6.0, 0.0), x = position.x, L = (0.062 + 0.034 * rnd(5.0 + aP.z)) * g * mix(1.0, 0.65, tip);
+  float s = max((position.y * 7.0 - 1.0) / 6.0, 0.0), x = position.x, L = (0.052 + 0.032 * rnd(5.0 + aP.z)) * g * mix(1.0, 0.65, tip);
   vec3 o_ = nz(vec3(cos(a), 0.0, sin(a)) + us * 0.35), sd = vec3(-o_.z, 0.0, o_.x), up = vec3(0.0, 1.0, 0.0);
   float w = L * 0.62 * pow(max(sin(PI * min(pow(s, 0.52), 0.999)), 0.0), 0.80) + 0.0016 * g;
-  float along = s - 0.30 * abs(x) * (1.0 - s) * (1.0 - s) * smoothstep(0.0, 0.10, s), fold_ = mix(1.6, 0.35, there);
+  float along = s - 0.52 * x * x * (1.0 - s) * (1.0 - s) * smoothstep(0.0, 0.10, s), fold_ = mix(1.6, 0.35, there);
   float down = 0.25 + 1.0 * s;
   q.p = c + (o_ * 0.55 + up * 0.55) * L * min(position.y * 7.0, 1.0) + (o_ * along * (1.0 - 0.15 * down) - up * (0.30 * s + 0.62 * s * s)) * L + sd * x * w * cos(fold_) + (up + o_ * 0.4) * abs(x) * w * sin(fold_);
   q.n = nz(up * 0.85 + o_ * (0.25 + 0.8 * s) - sd * sign(x) * sin(fold_) * smoothstep(0.0, 0.4, abs(x)));
@@ -82,11 +85,12 @@ void form(inout Pt q) {
   vec3 look = last ? nz(vec3(0.0, 0.35, 0.0) + T * 0.25 + us) : nz(vec3(cos(a), 0.35, sin(a)) + us * 0.9);
   mat3 R = stand(look);
   vec3 foot = c + (last ? vec3(0.0) : look * 0.024 * bud - vec3(0.0, 0.004, 0.0));
-  if (PART(3)) { q.n = R * vec3(position.x, 0.0, position.z); q.p = mix(c, foot + look * size * 0.25, aUv.y) + q.n * mix(0.0016, 0.085 * size, aUv.y * aUv.y); vM = vec4(0.0, 0.05, 0.2, 1.0); return; }
+  if (PART(3)) { q.n = R * vec3(position.x, 0.0, position.z); q.p = mix(c, foot + look * size * 0.03, aUv.y) + q.n * mix(0.0016, 0.070 * size, aUv.y * aUv.y); vM = vec4(0.0, 0.05, 0.2, 1.0); return; }
   open = sat(open) + max(open - 1.0, 0.0);
   float an = aUv.x * 2.0 * PI, v = aUv.y, dv = v > 0.9 ? -0.03 : 0.03;
   vec3 P = trumpet(an, v, open);
   vec3 N = nz(cross(trumpet(an, v + dv, open) * sign(dv) - P * sign(dv), trumpet(an + 0.06, v, open) - trumpet(an - 0.06, v, open)));
+  if (v < 0.01) N = vec3(0.0, -1.0, 0.0);
   q.p = foot + R * P * size; q.n = R * N; vM = vec4(2.0, 0.25 + 0.75 * sat(open), 1.0, 1.0);
 }`,
   frag: LEAFY + /* glsl */`
@@ -111,6 +115,8 @@ void surface(inout vec3 alb, inout vec3 emit, inout float thin, inout float glos
   float throat = exp(-max(t - 0.25, 0.0) * 5.0);
   if (back) emit = mix(deep, mix(vCol, vec3(1.0, 0.85, 0.55), 0.45), throat) * (0.10 + 2.6 * throat + 0.95 * pleat * (1.0 - 0.6 * t) + 0.14 * veins);
   else emit = deep * (0.05 + 0.50 * smoothstep(0.1, 0.5, t) * (1.0 - t)) * (1.0 + pleat);
-  emit = (emit + vCol * 0.30 * smoothstep(0.93, 1.0, t)) * beat * vM.y;
+  float own = step(vLit.y, 0.8);                                     // the meadow's own are paler and dimmer, so they need more
+  alb *= 1.0 + 1.3 * own;
+  emit = (1.0 + 0.9 * own) * (emit + vCol * 0.30 * smoothstep(0.93, 1.0, t)) * beat * vM.y;
 }`,
 };

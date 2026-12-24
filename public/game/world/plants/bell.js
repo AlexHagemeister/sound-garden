@@ -75,7 +75,7 @@ void form(inout Pt q) {
   if (PART(4)) {
   float t = aP.y;
   vec3 b = away * L * 0.75 * (1.0 - (1.0 - t) * (1.0 - t)) + vec3(0.0, L * (0.35 * t - 1.10 * t * t), 0.0);
-  q.n = vec3(position.x, 0.0, position.z); q.p = across * (c + b + q.n * max(0.0022, 0.65 * px()) * step(0.01, swell)); q.n = across * q.n;
+  q.n = stand(nz(away * 1.5 * (1.0 - t) + vec3(0.0, 0.35 - 2.2 * t, 0.0))) * vec3(position.x, 0.0, position.z); q.p = across * (c + b + q.n * max(0.0022, 0.65 * px()) * step(0.01, swell)); q.n = across * q.n;
   vM = vec4(0.0, 0.0, 0.2, 1.0); return;
   }
   vec3 top_ = c + hang;
@@ -129,6 +129,9 @@ void surface(inout vec3 alb, inout vec3 emit, inout float thin, inout float glos
   emit = mix(deep, mix(vCol, vec3(1.0, 0.9, 0.75), 0.18), through_ * face_) * (0.03 + 1.45 * through_ * through_ * (0.12 + 0.88 * face_ * face_ * face_)) * (1.0 - 0.55 * rib - 0.30 * veins) * (0.75 + 0.5 * grain);
   }
   emit += vCol * 0.40 * smoothstep(0.93, 1.0, t);                    // the lip catches it
-  emit *= beat * vM.y * (0.35 + 0.65 * vIn);
+  float own = step(vLit.y, 0.8);                                     // the meadow's own are paler and dimmer, so they need more
+  alb *= 1.0 + 1.3 * own;
+  emit *= (1.0 + 0.9 * own) * beat * vM.y * (0.35 + 0.65 * vIn);
+  emit /= 1.0 + 0.40 * max(emit.r, max(emit.g, emit.b));               // at its brightest it keeps its colour
 }`,
 };

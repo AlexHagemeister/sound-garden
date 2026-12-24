@@ -102,5 +102,7 @@ void surface(inout vec3 alb, inout vec3 emit, inout float thin, inout float glos
   // light runs out from the heart along the pleats and is spent before the tip
   float run = exp(-max(t - 0.08, 0.0) * 4.6);
   emit = deep * (0.07 + 4.2 * run * (0.30 + 0.70 * lines) * (1.0 - 0.45 * x) + 0.14 * smoothstep(0.8, 1.0, t)) * (0.8 + 0.4 * id) * (back ? 0.55 : 1.0) * beat * vM.y;
+  float own = step(vLit.y, 0.8);                                     // the meadow's own are paler and dimmer, so they need more
+  alb *= 1.0 + 1.3 * own; emit *= 1.0 + 0.9 * own;
 }`,
 };
