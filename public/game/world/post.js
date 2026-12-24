@@ -77,11 +77,12 @@ void main() {
   o = vec4(mix(textureLod(uBase, vUv, 0.0).rgb, c / 16.0, uK), 1.0);
 }`);
   const final = make({
-    uScene: { value: main.texture }, uFog: { value: fog.texture }, uBloom: { value: null }, uFogPx: { value: new THREE.Vector2() }, uMist: { value: mist ? 1 : 0 },
+    uScene: { value: main.texture }, uFog: { value: fog.texture }, uBloom: { value: null }, uFogPx: { value: new THREE.Vector2() }, uDepth: { value: main.depthTexture }, uClip: mistMat.uniforms.uClip, uMist: { value: mist ? 1 : 0 },
     uBloomK: { value: bloom ? 0.13 : 0 }, uExposure: { value: 1.55 }, uShow: { value: 1 }, uTime: shared.uTime, uAspect: { value: 1.78 },
   }, /* glsl */`
 in vec2 vUv; out vec4 o;
-uniform sampler2D uScene, uFog, uBloom; uniform vec2 uFogPx; uniform float uMist, uBloomK, uExposure, uShow, uTime, uAspect;
+uniform sampler2D uScene, uFog, uBloom, uDepth; uniform vec2 uFogPx, uClip;
+float far_(vec2 uv) { return uClip.x * uClip.y / (uClip.y - textureLod(uDepth, uv, 0.0).r * (uClip.y - uClip.x)); } uniform float uMist, uBloomK, uExposure, uShow, uTime, uAspect;
 // the ACES film curve (Stephen Hill's fit): bright colours run to white the way they do on film
 vec3 film(vec3 c) {
   c = mat3(0.59719, 0.07600, 0.02840, 0.35458, 0.90834, 0.13383, 0.04823, 0.01566, 0.83777) * c;
@@ -92,7 +93,16 @@ float grain(vec2 p) { vec3 a = fract(vec3(p.xyx) * 0.1031); a += dot(a, a.yzx + 
 void main() {
   vec3 c = textureLod(uScene, vUv, 0.0).rgb;
   if (uMist > 0.5) {
-    vec4 f = (textureLod(uFog, vUv + uFogPx * vec2(-0.75, -0.25), 0.0) + textureLod(uFog, vUv + uFogPx * vec2(0.25, -0.75), 0.0) + textureLod(uFog, vUv + uFogPx * vec2(0.75, 0.25), 0.0) + textureLod(uFog, vUv + uFogPx * vec2(-0.25, 0.75), 0.0)) * 0.25;
+    // the mist is worked out for one pixel in nine: each takes it from the neighbours that are as far away as it
+    // is, or the mist behind a thin stem would be laid over the stem
+    float here = 1.0 / far_(vUv), all = 0.0; vec4 f = vec4(0.0);
+    vec2 mid = (floor(vUv / uFogPx) + 0.5) * uFogPx;
+    for (float y = -1.0; y < 1.5; y++) for (float x = -1.0; x < 1.5; x++) {
+      vec2 at = mid + vec2(x, y) * uFogPx, off = (at - vUv) / uFogPx;
+      float k = exp(-dot(off, off) * 0.9) / (0.004 + abs(1.0 / far_(at) - here) * 2.0);
+      f += textureLod(uFog, at, 0.0) * k; all += k;
+    }
+    f /= all;
     c = c * f.a + f.rgb;
   }
   if (uBloomK > 0.0) c = mix(c, textureLod(uBloom, vUv, 0.0).rgb, uBloomK);
