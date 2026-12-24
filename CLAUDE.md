@@ -15,6 +15,27 @@ Built for play and tinkering, not production. It's a sandbox: Alex tries several
 directions at once, and main is the version that always works for a room (see
 "Experiments" under "How work happens").
 
+## This branch: exp/immersive
+
+A rebuild of the visuals as a real-time 3D version of the same scene, then a phone interface to match.
+**Read `docs/art-direction.md` after every compaction and before every milestone.** It holds the look and
+Alex's words. The fixed limits:
+
+- The sounds and the music scheme stay as they are (`audio.js`, `band.js`, `music.js`, `song.js`), unless
+  timing needs a change; then the PR says why.
+- Music timing holds under full visual load. `band.tick()` shares the drawing thread and has about 0.2 s of
+  lookahead, so one long frame makes notes late and an agent can't hear it. Build every geometry, texture and
+  shader at load; a note may only write numbers into buffers that already exist. Measure with a full `?demo` room.
+- Joining stays one scan. Every note grows something in its player's colour. The player list, chord display,
+  song countdown and QR code keep working.
+- 60 fps at 1080p on an M1 Pro, scaling resolution on bigger displays. Trust no frame rate until the renderer
+  string names the Apple GPU.
+- Phones stay light and instant. They load over plain `http` on the LAN, so no WebGPU, and iPhone Safari must work.
+- No build step, and it works offline. Open-source npm code is fine: what the browser needs is vendored under
+  `public/` with its licence file. Art is procedural. List any asset worth downloading for Alex; don't download it.
+- `main` is off limits: Alex decides what graduates. Ports 8370 and 8372 are his; never test on them.
+- CI has no GPU, so a low-quality mode has to run there. Never loosen the e2e timing checks to pass.
+
 ## Run and check
 
 ```bash

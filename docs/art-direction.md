@@ -1,0 +1,43 @@
+# Art direction: the immersive garden
+
+A brief, not a status file. What was tried and what lost lives in commits and PR bodies.
+
+## What Alex asked for (his words, 2026-12-24)
+
+> i like the core aspects of how it sounds and functions, so can leave the music generation scheme
+> and sounds alone for now. but the visualizations, both the garden on screen and the user
+> interface. id like to see what can be done by just throwing a fuckton of agent build time, like
+> just let it build all day pretty much. would love to get something thats just absolutely
+> stunning. we can depart from the current lo-fi aesthetic and go to something more immersive and
+> visually breathtaking, using whatever tools the agent wants. though, it does still have to
+> actually run in the browser. but ive seen people build full hi def 3d games in browser with opus
+> 5.6 so i know its doable.
+
+> i like the general scene weve got going on right now. would be good to add other scenes too later
+> maybe but im thinking starting with one.
+
+## The look
+
+The same moonlit meadow, in real 3D: night sky, hills, aurora, fireflies, bellflowers, ferns,
+mushrooms, lantern lilies, daisies. Cinematic and a little magical, not strictly photoreal. It
+should feel as if the old scene was always a sketch of this one.
+
+- Dense grass moving in the wind, and hills with real depth behind it.
+- Moonlight through drifting mist. The moon hangs upper right, as it always has.
+- A rich aurora. A player holding pads, choir or arp adds a curtain in their colour.
+- Plants that light the grass around them, hold up in close-up, and each grow in their own way.
+- A slow camera drift, with subtle moves on song changes.
+- Notes, chords and drums visibly travel through the world. They don't only spawn plants.
+- Beautiful when nobody is playing.
+- The phone belongs to the same world, and stays light and instantly responsive.
+
+One scene. No scene-switching system.
+
+## What done means
+
+Someone walking into the room stops and looks. A still from any moment could be a poster. Nobody
+who plays a note has to be told which plant was theirs. The music never stumbles for the picture.
+
+## Alex's later notes
+
+(Add each one here, with its date.)
