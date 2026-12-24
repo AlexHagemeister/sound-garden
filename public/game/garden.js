@@ -59,7 +59,7 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, wind = 1,
   let rest = null;                      // { from, to } while a new song's drum loops rest (ring round the moon, sprouting meadow), then the wave
 
   // ---- geometry -------------------------------------------------------------
-  const homeOf = index => 0.1 + 0.8 * ((0.5 + index * 0.618034) % 1);
+  const homeOf = index => 0.09 + 0.77 * ((0.5 + index * 0.618034) % 1);
   const gauss = () => (rng() + rng() + rng() - 1.5) / 1.5;
 
   // ---- plants -------------------------------------------------------------------------
@@ -96,12 +96,25 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, wind = 1,
     const pl = pid != null ? players.get(pid) : null;
     if (pl) pl.home = clamp(pl.home + (rng() - 0.5) * 0.012, 0.06, 0.94);   // patches wander, so the garden fills
     if (!pl) return { ...wild(), color: MOON[Math.floor(rng() * MOON.length)] };
-    const x = pl.home + gauss() * 0.11;
-    const z = 0.12 + rng() * 0.88;
-    return { x, z, color: pl.color };
+    return { ...roomy(() => ({ x: pl.home + gauss() * 0.13, z: 0.10 + rng() * 0.90 })), color: pl.color };
+  }
+  // Of a few places, the one with the most room round it, so a crowd stays separate plants. A lane of open grass is
+  // left through the meadow, from the middle of the near edge to the lake, for the eye to walk down.
+  function roomy(pick) {
+    let best = null, most = -1;
+    for (let i = 0; i < 6; i++) {
+      const s = pick(), lane = 0.635 + 0.10 * (1 - s.z), wide = 0.035 + 0.030 * s.z, off = s.x - lane;
+      if (Math.abs(off) < wide) s.x = lane + (off < 0 ? -1 : 1) * (wide + 0.02 * rng());
+      s.x = clamp(s.x, 0.03, 0.97);
+      let room = 1;
+      for (const p of plants) room = Math.min(room, ((p.x - s.x) * 5) ** 2 + ((p.z - s.z) * 1.6) ** 2);
+      if (room > most) { most = room; best = s; }
+    }
+    return best;
   }
   // The meadow's own plants stand in drifts, with open grass between, and a stray here and there.
-  function wild() {
+  function wild() { return roomy(wander); }
+  function wander() {
     if (rng() < 0.18) return { x: 0.03 + rng() * 0.94, z: 0.1 + rng() * 0.9 };
     const d = drifts[Math.floor(rng() * drifts.length)];
     return { x: clamp(d.x + gauss() * d.wide, 0.03, 0.97), z: clamp(d.z + gauss() * d.deep, 0.05, 1) };

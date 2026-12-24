@@ -13,7 +13,7 @@ void main() {
 }`;
 const additive = { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor };
 
-export const POLLEN = 0, SEED = 1;
+export const POLLEN = 0, SEED = 1, RISE = 2;
 
 export function createSparks(shared, { max = 8192, flies = 170, rng }) {
   const px = { value: 1080 };
@@ -40,6 +40,12 @@ void main() {
     p += aVel.xyz * s; p.y -= 0.30 * t * t * 0.5;
     p.xz += windAt(p).xy * t * 0.35;
     a = min(1.0, t * 14.0) * (1.0 - k) * (0.65 + 0.35 * sin(t * 19.0 + ph));
+  } else if (aKind.x > 1.5) {     // the end of a song: up off the meadow, gathering into one river that bends towards the moon
+    float e = k * k * (3.0 - 2.0 * k), lane = (aKind.y - 0.5) * (1.0 + 3.0 * e) + 0.6 * sin(k * 7.0 + ph * 3.0);
+    vec3 mid = vec3(-1.5 + lane * 1.4, 4.4 + 1.4 * sin(ph * 5.0), -11.0 + lane), end = uEye + normalize(uMoonDir) * 58.0 + vec3(lane * 1.6, lane * 0.9, 0.0);
+    p = mix(mix(p, mid, e), mix(mid, end, e), e);
+    p.x += sin(t * 1.3 + ph * 2.0) * 0.25 * k; p.y += cos(t * 1.1 + ph * 4.0) * 0.18 * k;
+    a = smoothstep(0.0, 0.05, k) * smoothstep(1.0, 0.80, k) * (0.65 + 0.35 * sin(t * 3.0 + ph * 7.0)); size *= 1.0 + 2.6 * e;
   } else {                       // a seed: drifts up and away, turning
     p += aVel.xyz * t; p.x += sin(t * 1.5 + ph) * 0.10 * t * 0.5; p.z += cos(t * 1.2 + ph) * 0.07 * t * 0.5;
     p.xz += windAt(p).xy * t * 0.22;

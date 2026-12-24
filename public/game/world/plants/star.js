@@ -73,10 +73,10 @@ void surface(inout vec3 alb, inout vec3 emit, inout float thin, inout float glos
   float x = abs(vUv.x * 2.0 - 1.0), t = vUv.y, tone = hash1(vWhich + 3.3);
   float soft = sat(1.4 - fwidth(vUv.x) * 8.0);
   float rib = smoothstep(0.16, 0.0, x), veins = smoothstep(0.6, 1.0, cos((x * 2.2 - t * 2.6) * 2.0 * PI)) * soft;
-  alb = deep * mix(0.35, 0.80, smoothstep(0.1, 0.8, t)) * (0.8 + 0.3 * tone) * (1.0 - 0.25 * veins);
+  alb = deep * mix(0.20, 0.50, smoothstep(0.1, 0.8, t)) * (0.8 + 0.3 * tone) * (1.0 - 0.25 * veins);
   thin = 0.45; gloss = 0.30;
   // the heart's light spills along the keel and fades out before the edge
-  emit = deep * (0.16 + (2.8 * exp(-t * 3.2) + 0.9 * rib * (1.0 - t)) * (1.0 - 0.5 * x) + 0.12 * veins) * (back ? 0.5 : 1.0) * beat * vM.y;
+  emit = deep * (0.10 + (4.2 * exp(-t * 3.4) + 1.2 * rib * (1.0 - t)) * (1.0 - 0.5 * x) + 0.12 * veins) * (back ? 0.5 : 1.0) * beat * vM.y;
   float own = step(vLit.y, 0.8);                                     // the meadow's own are paler and dimmer, so they need more
   alb *= 1.0 + 1.3 * own; emit *= 1.0 + 0.9 * own;
 }`,

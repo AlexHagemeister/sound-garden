@@ -50,18 +50,33 @@ export function createLand(shared, { rows = 230, cols = 240 } = {}) {
     vertexShader: /* glsl */`out vec3 vP, vN; void main() { vP = position; vN = normal; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`,
     fragmentShader: GLSL + /* glsl */`
 in vec3 vP, vN; out vec4 o;
+// how high the rock stands out at a place on a far slope: ribs and gullies running down it, broken up small
+float crag(vec2 q) {
+  float a = texture(uNoise, q * vec2(0.0052, 0.0040)).r, b = texture(uNoise, q * vec2(0.0170, 0.0105) + a * 0.12).g, c = texture(uNoise, q * vec2(0.058, 0.037) + b * 0.10).b;
+  return (1.0 - abs(2.0 * a - 1.0)) * 1.0 + (1.0 - abs(2.0 * b - 1.0)) * 0.50 + (1.0 - abs(2.0 * c - 1.0)) * 0.22;
+}
 void main() {
   float d = length(vP - uEye);
   vec3 n = normalize(vN);
+  float far = smoothstep(205.0, 260.0, d), rock = 0.0;
+  if (far > 0.0) {
+    vec2 q = vec2(vP.x, vP.z + vP.y * 1.3); float e = 0.9;
+    rock = crag(q);
+    n = normalize(n + far * vec3(rock - crag(q + vec2(e, 0.0)), 0.0, rock - crag(q + vec2(0.0, e))) * 3.4);
+  }
   float a = texture(uNoise, vP.xz * 0.035).r, b = texture(uNoise, vP.xz * 0.37).g, c2 = texture(uNoise, vP.xz * 0.0071 + 0.3).b;
   n = normalize(n + vec3(b - 0.5, 0.0, a - 0.5) * 0.5);
   vec3 alb = mix(vec3(0.010, 0.026, 0.017), vec3(0.030, 0.056, 0.034), a) * (0.6 + 0.7 * b);
   alb = mix(alb, vec3(0.012, 0.026, 0.024) * (0.6 + c2), smoothstep(40.0, 90.0, d));       // woods on the hills
-  alb = mix(alb, vec3(0.055, 0.066, 0.085), smoothstep(260.0, 330.0, d) * smoothstep(0.55, 0.85, n.y + 0.4 * b));   // bare rock and snow far off
+  float wood = smoothstep(46.0, 80.0, d) * (1.0 - far);            // treetops, too far off to be trees
+  float tops = texture(uNoise, vec2(vP.x * 0.33, vP.z * 0.19)).r * 0.6 + texture(uNoise, vec2(vP.x * 0.83, vP.z * 0.47)).b * 0.4;
+  alb *= mix(1.0, 0.25 + 1.7 * smoothstep(0.35, 0.75, tops), wood);
+  float snow = smoothstep(0.50, 0.80, n.y + 0.35 * (rock - 0.9)) * smoothstep(16.0, 52.0, vP.y + 14.0 * a);
+  alb = mix(alb, mix(vec3(0.016, 0.021, 0.030), vec3(0.105, 0.126, 0.160), snow), far);      // bare rock, and snow where it can lie
   vec4 glow = glowAt(vP);
   float moon = pow(sat(dot(n, uMoonDir) * 0.6 + 0.4), 2.0);
   float graze = pow(1.0 - sat(dot(n, normalize(uEye - vP))), 3.0);
-  vec3 col = alb * (MOONLIGHT * (moon * 1.5 + graze * 0.9) * (1.0 - 0.75 * glow.a) + vec3(0.12, 0.20, 0.36) * (0.4 + 0.6 * n.y));
+  vec3 col = alb * (MOONLIGHT * (moon * 1.5 + graze * mix(0.9, 1.5, smoothstep(40.0, 90.0, d))) * (1.0 - 0.75 * glow.a) + vec3(0.12, 0.20, 0.36) * (0.4 + 0.6 * n.y));
   float under = smoothstep(26.0, 14.0, d);                 // the soil under the grass is all but black
   col *= 1.0 - 0.72 * under;
   col += alb * glow.rgb * mix(5.0, 1.6, under);
@@ -150,7 +165,7 @@ void main() {
 void main() {
   vec3 n = normalize(vec3(vL.x, 0.12, vL.z) + 1e-4);
   float rim = pow(sat(dot(n, normalize(vec3(uMoonDir.x, 0.0, uMoonDir.z)))), 2.0);
-  vec3 c = vec3(0.0045, 0.0105, 0.0125) * (0.5 + vL.y) + MOONLIGHT * vec3(0.020, 0.034, 0.036) * rim * (0.3 + vL.y);
+  vec3 c = vec3(0.0045, 0.0105, 0.0125) * (0.5 + vL.y) + MOONLIGHT * vec3(0.050, 0.075, 0.085) * rim * (0.2 + 1.1 * vL.y);
   o = vec4(haze(c, vP), 1.0);
 }`,
   });
@@ -162,7 +177,7 @@ void main() {
 
 /** Banks of mist lying between the hills, sliding slowly by. */
 export function createBanks(shared) {
-  const banks = [[-36, -3.4, -62, 100, 5.5], [-60, -2.6, -104, 170, 9], [72, -1.4, -178, 260, 4], [-30, -1, -182, 380, 17], [60, 3, -250, 560, 26]];
+  const banks = [[-42, -3.0, -56, 74, 4.4], [-52, -1.6, -78, 104, 5.0], [-60, -0.6, -104, 190, 9], [-20, 2.2, -138, 240, 9], [72, -1.4, -178, 260, 4], [-30, -1, -182, 380, 17], [60, 3, -250, 560, 26]];
   const g = new THREE.InstancedBufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0]), 3));
   g.setIndex([0, 1, 2, 0, 2, 3]);
@@ -179,10 +194,10 @@ void main() {
   float s = 1.0 / -vP.z;
   vec2 q = vec2(vP.x * s * 0.45 + uTime * 0.0011 * (1.0 + 60.0 * s) + vP.z * 0.13, vP.y * s * 1.9);
   float n = texture(uNoise, q).r * 0.62 + texture(uNoise, q * vec2(2.7, 2.2) + 0.3).g * 0.38;
-  float a = smoothstep(0.30, 0.80, n + 0.20 * (1.0 - vQ.y) - 0.10) * smoothstep(1.0, -0.35, vQ.y) * smoothstep(-1.0, -0.6, vQ.y) * smoothstep(1.0, 0.65, abs(vQ.x)) * 0.62;
+  float a = smoothstep(0.30, 0.80, n + 0.20 * (1.0 - vQ.y) - 0.10) * smoothstep(1.0, -0.35, vQ.y) * smoothstep(-1.0, -0.6, vQ.y) * smoothstep(1.0, 0.65, abs(vQ.x)) * 0.74;
   vec3 d = normalize(vP - uEye); d.y = max(d.y, 0.015);
   float m = max(dot(d, uMoonDir), 0.0);
-  vec3 c = air(d) * 1.35 + vec3(0.10, 0.15, 0.23) * pow(m, 9.0) + uWaveCol * washAt(vP) * 0.2;
+  vec3 c = air(d) * 1.50 + vec3(0.012, 0.022, 0.042) + vec3(0.13, 0.19, 0.29) * pow(m, 7.0) + uWaveCol * washAt(vP) * 0.2;
   o = vec4(c * a, a);
 }`,
   });

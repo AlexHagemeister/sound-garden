@@ -12,14 +12,16 @@ import { createGrass, createFlorets } from './grass.js';
 import { createLightMap } from './lightmap.js';
 import { createPlants } from './plants.js';
 import { VINES, VINE_POINTS } from './limits.js';
-import { createSparks, POLLEN, SEED } from './sparks.js';
+import { createSparks, POLLEN, SEED, RISE } from './sparks.js';
 import { createComets } from './comets.js';
 import { createBirds } from './birds.js';
+import { createSteady } from './steady.js';
+import { createForeground } from './foreground.js';
 import { createPost } from './post.js';
 
 // pixels: the most the scene is drawn at (a bigger window is scaled up). fps: how often at most.
 const QUALITY = {
-  high: { pixels: 1920 * 1080 * 1.5, fps: 72, samples: 4, mist: true, bloom: 6, aurora: 3, steps: 18, grass: 1, land: [250, 260], trees: 2600, light: [512, 352] },
+  high: { pixels: 1920 * 1080 * 1.5, fps: 72, samples: 4, mist: true, bloom: 6, aurora: 3, steps: 34, grass: 1, land: [250, 260], trees: 2600, light: [512, 352] },
   low: { pixels: 480 * 270, fps: 12, samples: 0, mist: false, bloom: 3, aurora: 6, steps: 6, grass: 0.035, land: [90, 80], trees: 200, light: [128, 88] },
 };
 const WIDEST = 2.1;                                    // width over height
@@ -62,7 +64,7 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
   const florets = createFlorets(shared, { rng, many: n(5200) });
   const light = createLightMap(shared, { width: Q.light[0], height: Q.light[1] });
   const plants = createPlants(shared, { dim: (1 - dim) / 0.75 });
-  const sparks = createSparks(shared, { rng }), comets = createComets(shared, {}), birds = createBirds(shared, { rng });
+  const sparks = createSparks(shared, { rng }), comets = createComets(shared, {}), birds = createBirds(shared, { rng }), fore = createForeground(shared, { rng });
   const post = createPost(shared, { mist: Q.mist, bloom: Q.bloom, samples: Q.samples });
   scene.add(land, lake, trees, oldTree.group, banks, grass.group, florets, plants.group, sky.mesh, sparks.points, sparks.fireflies, comets.mesh, birds.mesh);
 
@@ -125,8 +127,8 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
     for (const k in stand) stand[k] += (next[k] - stand[k]) * ease;
     if (held) { camera.position.fromArray(held.eye); aim.fromArray(held.at); }
     else {
-      camera.position.set(EYE.x + stand.x + 0.42 * Math.sin(t * 0.043) + 0.10 * Math.sin(t * 0.13), EYE.y + 0.30 * lift.v + 0.09 * Math.sin(t * 0.061 + 1), EYE.z + stand.z + 0.22 * Math.sin(t * 0.037 + 2) - 0.25 * lift.v);
-      const yaw = stand.yaw + 0.012 * Math.sin(t * 0.031 + 0.5), pitch = PITCH + 0.075 * lift.v + 0.006 * Math.sin(t * 0.047) + 0.0016 * s.kick;
+      camera.position.set(EYE.x + stand.x + 0.85 * Math.sin(t * 0.081) + 0.12 * Math.sin(t * 0.21), EYE.y + 0.30 * lift.v + 0.09 * Math.sin(t * 0.061 + 1), EYE.z + stand.z + 0.40 * Math.sin(t * 0.063 + 2) - 0.25 * lift.v);
+      const yaw = stand.yaw + 0.030 * Math.sin(t * 0.081 + 3.4), pitch = PITCH + 0.075 * lift.v + 0.006 * Math.sin(t * 0.047) + 0.0016 * s.kick;
       aim.set(camera.position.x + Math.sin(yaw), camera.position.y + pitch, camera.position.z - Math.cos(yaw));
     }
     camera.lookAt(aim);
@@ -165,7 +167,7 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
     if (toTree) { oldTree.somewhere(spot); life = 1.9 + 0.035 * Math.hypot(spot.x - s.x, spot.z - s.z); }
     else spot.set(s.x * 1.7 + (rng() - 0.5) * 3, 9 + rng() * 2, s.z - 13 - rng() * 6);
     from_.set(s.x, top, s.z);
-    comets.send(from_, spot, life, c, bright * 1.5 / Math.sqrt(1 + arrivals.length / 14), clock, chance);   // a busy sky stays a quiet one
+    comets.send(from_, spot, life, c, bright * 1.5 / (1 + (arrivals.length / 6) ** 1.5), clock, chance);   // a busy sky stays a quiet one
     arrivals.push({ when: clock + life * 0.93, go: toTree
       ? () => { oldTree.uniforms.uEmber.value[ember++ % EMBERS].set(c.r, c.g, c.b, clock); }
       : () => { const g = sky_.get(p.color) ?? { at: 0.5, v: 0 }; g.at += (clamp01(0.5 + (s.x * 1.7) / 26) - g.at) * (g.v > 0.02 ? 0.3 : 1); g.v = Math.min(0.55, g.v + 0.20 * bright); sky_.set(p.color, g); } });
@@ -305,7 +307,11 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
         if (p.type === 'tuft' || p.gone === song || k < p.seed) continue;
         p.gone = song;
         const w = standing(p), c = col(p.color), tall = topOf(p);
-        for (let i = 0; i < 5; i++) sparks.throw_(SEED, w.x + (rng() - 0.5) * 0.25, w.y + tall * rng(), w.z + (rng() - 0.5) * 0.25, (rng() - 0.5) * 0.3, 0.35 + rng() * 0.75, -0.15 - rng() * 0.3, 3 + rng() * 3.5, c, p.ambient ? 0.9 : 1.5, 0.028 + rng() * 0.035, clock);
+        const n = Math.min(34, Math.ceil(2600 / s.plants.length));
+        for (let i = 0; i < n; i++) {              // three sizes: a few embers, some sparks, mostly dust
+          const big = rng(), size = big > 0.93 ? 0.10 : big > 0.7 ? 0.055 : 0.030;
+          sparks.throw_(RISE, w.x + (rng() - 0.5) * 0.4, w.y + tall * rng(), w.z + (rng() - 0.5) * 0.4, 0, 0, 0, 5.5 + rng() * 4, c, (p.ambient ? 1.1 : 1.7) * (0.6 + 0.6 * rng()), size, clock + rng() * 0.9);
+        }
       }
       const lit = oldTree.uniforms.uEmber.value;
       for (let i = 0; i < 3; i++) {
@@ -339,7 +345,7 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
       const w = standing(l.p), c = col(l.color), a = (1 - l.t / 1.1) ** 2 * l.a;
       light.pool(w.x, w.z, 1.15, c, 1.25 * a, 0, 0.55 * a);
       light.ring(w.x, w.z, 0.35 + l.t * 2.3, 0.34, c, 0.55 * a, 0.75 * a);
-      if (!seenLights.has(l)) { seenLights.add(l); mote(l.p, l.a); }
+      if (!seenLights.has(l)) { seenLights.add(l); if (!s.fading) mote(l.p, l.a); }
     }
     for (const r of s.ripples) {
       const q = r.t / 1.2, a = (1 - q) ** 1.5;
@@ -374,6 +380,14 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
     renderer.clear(true, true, false);
     renderer.render(scene, camera);
     post.run(renderer, camera);
+    if (!held) {                                    // the nearest blades, over the finished picture
+      const f = fore.uniforms;
+      f.uTan.value.set(1 / camera.projectionMatrix.elements[0], 1 / camera.projectionMatrix.elements[5]);
+      f.uDrift.value.set((camera.position.x - EYE.x) * 0.22, (camera.position.y - EYE.y) * 0.5, 0);
+      f.uShow.value = post.final.uniforms.uShow.value;
+      renderer.autoClear = false;
+      renderer.render(fore.scene, camera);
+    }
   }
   renderer.info.autoReset = false;
 
@@ -392,7 +406,7 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
     rows.fill(null);                               // every vine sends its whole path again
     for (const m of world) m.visible = true;
     for (const k of kinds) k.mesh.visible = true;
-    Promise.all([renderer.compileAsync(scene, camera), renderer.compileAsync(sky.auroraScene, camera), renderer.compileAsync(everything, post.cam)])
+    Promise.all([renderer.compileAsync(scene, camera), renderer.compileAsync(sky.auroraScene, camera), renderer.compileAsync(everything, post.cam), renderer.compileAsync(fore.scene, camera)])
       .catch(e => console.warn('compile', e)).then(() => { compiled = true; });
   }
   prepare();
@@ -420,6 +434,7 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
     shown = now;
   }
 
+  const steady = createSteady();
   let last = -1, frames = 0, lastScene = null;
   const now_ = () => performance.now() / 1000;
   let lost = false;
@@ -438,12 +453,12 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
       update(s, now);
       render();
       frames++;
+      if (mode === 'high' && quality !== 'high') scale = steady(now);      // asked for by name, it stays at its full size
     },
     get ready() { return ready; },
     get frames() { return frames; },
     get particles() { return sparks.alive(clock) + comets.alive(clock); },
     get size() { return [W, H]; },
-    set scale(v) { scale = v; },
     /** Hold the camera at `eye` looking at `to` (arrays), or let it go with null. */
     hold(eye, to) { held = eye ? { eye, at: to } : null; },
     /** Hold the camera close to the nearest plant of a kind, `far` away. */

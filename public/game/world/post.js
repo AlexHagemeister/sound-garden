@@ -33,7 +33,7 @@ void main() {
   // only the air below head height and a little over holds mist
   float top = 2.6; float t0 = 1.2;
   if (uEye.y + d.y * far > top && d.y > 0.0) far = min(far, (top - uEye.y) / d.y);
-  float jit = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+  float jit = fract(52.9829189 * fract(dot(gl_FragCoord.xy + 5.588238 * mod(floor(uTime * 60.0), 64.0), vec2(0.06711056, 0.00583715))));
   float phase = 0.35 + 1.5 * pow(max(dot(d, uMoonDir), 0.0), 5.0);
   vec3 sum = vec3(0.0); float through = 1.0;
   const float N = 14.0;
@@ -59,7 +59,7 @@ void main() {
 }`);
   const down = make({ uSrc: { value: null }, uPx: { value: new THREE.Vector2() }, uFirst: { value: 0 } }, /* glsl */`
 in vec2 vUv; out vec4 o; uniform sampler2D uSrc; uniform vec2 uPx; uniform float uFirst;
-vec3 s(float x, float y) { vec3 c = textureLod(uSrc, vUv + vec2(x, y) * uPx, 0.0).rgb; return uFirst > 0.5 ? min(c, vec3(24.0)) : c; }
+vec3 s(float x, float y) { vec3 c = textureLod(uSrc, vUv + vec2(x, y) * uPx, 0.0).rgb; return uFirst > 0.5 ? clamp(c, 0.0, 24.0) : c; }
 float w(vec3 c) { return uFirst > 0.5 ? 1.0 / (1.0 + max(c.r, max(c.g, c.b))) : 1.0; }
 void main() {
   vec3 a = (s(-1.0, -1.0) + s(1.0, -1.0) + s(-1.0, 1.0) + s(1.0, 1.0)) * 0.25;
@@ -91,7 +91,7 @@ vec3 film(vec3 c) {
 }
 float grain(vec2 p) { vec3 a = fract(vec3(p.xyx) * 0.1031); a += dot(a, a.yzx + 33.33); return fract((a.x + a.y) * a.z); }
 void main() {
-  vec3 c = textureLod(uScene, vUv, 0.0).rgb;
+  vec3 c = max(textureLod(uScene, vUv, 0.0).rgb, 0.0);
   if (uMist > 0.5) {
     // the mist is worked out for one pixel in nine: each takes it from the neighbours that are as far away as it
     // is, or the mist behind a thin stem would be laid over the stem

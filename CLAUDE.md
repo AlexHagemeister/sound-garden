@@ -71,7 +71,7 @@ npm run frame-timing # does drawing ever make the music late? run it alone, abou
   `public/game/song.js`. To hear it soon: `/?demo&clear=1&progressions=lament` changes song every 14 to 24 s.
 - `?dim=<0 to 0.8>` on the screen sets how far the plants are dimmed into the night (default 0.25; 0 is brightest).
 - `?quality=high|low` on the screen picks how much the 3D picture draws. Left out, a machine with no graphics card
-  (CI) gets `low`. The numbers are `QUALITY` at the top of `public/game/world/view.js`.
+  (CI) gets `low`, and `high` is drawn smaller for a while if frames come slowly; `?quality=high` in the address holds it at full size. The numbers are `QUALITY` at the top of `public/game/world/view.js`.
 - `?wind=<0 to 2>` on the screen sets how hard the gusts blow (default 1, 0 for a still night).
 - `/play?pulse` on a phone brings back the playing surface's beat pulse (off by default: it read as out of step).
 - Keys on the screen: Q toggles the QR code, F toggles fullscreen.
@@ -150,6 +150,7 @@ public/game/         the game (from vibenight, nearly unchanged)
     common.js        where a place in the meadow is in the world; the night air, wind and light every shader shares
     sky.js land.js grass.js plants.js sparks.js comets.js birds.js   the parts of the scene (a comet is a note's light, flying)
     plants/          one file for each kind of plant (its shape and its two shaders), and kit.js, what they share
+    steady.js        draws smaller when the machine can't keep up
     lightmap.js      what glows and what is shaded, seen from above; grass, ground and mist read it
     post.js          mist, bloom, and the final grade
   controller.html    the phone interface (instrument picker, pads, XY surfaces)

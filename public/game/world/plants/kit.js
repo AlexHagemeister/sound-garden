@@ -93,7 +93,7 @@ void main() {
   p.y -= dot(w, w) * up * up * reach * 0.4;
   vP = p + iPos.xyz; vN = n;
   // Just played, a plant blazes; in a few seconds it settles to embers. The meadow's own only glimmer.
-  float lit = mix(0.40 + 0.75 * exp(-age * 0.42), 0.20 + 0.55 * exp(-age * 0.6), wild) + 0.85 * iA.w;
+  float lit = mix(0.27 + 1.25 * exp(-age * 0.50), 0.20 + 0.55 * exp(-age * 0.6), wild) + 0.85 * iA.w;
   vM.y *= gone * lit; vLit = vec2(lit, mix(1.0, 0.62, wild));
   gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0);
 }`;
@@ -115,12 +115,14 @@ void main() {
   float through = pow(sat(dot(-n, uMoonDir) * 0.6 + 0.4), 2.0) * thin * (0.7 + 1.5 * pow(sat(dot(-v, uMoonDir)), 4.0));
   vec3 h = normalize(v + uMoonDir);
   float spec = pow(sat(dot(n, h)), 34.0) * gloss;
-  float rim = pow(1.0 - sat(dot(n, v)), 2.6) * sat(dot(n, uMoonDir) * 0.9 + 0.55);
+  // the moon stands behind the meadow, so it draws one cool edge: along the side of a thing that is nearest to it
+  vec3 side = uMoonDir - v * dot(uMoonDir, v); side /= max(length(side), 1e-3);
+  float edge = 1.0 - sat(dot(n, v)), rim = edge * edge * edge * smoothstep(-0.05, 0.85, dot(n, side));
   float occ = vM.w;
   vec3 c = alb * MOONLIGHT * (moon * 1.25 + through * 1.9) * shade * occ;
   c += alb * vec3(0.10, 0.17, 0.32) * (0.50 + 0.50 * n.y) * occ;
   c += (alb + 0.02) * g.rgb * 1.5 * exp(-max(vP.y, 0.0) * 1.7) * (0.55 - 0.45 * n.y);        // light coming up off the grass
-  c += MOONLIGHT * (spec * 0.55 + rim * 0.34 * (0.5 + gloss)) * shade * occ;
+  c += MOONLIGHT * (spec * 0.55 + rim * 0.95 * (0.30 + gloss)) * shade * occ;
   c += emit;
   c += uWaveCol * washAt(vP) * 0.16 * (alb * 2.0 + 0.12);
   o = vec4(haze(c * uDim, vP), 1.0);

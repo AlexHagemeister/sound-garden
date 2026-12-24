@@ -101,11 +101,11 @@ void surface(inout vec3 alb, inout vec3 emit, inout float thin, inout float glos
   float soft = sat(1.4 - fwidth(vUv.x) * 9.0);
   float lines = mix(0.5, 0.5 + 0.5 * cos(x * 3.0 * PI + 0.5 * sin(t * 5.0)), soft);     // long pleats
   vec3 deep = shadeOf(vCol);
-  alb = deep * mix(0.45, 0.95, smoothstep(0.1, 0.95, t)) * (0.78 + 0.22 * lines) * (0.80 + 0.3 * id) * (1.0 - 0.45 * smoothstep(0.72, 1.0, x));
+  alb = deep * mix(0.22, 0.58, smoothstep(0.1, 0.95, t)) * (0.78 + 0.22 * lines) * (0.80 + 0.3 * id) * (1.0 - 0.45 * smoothstep(0.72, 1.0, x));
   thin = 0.45; gloss = 0.22;
   // light runs out from the heart along the pleats and is spent before the tip
   float run = exp(-max(t - 0.08, 0.0) * 4.6);
-  emit = deep * (0.50 + 3.8 * run * (0.55 + 0.45 * lines) * (1.0 - 0.45 * x) + 0.14 * smoothstep(0.8, 1.0, t)) * (0.85 + 0.3 * id) * (1.0 - 0.5 * smoothstep(0.75, 1.0, x)) * (back ? 0.75 : 1.0) * beat * vM.y;
+  emit = deep * (0.18 + 5.4 * run * (0.55 + 0.45 * lines) * (1.0 - 0.45 * x) + 0.14 * smoothstep(0.8, 1.0, t)) * (0.85 + 0.3 * id) * (1.0 - 0.5 * smoothstep(0.75, 1.0, x)) * (back ? 0.75 : 1.0) * beat * vM.y;
   float own = step(vLit.y, 0.8);                                     // the meadow's own are paler and dimmer, so they need more
   alb *= 1.0 + 1.3 * own; emit *= 1.0 + 0.9 * own;
 }`,

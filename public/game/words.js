@@ -33,14 +33,14 @@ export function createWords(ctx) {
       for (const p of parts) { say(p.t, x + p.back + (p.sign ? 1.5 * u : 0), (p.sign ? 62 : 72) * u, p.font, '#f4f6ff', 0.95, soft); x += p.w; }
       ctx.textAlign = 'center';
     }
-    say(about, Wd / 2, 106 * u, `500 ${px(16)} ${SANS}`, '#d5defa', 0.72, soft, px(0.5));
+    say(about, Wd / 2, 108 * u, `500 ${px(20)} ${SANS}`, '#d5defa', 0.74, soft, px(0.5));
     // the four beats: a thread of light with the sounding one on it
     for (let i = 0; i < 4; i++) {
       const on = i === beat, x = Wd / 2 + (i - 1.5) * 30 * u;
       ctx.globalAlpha = on ? 0.45 + 0.55 * pulse : 0.30;
       ctx.fillStyle = on ? '#ffffff' : '#c3cff5';
       ctx.beginPath();
-      ctx.arc(x, 130 * u, (on ? 3.4 + 2.2 * pulse : 2.2) * u, 0, Math.PI * 2);
+      ctx.arc(x, 134 * u, (on ? 3.4 + 2.2 * pulse : 2.2) * u, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.textAlign = 'left';
@@ -50,6 +50,11 @@ export function createWords(ctx) {
       say('Scan the code, pick an instrument, and play', 46 * u, 116 * u, `500 ${px(19)} ${SANS}`, '#d5defa', 0.70 + 0.12 * Math.sin(now * 1.2), soft);
     }
     let y = 62 * u;
+    if (list.length) {                              // a little more night behind the list
+      const h = (90 + 34 * Math.min(MOST, list.length)) * u, g = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+      g.addColorStop(0, 'rgba(4, 8, 24, 0.50)'); g.addColorStop(0.5, 'rgba(4, 8, 24, 0.30)'); g.addColorStop(1, 'rgba(4, 8, 24, 0)');
+      ctx.save(); ctx.scale(430 * u, h * 1.25); ctx.fillStyle = g; ctx.globalAlpha = 1; ctx.fillRect(0, 0, 1, 1); ctx.restore();
+    }
     for (const pl of list.slice(0, MOST)) {
       const lit = Math.exp(-Math.max(0, now - (pl.played ?? -1e3)) * 2.2);       // the row brightens as its player plays
       ctx.fillStyle = pl.color;

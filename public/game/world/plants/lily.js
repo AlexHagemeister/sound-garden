@@ -97,19 +97,19 @@ void surface(inout vec3 alb, inout vec3 emit, inout float thin, inout float glos
   float net = smoothstep(0.80, 1.0, cos((t * 17.0 - x * 5.0 + 5.0 * texture(uNoise, vUv * vec2(0.8, 0.5) + vCol.gb).r) * PI * 2.0)) * sat(1.5 - fwidth(t) * 40.0);
   float mark = max(max(rib, 0.8 * veins), 0.32 * net * smoothstep(0.02, 0.15, x));
   float grain = texture(uNoise, vUv * vec2(0.6, 0.4) + vCol.rg * 3.0).g;
-  alb = deep * mix(0.62, 0.34, smoothstep(0.2, 0.9, 1.0 - t)) * (0.75 + 0.5 * grain) * (1.0 - 0.5 * mark);
+  alb = deep * mix(0.30, 0.16, smoothstep(0.2, 0.9, 1.0 - t)) * (0.75 + 0.5 * grain) * (1.0 - 0.5 * mark);
   thin = 0.45; gloss = 0.35;
   // the lamp hangs a little below the middle: hot where we look through one sheet at it, dark at foot, tip and edge
-  float d = (t - 0.38) * 3.2, lamp = exp(-d * d), face_ = abs(dot(n, v));
+  float d = (t - 0.34) * 4.3, lamp = exp(-d * d), face_ = abs(dot(n, v));
   vec3 hue = mix(deep, warm, 0.75 * lamp * lamp * face_);
-  if (back) emit = mix(deep, warm, 0.35 * lamp) * (0.18 + 1.5 * lamp) * (1.0 - 0.5 * mark);
-  else emit = hue * (0.05 + 2.5 * lamp * (0.08 + 0.92 * face_ * face_ * face_)) * (1.0 - 0.62 * mark) * (0.72 + 0.55 * grain) * (1.0 - 0.45 * smoothstep(0.55, 1.0, x));
-  emit += deep * 0.16 * smoothstep(0.55, 1.0, t);
+  if (back) emit = mix(deep, warm, 0.35 * lamp) * (0.16 + 2.6 * lamp) * (1.0 - 0.5 * mark);
+  else emit = hue * (0.03 + 4.2 * lamp * (0.05 + 0.92 * face_ * face_ * face_)) * (1.0 - 0.62 * mark) * (0.72 + 0.55 * grain) * (1.0 - 0.45 * smoothstep(0.55, 1.0, x));
+  emit += deep * 0.07 * smoothstep(0.55, 1.0, t);
   emit += vCol * 0.30 * smoothstep(0.90, 1.0, x) * smoothstep(0.35, 0.95, t);       // a lit hem
   float own = step(vLit.y, 0.8);                                     // the meadow's own are paler and dimmer, so they need more
   alb *= 1.0 + 0.5 * own;
   emit *= (1.0 + 0.9 * own) * beat * vM.y;
-  emit += own * vec3(1.0, 0.50, 0.17) * lamp * (0.15 + 0.85 * face_ * face_) * (1.0 - 0.5 * mark) * 5.0 * beat * vM.y;       // and keep a warm coal lit inside
-  emit /= 1.0 + 0.40 * max(emit.r, max(emit.g, emit.b));               // at its brightest it keeps its colour
+  emit += own * vec3(1.0, 0.50, 0.17) * lamp * lamp * face_ * face_ * (1.0 - 0.6 * mark) * 6.5 * beat * vM.y;       // and keep a warm coal lit inside
+  emit /= 1.0 + 0.14 * max(emit.r, max(emit.g, emit.b));               // at its brightest it keeps its colour
 }`,
 };
