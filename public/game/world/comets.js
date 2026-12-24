@@ -38,7 +38,7 @@ void main() {
   vec3 dir = (viewMatrix * vec4(d, 0.0)).xyz;
   vec2 side = normalize(vec2(-dir.y, dir.x) + 1e-6);
   float pix = max(-v.z, 0.4) / (uPxH * projectionMatrix[1][1]);           // how big a pixel is out there
-  float wide = 0.050 * (1.0 - 0.75 * position.x), least = pix * 2.2;
+  float wide = 0.040 * (1.0 - 0.75 * position.x), least = pix * 2.2;
   v.xy += side * position.y * max(wide, least);
   if (position.x == 0.0) v.xyz += normalize(dir + 1e-6) * max(wide, least); // a round nose
   gl_Position = projectionMatrix * v;

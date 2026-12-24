@@ -14,6 +14,7 @@ import { createPlants } from './plants.js';
 import { VINES, VINE_POINTS } from './limits.js';
 import { createSparks, POLLEN, SEED } from './sparks.js';
 import { createComets } from './comets.js';
+import { createBirds } from './birds.js';
 import { createPost } from './post.js';
 
 // pixels: the most the scene is drawn at (a bigger window is scaled up). fps: how often at most.
@@ -61,13 +62,17 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
   const florets = createFlorets(shared, { rng, many: n(5200) });
   const light = createLightMap(shared, { width: Q.light[0], height: Q.light[1] });
   const plants = createPlants(shared, { dim: (1 - dim) / 0.75 });
-  const sparks = createSparks(shared, { rng }), comets = createComets(shared, {});
+  const sparks = createSparks(shared, { rng }), comets = createComets(shared, {}), birds = createBirds(shared, { rng });
   const post = createPost(shared, { mist: Q.mist, bloom: Q.bloom, samples: Q.samples });
-  scene.add(land, lake, trees, oldTree.group, banks, grass.group, florets, plants.group, sky.mesh, sparks.points, sparks.fireflies, comets.mesh);
+  scene.add(land, lake, trees, oldTree.group, banks, grass.group, florets, plants.group, sky.mesh, sparks.points, sparks.fireflies, comets.mesh, birds.mesh);
 
   // ---- small helpers ----------------------------------------------------------------------------
   const colours = new Map();
   const col = hex => { let c = colours.get(hex); if (!c) { c = new THREE.Color(hex); colours.set(hex, c); } return c; };
+  // what a petal is made of: the player's colour with a little of the white of its light in it, since a deep
+  // colour in moonlight sinks towards the pure hue and stops looking like theirs
+  const petals = new Map();
+  const petal = hex => { let c = petals.get(hex); if (!c) { c = col(hex).clone(); const l = 0.3 * c.r + 0.5 * c.g + 0.2 * c.b; c.lerp(new THREE.Color(l, l, l).multiplyScalar(1.35), 0.20); petals.set(hex, c); } return c; };
   const clamp01 = v => Math.max(0, Math.min(1, v));
   const spotOf = new WeakMap();                     // plant → where it stands in the world
   const standing = p => { let s = spotOf.get(p); if (!s) { s = place(p.x, p.z); s.turn = p.seed * 6.283; s.wide = wideAt(distOf(p.z)); spotOf.set(p, s); } return s; };
@@ -174,14 +179,17 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
       case 'fern': return p.L * TALL * 0.9;
       case 'vine': return p.pts[p.pts.length - 1][1] * TALL * 1.15;
       case 'mushroom': return p.h * TALL * 1.6 + 0.15;
-      default: return 0.25;
+      case 'puff': return 0.12 + p.h * TALL * 2.8;
+      case 'star': return 0.10 + p.h * TALL * 1.5;
+      default: return 0.20 + p.h * TALL * 2.0;
     }
   };
 
   // ---- one frame --------------------------------------------------------------------------------------
   let leaving = 0, leavingWas = false, song = 0;   // when the meadow began to go, and which song this is
   const fromTree = new THREE.Color();
-  let meteorAt = -1e3, nextMeteor = 25;
+  const opened = performance.now() / 1000;
+  let meteorAt = -1e3, nextMeteor = opened + 25;
   function meteor(now) {
     const u = sky.sky.uniforms, a = -0.18 - rng() * 0.5, way = rng() < 0.5 ? 1 : -1;
     u.uMeteor.value.set(way > 0 ? -0.55 + rng() * 0.6 : 0.35 - rng() * 0.5, 0.26 + rng() * 0.12, 0.24 + rng() * 0.22, 0);
@@ -204,11 +212,11 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
     const fresh = Math.max(flash, clamp01(1 - age / 0.8));
     const ember = p.ambient ? 0.42 : 0.40 + 0.60 * Math.exp(-age * 0.35);
     let glow = 0.30, r = 0.7, wide = 0.10, tall = topOf(p);
-    const put = (h, a, b, e, d) => plants.put(p.type, w.x, w.y - 0.012, w.z, w.turn, c, p.seed * 0.999 + (p.ambient ? 1 : 0), h, age, left, flash, a, b, e, d);
+    const put = (h, a, b, e, d) => plants.put(p.type, w.x, w.y - 0.012, w.z, w.turn, petal(p.color), p.seed * 0.999 + (p.ambient ? 1 : 0), h, age, left, flash, a, b, e, d);
     switch (p.type) {
       case 'bell': put(bellTall(p), Math.round(p.bells * 1.5 + 1.5), 0, 0, 0); r = 0.75 + 0.35 * p.h * TALL; glow = 0.34; break;
       case 'daisy': put(daisyTall(p), 0, p.size, 0, 0); r = 0.62; glow = 0.20; break;
-      case 'mushroom': put(0.09 + p.h * TALL * 1.45, p.cluster.length + 1, p.capW * TALL * 0.98, 0, 0); r = 0.55 + p.capW * TALL * 1.6; glow = 0.42; wide = p.capW * TALL; break;
+      case 'mushroom': put(0.09 + p.h * TALL * 1.45, p.cluster.length + 1, p.capW * TALL * 0.98, 0, 0); r = 0.55 + p.capW * TALL * 1.6; glow = 0.62; wide = p.capW * TALL; break;
       case 'lily': put(lilyTall(p), p.sing, 0, 0, 0); r = 0.9 + 0.5 * p.sing; glow = 0.22 + 0.60 * p.sing; wide = 0.13; break;
       case 'fern': put(p.L * TALL * 1.12, p.count / p.max, 0, 0, 0); r = 0.7; glow = 0.10 + 0.25 * (p.active ? 1 : 0); wide = 0.26; break;
       case 'puff': put(0.12 + p.h * TALL * 2.8, p.r * TALL * 3.3, 0, 0, 0); r = 0.42; glow = 0.26; wide = 0.05; break;
@@ -305,6 +313,7 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
     if (!s.fading && leavingWas) for (const e of oldTree.uniforms.uEmber.value) e.w = -1e6;
     leavingWas = s.fading;
     if (now > nextMeteor) meteor(now);
+    birds.fly(now - opened);
     const m = sky.sky.uniforms.uMeteor.value;
     m.w = Math.min(9, (now - meteorAt) / 0.95);
 
@@ -370,7 +379,7 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
   const everything = new THREE.Scene();
   for (const m of post.materials) { const q = new THREE.Mesh(post.quad.geometry, m); q.frustumCulled = false; everything.add(q); }
   const kinds = Object.values(plants.kinds);
-  const world = [land, lake, trees, oldTree.group, banks, grass.group, florets, sky.mesh, sparks.points, sparks.fireflies, comets.mesh];
+  const world = [land, lake, trees, oldTree.group, banks, grass.group, florets, sky.mesh, sparks.points, sparks.fireflies, comets.mesh, birds.mesh];
   function prepare() {
     ready = compiled = false;
     step = 0;
