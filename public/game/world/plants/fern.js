@@ -84,12 +84,14 @@ void surface(inout vec3 alb, inout vec3 emit, inout float thin, inout float glos
   float rim = mix(0.80, mix(0.24, 1.0, lobe), seen);
   if (x > rim) discard;
   float rib = smoothstep(0.16, 0.0, x), vein = smoothstep(0.30, 0.0, l) * seen * smoothstep(1.0, 0.2, x);
-  vec3 deep = mix(vec3(0.004, 0.020, 0.012), vCol * vCol * 0.10, 0.5), young = mix(vCol, vec3(0.08, 0.20, 0.10), 0.20) * 0.32;
+  // moonlight is blue: lean the other way, and towards grey, or a lilac frond comes out violet
+  vec3 skin = mix(vCol, vec3(dot(vCol, vec3(0.30, 0.55, 0.15))), 0.22) * vec3(1.40, 1.08, 0.80);
+  vec3 deep = mix(vec3(0.004, 0.020, 0.012), skin * 0.10, 0.5), young = mix(skin, vec3(0.08, 0.20, 0.10), 0.15) * 0.52;
   alb = mix(deep, young, sat(0.05 + 0.55 * t * t + 0.55 * s * s)) * (0.55 + 0.45 * smoothstep(0.0, 0.35, x)) * (1.0 - 0.45 * smoothstep(rim - 0.35, rim, x) * seen);
   if (back) alb *= 0.7;
   n = normalize(n + v * 0.7);                                                 // softens the moon's rim, so the colour stays
   thin = 0.95; gloss = 0.02;
-  emit = vCol * (0.006 + 0.42 * rib * rib * (1.0 - 0.75 * t) + 0.13 * vein * (0.4 + t) + 0.24 * t * t * t * t + 0.20 * s * s * s + 0.22 * pulse * (0.15 + rib)) * live;
+  emit = mix(vCol, vec3(1.0), 0.12) * (0.006 + 0.42 * rib * rib * (1.0 - 0.75 * t) + 0.13 * vein * (0.4 + t) + 0.24 * t * t * t * t + 0.20 * s * s * s + 0.22 * pulse * (0.15 + rib)) * live;
   emit += vCol * my * (0.16 + 0.35 * rib + 0.45 * uBeat * rib);
 }`,
 };

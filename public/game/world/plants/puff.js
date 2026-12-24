@@ -65,6 +65,9 @@ void form(inout Pt q) {
   off = vec3(-0.9 * away, 0.35 * t + 0.03 * sin(t * 19.0 + own * 6.0), 0.12 * sin(t * 9.0)) * rotY(iPos.w) * step(4.0, age);
   keep = smoothstep(0.0, 0.05, t) * smoothstep(1.0, 0.7, t) * step(4.0, age);
   }
+  // Far off, hairs can't get finer than a pixel, so there are fewer of them: the ball stays see-through.
+  float across_ = size / px, full = PART(2) ? across_ / 210.0 : across_ / 120.0;
+  if (!PART(5)) keep *= step(hash1(i * 7.31 + aP.w * 13.7 + seed * 17.0), max(full, 0.10));
   vec3 along, base; float wide, len;
   if (PART(2)) {
   vec3 e = u * cos(aP.w + own * 6.0) + w * sin(aP.w + own * 6.0);
@@ -86,9 +89,9 @@ void surface(inout vec3 alb, inout vec3 emit, inout float thin, inout float glos
   if (vM.x > 4.5) { alb = vCol * vCol * 0.12; emit = vCol * 0.25 * uv.y * live; return; }
   if (vM.x > 3.5) { alb = green(0.6); thin = 0.8; return; }
   if (vM.x > 2.5) { alb = vCol * 0.2; float f = sat(dot(n, v)); emit = mix(vCol, vec3(1.0, 0.95, 0.85), 0.30 * f) * (0.5 + 3.0 * f * f) * live; return; }
-  alb = mix(vCol, vec3(1.0), 0.22) * 0.40; gloss = 0.05; thin = 0.9;
+  alb = mix(vCol, vec3(1.0), 0.40) * vec3(1.25, 1.05, 0.85) * 0.40; gloss = 0.05; thin = 0.9;
   if (vM.x < 1.5) { float t = 1.0 - uv.y; emit = vCol * (0.06 + 1.6 * t * t * t) * live; return; }      // threads carry the heart's light out
   float t = uv.y, hub = (1.0 - t) * (1.0 - t);
-  emit = mix(vCol, vec3(1.0), 0.05 + 0.20 * hub) * (0.22 + 2.4 * hub * hub + 0.34 * t * t) * live * mw;
+  emit = mix(vCol, vec3(1.0), 0.22 + 0.20 * hub) * (0.26 + 2.4 * hub * hub + 0.34 * t * t) * live * mw;
 }`,
 };
