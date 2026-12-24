@@ -3,6 +3,7 @@
 // so a note never has to build anything.
 import * as THREE from 'three';
 import { GLSL } from './common.js';
+import { OF_A_KIND as MAX, VINES, VINE_POINTS } from './limits.js';
 import { VERT, MAIN, FRAG } from './plants/kit.js';
 import bell from './plants/bell.js';
 import daisy from './plants/daisy.js';
@@ -15,14 +16,11 @@ import tuft from './plants/tuft.js';
 import vine from './plants/vine.js';
 
 const KINDS = { bell, daisy, mushroom, lily, fern, puff, star, tuft, vine };
-const MAX = 340;                 // of one kind at once; garden.js keeps far fewer than this
-
-export const VINE_POINTS = 80, VINE_ROWS = 48;
 
 export function createPlants(shared, { dim }) {
   const group = new THREE.Group();
   const kinds = {};
-  const paths = new THREE.DataTexture(new Float32Array(VINE_POINTS * VINE_ROWS * 4), VINE_POINTS, VINE_ROWS, THREE.RGBAFormat, THREE.FloatType);
+  const paths = new THREE.DataTexture(new Float32Array(VINE_POINTS * VINES * 4), VINE_POINTS, VINES, THREE.RGBAFormat, THREE.FloatType);
   paths.needsUpdate = true;
   const extra = { uBeat: { value: 0 }, uDim: { value: dim }, uPaths: { value: paths } };
   for (const [name, k] of Object.entries(KINDS)) {

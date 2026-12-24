@@ -7,11 +7,13 @@
 import * as THREE from 'three';
 import { FOV, EYE, PITCH, TALL, MOON_DIR, place, distOf, wideAt, noiseTexture, sharedUniforms } from './common.js';
 import { createSky, CURTAINS } from './sky.js';
-import { createLand, createLake, createTrees, createBanks, createOldTree } from './land.js';
-import { createGrass } from './grass.js';
+import { createLand, createLake, createTrees, createBanks, createOldTree, EMBERS } from './land.js';
+import { createGrass, createFlorets } from './grass.js';
 import { createLightMap } from './lightmap.js';
-import { createPlants, VINE_POINTS, VINE_ROWS } from './plants.js';
-import { createSparks, POLLEN, SEED, MOTE } from './sparks.js';
+import { createPlants } from './plants.js';
+import { VINES, VINE_POINTS } from './limits.js';
+import { createSparks, POLLEN, SEED } from './sparks.js';
+import { createComets } from './comets.js';
 import { createPost } from './post.js';
 
 // pixels: the most the scene is drawn at (a bigger window is scaled up). fps: how often at most.
@@ -19,6 +21,7 @@ const QUALITY = {
   high: { pixels: 1920 * 1080 * 1.2, fps: 72, samples: 4, mist: true, bloom: 6, aurora: 3, steps: 18, grass: 1, land: [250, 260], trees: 2600, light: [512, 352] },
   low: { pixels: 480 * 270, fps: 12, samples: 0, mist: false, bloom: 3, aurora: 6, steps: 6, grass: 0.035, land: [90, 80], trees: 200, light: [128, 88] },
 };
+const WIDEST = 2.1;                                    // width over height
 const SOFTWARE = /swiftshader|llvmpipe|software|basic render/i;
 
 /** The picture, on `canvas`. Null if this browser can't draw it; the music and the words carry on without. */
@@ -55,11 +58,12 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
     { from: 8, to: 18, n: n(62000), segs: 3, tall: 0.32, wide: 0.0068 },
     { from: 17, to: 44, n: n(52000), segs: 2, tall: 0.42, wide: 0.0120 },
   ] });
+  const florets = createFlorets(shared, { rng, many: n(5200) });
   const light = createLightMap(shared, { width: Q.light[0], height: Q.light[1] });
   const plants = createPlants(shared, { dim: (1 - dim) / 0.75 });
-  const sparks = createSparks(shared, { rng });
+  const sparks = createSparks(shared, { rng }), comets = createComets(shared, {});
   const post = createPost(shared, { mist: Q.mist, bloom: Q.bloom, samples: Q.samples });
-  scene.add(land, lake, trees, oldTree, banks, grass.group, plants.group, sky.mesh, sparks.points, sparks.fireflies);
+  scene.add(land, lake, trees, oldTree.group, banks, grass.group, florets, plants.group, sky.mesh, sparks.points, sparks.fireflies, comets.mesh);
 
   // ---- small helpers ----------------------------------------------------------------------------
   const colours = new Map();
@@ -68,9 +72,17 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
   const spotOf = new WeakMap();                     // plant → where it stands in the world
   const standing = p => { let s = spotOf.get(p); if (!s) { s = place(p.x, p.z); s.turn = p.seed * 6.283; s.wide = wideAt(distOf(p.z)); spotOf.set(p, s); } return s; };
   const at = {};
-  const rows = new Array(VINE_ROWS).fill(null);     // which vine has each row of the path texture
+  const rows = new Array(VINES).fill(null);     // which vine has each row of the path texture
 
   let W = 0, H = 0, scale = 1;
+  let asked = '', askedAt = 0;
+  // While a window is being dragged the picture just stretches: remaking everything it is drawn on, once a
+  // frame, would stall the music. It is remade when the size has held still a moment.
+  function settle(now) {
+    const want = `${innerWidth} ${innerHeight} ${window.devicePixelRatio} ${scale}`;
+    if (want !== asked) { asked = want; askedAt = now; }
+    if (now - askedAt > 0.3) fit();
+  }
   function fit() {
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     const w = Math.max(2, innerWidth * dpr), h = Math.max(2, innerHeight * dpr);
@@ -82,23 +94,34 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
     post.size(W, H);
     auroraTo.setSize(Math.ceil(W / Q.aurora), Math.ceil(H / Q.aurora));
     camera.aspect = W / H;
-    // a window narrower than 16:9 keeps the meadow's width by looking wider; a wider one just sees more
-    camera.fov = 2 * Math.atan(Math.tan(FOV * Math.PI / 360) * Math.max(1, Math.min(1.5, (16 / 9) / camera.aspect))) * 180 / Math.PI;
+    // a window narrower than 16:9 keeps the meadow's width by looking wider; a wider one sees more, up to WIDEST,
+    // where the grass ends; past that it looks closer instead
+    camera.fov = 2 * Math.atan(Math.tan(FOV * Math.PI / 360) * Math.max(1, Math.min(1.5, (16 / 9) / camera.aspect)) * Math.min(1, WIDEST / camera.aspect)) * 180 / Math.PI;
     camera.updateProjectionMatrix();
-    sparks.px.value = H / 2;
+    sparks.px.value = comets.px.value = H / 2;
     const px = 2 * Math.tan(camera.fov * Math.PI / 360) / H;
     sky.sky.uniforms.uPx.value = Math.max(px, 0.0005);
-    grass.material.uniforms.uPxAt.value = px;
+    grass.material.uniforms.uPxAt.value = florets.material.uniforms.uPxAt.value = px;
   }
 
   // ---- the camera ----------------------------------------------------------------------------------
   let held = null;                                  // { eye, at }: held somewhere, for a close look (tools)
   const aim = new THREE.Vector3();
-  function moveCamera(t) {
+  // Each song is watched from a slightly different place. As one ends the camera lifts and looks up after the
+  // rising lights; while the drums rest it comes down again to where it will watch the next one from.
+  const lift = { v: 0, to: 0 }, stand = { x: 0, z: 0, yaw: 0 }, next = { x: 0, z: 0, yaw: 0 };
+  const PLACES = [[0, 0, 0], [0.55, 0.25, -0.018], [-0.5, -0.15, 0.022], [0.25, -0.45, 0.006], [-0.3, 0.35, -0.012]];
+  let placed = 0;
+  function moveCamera(t, s, dt) {
+    if (placed !== song) { placed = song; [next.x, next.z, next.yaw] = PLACES[song % PLACES.length]; }
+    lift.to = s.fading ? 1 : s.rest && t < s.rest.to ? 0.55 * (1 - clamp01((t - s.rest.from) / (s.rest.to - s.rest.from))) : 0;
+    lift.v += (lift.to - lift.v) * (1 - Math.exp(-dt * 0.75));
+    const ease = 1 - Math.exp(-dt * 0.22);
+    for (const k in stand) stand[k] += (next[k] - stand[k]) * ease;
     if (held) { camera.position.fromArray(held.eye); aim.fromArray(held.at); }
     else {
-      camera.position.set(EYE.x + 0.42 * Math.sin(t * 0.043) + 0.10 * Math.sin(t * 0.13), EYE.y + 0.09 * Math.sin(t * 0.061 + 1), EYE.z + 0.22 * Math.sin(t * 0.037 + 2));
-      const yaw = 0.012 * Math.sin(t * 0.031 + 0.5), pitch = PITCH + 0.006 * Math.sin(t * 0.047);
+      camera.position.set(EYE.x + stand.x + 0.42 * Math.sin(t * 0.043) + 0.10 * Math.sin(t * 0.13), EYE.y + 0.30 * lift.v + 0.09 * Math.sin(t * 0.061 + 1), EYE.z + stand.z + 0.22 * Math.sin(t * 0.037 + 2) - 0.25 * lift.v);
+      const yaw = stand.yaw + 0.012 * Math.sin(t * 0.031 + 0.5), pitch = PITCH + 0.075 * lift.v + 0.006 * Math.sin(t * 0.047) + 0.0016 * s.kick;
       aim.set(camera.position.x + Math.sin(yaw), camera.position.y + pitch, camera.position.z - Math.cos(yaw));
     }
     camera.lookAt(aim);
@@ -107,7 +130,7 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
   }
 
   // ---- things thrown (called by the garden as they happen) --------------------------------------------
-  let clock = 0;
+  let clock = 0, epoch = 0;
   const burst = (x, z, hex, many) => {
     const p = place(x, z, at), c = col(hex);
     for (let i = 0; i < many; i++) {
@@ -123,11 +146,24 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
     const p = place(x, z, at);
     sparks.throw_(SEED, p.x, p.y + 0.15 + rng() * 0.5, p.z, way * (0.7 + rng() * 0.7), 0.05 + rng() * 0.12, 0.1, 2.5 + rng() * 2, col(hex), 0.7, 0.020 + rng() * 0.016, clock);
   };
-  /** A note's light leaves its plant and climbs into the sky: a mote with a short tail. */
+  /**
+   * A note's light leaves its plant and flies: most climb into the sky and brighten the aurora there in the
+   * player's colour, and one in three goes to the old tree and lights some of its leaves.
+   */
+  const sky_ = new Map();                           // colour → { at: where across the sky, v: how strongly it glows }
+  const arrivals = [];                              // lights on their way: { when, go }
+  const spot = new THREE.Vector3(), from_ = new THREE.Vector3();
+  let flown = 0, ember = 0;
   const mote = (p, bright) => {
-    const s = standing(p), c = col(p.color), top = s.y + topOf(p) * 0.9;
-    const tx = s.x * 1.25 + (rng() - 0.5) * 2, tz = s.z - 9 - rng() * 5, ty = 7 + rng() * 2.5;
-    for (let i = 0; i < 7; i++) sparks.throw_(MOTE, s.x, top, s.z, tx, ty, tz, 3.4, c, bright * (1 - i / 8), 0.075 * (1 - i / 10), clock + i * 0.028);
+    const s = standing(p), c = col(p.color), top = s.y + topOf(p) * 0.92, toTree = ++flown % 3 === 0, chance = rng();
+    let life = 2.6;
+    if (toTree) { oldTree.somewhere(spot); life = 1.9 + 0.035 * Math.hypot(spot.x - s.x, spot.z - s.z); }
+    else spot.set(s.x * 1.7 + (rng() - 0.5) * 3, 9 + rng() * 2, s.z - 13 - rng() * 6);
+    from_.set(s.x, top, s.z);
+    comets.send(from_, spot, life, c, bright * 1.5 / Math.sqrt(1 + arrivals.length / 14), clock, chance);   // a busy sky stays a quiet one
+    arrivals.push({ when: clock + life * 0.93, go: toTree
+      ? () => { oldTree.uniforms.uEmber.value[ember++ % EMBERS].set(c.r, c.g, c.b, clock); }
+      : () => { const g = sky_.get(p.color) ?? { at: 0.5, v: 0 }; g.at += (clamp01(0.5 + (s.x * 1.7) / 26) - g.at) * (g.v > 0.02 ? 0.3 : 1); g.v = Math.min(0.55, g.v + 0.20 * bright); sky_.set(p.color, g); } });
   };
   const bellTall = p => 0.36 + p.h * TALL * 1.0, daisyTall = p => 0.24 + p.h * TALL * 0.92, lilyTall = p => p.hC * TALL * 1.12 + 0.22 * Math.min(1, p.hC * 8);
   const topOf = p => {
@@ -143,8 +179,18 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
   };
 
   // ---- one frame --------------------------------------------------------------------------------------
+  let leaving = 0, leavingWas = false, song = 0;   // when the meadow began to go, and which song this is
+  const fromTree = new THREE.Color();
+  let meteorAt = -1e3, nextMeteor = 25;
+  function meteor(now) {
+    const u = sky.sky.uniforms, a = -0.18 - rng() * 0.5, way = rng() < 0.5 ? 1 : -1;
+    u.uMeteor.value.set(way > 0 ? -0.55 + rng() * 0.6 : 0.35 - rng() * 0.5, 0.26 + rng() * 0.12, 0.24 + rng() * 0.22, 0);
+    u.uMeteorWay.value.set(way * Math.cos(a), Math.sin(a));
+    meteorAt = now;
+    nextMeteor = now + 24 + rng() * 40;
+  }
   const seenLights = new WeakSet();
-  let chordWas = 0, washAtTime = -1e3, washBig = 1;
+  let before = 0, chordWas = 0, washAtTime = -1e3, washBig = 1;
   const white = new THREE.Color(0.75, 0.88, 1.15);
 
   function plantInto(p, now, s, show) {
@@ -176,7 +222,7 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
         break;
       }
     }
-    const up = Math.min(1, age / 0.5);
+    const up = p.type === 'vine' && !p.growing ? 1 : Math.min(1, age / 0.5);     // (letting go of a vine counts as its birth)
     light.pool(w.x, w.z, r * (0.8 + 0.2 * up), c, (glow * ember + 0.30 * S * ember + 0.55 * fresh) * left * up, 0.30 * left * up);
     light.shade(w.x, w.z, tall * up, wide * 1.5, 0.55 * left);
   }
@@ -191,6 +237,7 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
         const k = (row * VINE_POINTS + i) * 4;
         a[k] = (p.pts[i][0] - p.x) * w.wide; a[k + 1] = p.pts[i][1] * TALL * 1.15; a[k + 2] = 0.10 * Math.sin(i * 0.11 + p.seed * 9);
       }
+      plants.paths.addUpdateRange((row * VINE_POINTS + p.sent) * 4, (Math.min(p.pts.length, VINE_POINTS) - p.sent) * 4);
       p.sent = p.pts.length;
       plants.paths.needsUpdate = true;
     }
@@ -198,8 +245,10 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
   }
 
   function update(s, now) {
-    const t = now % 7200;                            // small enough for the shaders' floats
-    clock = t;
+    // the shaders' clock: their numbers lose their fineness after an hour or two, so it starts again from
+    // nothing between songs, while there is no meadow to be seen jumping (the sky does, once in 50 minutes)
+    if (now - epoch > 3000 && s.show < 0.06) { epoch = now; for (const a of arrivals.splice(0)) a.go(); }
+    const t = clock = now - epoch;
     shared.uTime.value = t;
     shared.uDawn.value = s.dawn;
     shared.uPulse.value = s.pulse;
@@ -220,16 +269,41 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
     // the aurora: always breathing, and a curtain for each player holding pads, choir or arp
     const cu = sky.aurora.uniforms;
     cu.uGlow.value = 0.44 + 0.10 * Math.sin(now * 0.23) + 0.30 * s.chordGlow + 0.05 * s.pulse;
+    const dt = Math.min(0.1, Math.max(0, now - before));
+    before = now;
+    for (let i = arrivals.length - 1; i >= 0; i--) if (arrivals[i].when <= clock) arrivals.splice(i, 1)[0].go();
     let k = 0;
-    const many = [...s.players.values()].filter(p => (p.aur ?? 0) > 0.01);
-    const share = Math.min(1, 1.7 / Math.sqrt(many.length || 1));
-    for (const p of many.sort((a, b) => b.aur - a.aur)) {
-      if (k === CURTAINS) break;
-      const c = col(p.color);
-      cu.uCurtain.value[k].set(c.r, c.g, c.b, p.aur * share);
-      cu.uCurtainAt.value[k++] = p.home;
-    }
+    const put = (c, v, x) => { if (k < CURTAINS) { cu.uCurtain.value[k].set(c.r, c.g, c.b, v); cu.uCurtainAt.value[k++] = x; } };
+    const holding = [...s.players.values()].filter(p => (p.aur ?? 0) > 0.01).sort((a, b) => b.aur - a.aur);
+    const share = Math.min(1, 1.7 / Math.sqrt(holding.length || 1));
+    for (const p of holding) put(col(p.color), p.aur * share, p.home);
+    for (const [hex, g] of sky_) { g.v *= Math.exp(-dt * 0.55); if (g.v < 0.01) sky_.delete(hex); else put(col(hex), g.v, g.at); }
     for (; k < CURTAINS; k++) cu.uCurtain.value[k].w = 0;
+
+    // the end of a song: as the meadow fades, each plant goes up as light, and the old tree lets go of what it kept
+    if (s.fading) {
+      if (!leaving) { leaving = now; song++; meteor(now); }
+      const k = (now - leaving) / 2.6;
+      for (const p of s.plants) {
+        if (p.type === 'tuft' || p.gone === song || k < p.seed) continue;
+        p.gone = song;
+        const w = standing(p), c = col(p.color), tall = topOf(p);
+        for (let i = 0; i < 5; i++) sparks.throw_(SEED, w.x + (rng() - 0.5) * 0.25, w.y + tall * rng(), w.z + (rng() - 0.5) * 0.25, (rng() - 0.5) * 0.3, 0.35 + rng() * 0.75, -0.15 - rng() * 0.3, 3 + rng() * 3.5, c, p.ambient ? 0.9 : 1.5, 0.028 + rng() * 0.035, clock);
+      }
+      const lit = oldTree.uniforms.uEmber.value;
+      for (let i = 0; i < 3; i++) {
+        const e = lit[Math.floor(rng() * EMBERS)];
+        if (clock - e.w > 200) continue;
+        oldTree.somewhere(spot);
+        sparks.throw_(SEED, spot.x, spot.y, spot.z, 0.25 + rng() * 0.5, -0.10 - rng() * 0.25, 0.3 + rng() * 0.4, 5 + rng() * 3, fromTree.setRGB(e.x, e.y, e.z), 1.6, 0.04 + rng() * 0.04, clock);
+      }
+    } else leaving = 0;
+    oldTree.uniforms.uKeep.value += ((s.fading ? 0 : 1) - oldTree.uniforms.uKeep.value) * Math.min(1, dt * (s.fading ? 1.1 : 9));
+    if (!s.fading && leavingWas) for (const e of oldTree.uniforms.uEmber.value) e.w = -1e6;
+    leavingWas = s.fading;
+    if (now > nextMeteor) meteor(now);
+    const m = sky.sky.uniforms.uMeteor.value;
+    m.w = Math.min(9, (now - meteorAt) / 0.95);
 
     // the ring round the moon while the drums rest
     const ring = sky.sky.uniforms.uRing.value;
@@ -241,9 +315,7 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
     // the garden itself
     light.begin();
     plants.begin();
-    const show = s.show;
-    for (const p of s.plants) plantInto(p, now, s, show);
-    for (let i = 0; i < rows.length; i++) if (rows[i] && rows[i].kept !== now) rows[i] = null;
+    // what is being played now goes first, so if there were ever too much to light, that isn't what is missed
     for (const pl of s.players.values()) { place(pl.home, 0.45, at); light.pool(at.x, at.z, 2.4, col(pl.color), 0.035 + 0.05 * s.pulse); }
     for (const l of s.lights) {                       // a note just landed: a flare on the grass and a ring running out
       const w = standing(l.p), c = col(l.color), a = (1 - l.t / 1.1) ** 2 * l.a;
@@ -257,9 +329,13 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
       light.ring(at.x, at.z, 0.25 + 3.2 * r.size * (1 - (1 - q) ** 2), 0.30 + 0.35 * q, col(r.color), 1.15 * a * (0.5 + 0.5 * r.size), 1.35 * a * r.size);
     }
     if (s.kick > 0.02) { place(0.5, 0.8, at); light.pool(at.x, at.z, 9, white, s.kick * 0.022); }
+    const show = s.show;
+    for (let i = s.plants.length - 1; i >= 0; i--) plantInto(s.plants[i], now, s, show);      // near ones first, for the same reason
+    for (let i = 0; i < rows.length; i++) if (rows[i] && rows[i].kept !== now) rows[i] = null;
     plants.end();
     sparks.flush();
-    moveCamera(t);
+    comets.flush();
+    moveCamera(now, s, dt);
   }
 
   function render() {
@@ -291,10 +367,17 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
   const everything = new THREE.Scene();
   for (const m of post.materials) { const q = new THREE.Mesh(post.quad.geometry, m); q.frustumCulled = false; everything.add(q); }
   const kinds = Object.values(plants.kinds);
-  const world = [land, lake, trees, oldTree, banks, grass.group, sky.mesh, sparks.points, sparks.fireflies];
-  for (const k of kinds) k.mesh.visible = true;
-  Promise.all([renderer.compileAsync(scene, camera), renderer.compileAsync(sky.auroraScene, camera), renderer.compileAsync(everything, post.cam)])
-    .catch(e => console.warn('compile', e)).then(() => { compiled = true; });
+  const world = [land, lake, trees, oldTree.group, banks, grass.group, florets, sky.mesh, sparks.points, sparks.fireflies, comets.mesh];
+  function prepare() {
+    ready = compiled = false;
+    step = 0;
+    rows.fill(null);                               // every vine sends its whole path again
+    for (const m of world) m.visible = true;
+    for (const k of kinds) k.mesh.visible = true;
+    Promise.all([renderer.compileAsync(scene, camera), renderer.compileAsync(sky.auroraScene, camera), renderer.compileAsync(everything, post.cam)])
+      .catch(e => console.warn('compile', e)).then(() => { compiled = true; });
+  }
+  prepare();
   const tiny = post.main.clone();
   tiny.setSize(16, 9);
   function warm(s, now) {
@@ -315,7 +398,6 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
     for (const p of world) p.visible = true;
     post.final.uniforms.uShow.value = 0;
     render();
-    tiny.dispose();
     ready = true;
     shown = now;
   }
@@ -324,7 +406,7 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
   const now_ = () => performance.now() / 1000;
   let lost = false;
   canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); lost = true; console.warn('the 3D picture was lost'); });
-  canvas.addEventListener('webglcontextrestored', () => { lost = false; });
+  canvas.addEventListener('webglcontextrestored', () => { lost = false; prepare(); });      // everything has to be made again, a piece at a time
 
   return {
     burst, seed, blown, mode, card, renderer, scene, camera, post, shared, plants, grass, sky,
@@ -332,8 +414,8 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
       if (lost || !innerWidth || !innerHeight) return;
       if (ready && now - last < 1 / Q.fps - 0.002) return;      // a fast display needn't make the card work for frames nobody can tell apart
       last = now; lastScene = s;
-      fit();
       if (!ready) return warm(s, now);
+      settle(now);
       post.final.uniforms.uShow.value = clamp01((now - shown) / 2.2) ** 1.5;
       update(s, now);
       render();
@@ -341,7 +423,7 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
     },
     get ready() { return ready; },
     get frames() { return frames; },
-    get particles() { return sparks.alive(clock); },
+    get particles() { return sparks.alive(clock) + comets.alive(clock); },
     get size() { return [W, H]; },
     set scale(v) { scale = v; },
     /** Hold the camera at `eye` looking at `to` (arrays), or let it go with null. */

@@ -93,7 +93,7 @@ void main() {
     while (k < n) {
       // a clump: a few blades fanned out from nearly one foot
       const d = from + (to - from) * rng() ** 0.8;
-      const cx = (rng() - 0.5) * 2 * (HALF * d * 1.14 + 0.7), cz = EYE.z - d;
+      const cx = (rng() - 0.5) * 2 * (HALF * d * 1.24 + 0.7), cz = EYE.z - d;
       const thick = fbm2(cx * 0.55 + 40, cz * 0.55 + 40, 3);
       if (rng() > 0.35 + thick * 1.1) continue;
       const many = 2 + Math.floor(rng() * 6), high = 0.55 + 0.9 * noise2(cx * 0.9 + 9, cz * 0.9 + 3) * (0.6 + thick);
@@ -114,4 +114,54 @@ void main() {
     blades += n;
   }
   return { group, material, blades };
+}
+
+/** Wildflowers no bigger than a fingernail, thick in some places and missing in others: the meadow's own stars. */
+export function createFlorets(shared, { rng, many }) {
+  const p = [], ix = [];
+  for (let k = 0; k < 5; k++) {                       // five petals, each a kite, round a middle
+    const a = k / 5 * Math.PI * 2, b = p.length / 3, at = (r, t, y) => p.push(Math.cos(a + t) * r, y, Math.sin(a + t) * r);
+    at(0.08, 0, 0); at(0.62, 0.42, 0.16); at(1, 0, 0.10); at(0.62, -0.42, 0.16);
+    ix.push(b, b + 1, b + 2, b, b + 2, b + 3);
+  }
+  const g = new THREE.InstancedBufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(p), 3));
+  g.setIndex(ix);
+  const P = new Float32Array(many * 4), F = new Float32Array(many * 4);
+  for (let n = 0; n < many;) {
+    const d = 2 + 26 * rng() ** 0.85, x = (rng() - 0.5) * 2 * (HALF * d * 1.2 + 0.7), z = EYE.z - d;
+    if (fbm2(x * 0.30 + 80, z * 0.30 + 11, 3) < 0.44 + 0.20 * rng()) continue;
+    P.set([x, ground(x, z), z, rng() * 6.283], n * 4);
+    F.set([0.17 + 0.17 * rng(), 0.013 + 0.012 * rng(), rng(), rng()], n++ * 4);
+  }
+  g.setAttribute('iPos', new THREE.InstancedBufferAttribute(P, 4));
+  g.setAttribute('iForm', new THREE.InstancedBufferAttribute(F, 4));
+  g.instanceCount = many;
+  const m = new THREE.ShaderMaterial({
+    glslVersion: THREE.GLSL3, side: THREE.DoubleSide, uniforms: { ...shared, uPxAt: { value: 0.0006 } },
+    vertexShader: GLSL + /* glsl */`in vec4 iPos, iForm; uniform float uPxAt; out vec3 vP; out vec3 vK; out vec4 vGlow;
+void main() {
+  float d = distance(iPos.xyz, uEye), h = iForm.x;
+  vec2 bend = windAt(iPos.xyz) * 0.95 + pushAt(iPos.xyz) * 1.2 + (iForm.zw - 0.5) * 0.7;
+  float size = max(iForm.y, uPxAt * d * 1.15), c = cos(iPos.w), s = sin(iPos.w);
+  vec3 q = position * size; q.xz = mat2(c, s, -s, c) * q.xz;
+  vec3 up = normalize(vec3(bend.x * 0.8, 1.0, bend.y * 0.8 + 0.75));     // they look up and a little our way
+  vec3 a = normalize(cross(up, vec3(0.0, 0.0, 1.0))), b = cross(a, up);
+  vP = iPos.xyz + vec3(bend.x * h * 0.9, h, bend.y * h * 0.9) + a * q.x + up * q.y + b * q.z;
+  vK = vec3(iForm.z, length(position.xz), iForm.w); vGlow = glowAt(iPos.xyz);
+  gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0);
+}`,
+    fragmentShader: GLSL + /* glsl */`in vec3 vP; in vec3 vK; in vec4 vGlow; out vec4 o;
+void main() {
+  vec3 tint = vK.x < 0.55 ? vec3(0.50, 0.60, 0.78) : vK.x < 0.8 ? vec3(0.42, 0.34, 0.78) : vec3(0.80, 0.62, 0.30);
+  vec3 c = tint * (0.10 + 0.20 * vK.y) * (0.6 + 0.6 * vK.z);
+  c += vec3(0.9, 0.7, 0.3) * 0.25 * smoothstep(0.35, 0.05, vK.y);
+  c += tint * vGlow.rgb * 0.55 + uWaveCol * washAt(vP) * 0.30;
+  o = vec4(haze(c, vP), 1.0);
+}`,
+  });
+  const mesh = new THREE.Mesh(g, m);
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 6;
+  return mesh;
 }
