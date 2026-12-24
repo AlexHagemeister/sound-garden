@@ -193,6 +193,7 @@ void main() {
 }
 
 /** One old tree, leaning, on the meadow's left: bare enough to see the sky through, with small pale leaves. */
+export const EMBERS = 48;
 export function createOldTree(shared, { rng, leaves = 5200 }) {
   const foot = new THREE.Vector3(-7.6, 0, EYE.z - 21); foot.y = landAt(foot.x, foot.z) - 0.15;
   const p = [], nn = [], al = [], ix = [], tips = [];
@@ -260,16 +261,22 @@ void main() {
   lg.setAttribute('iWay', new THREE.InstancedBufferAttribute(way, 4));
   lg.instanceCount = leaves;
   const leaf = new THREE.ShaderMaterial({
-    glslVersion: THREE.GLSL3, side: THREE.DoubleSide, uniforms: { ...shared, uFoot },
-    vertexShader: GLSL + /* glsl */`uniform vec3 uFoot; in vec4 iAt, iWay; out vec3 vP, vN; out vec3 vK; ${sway}
+    glslVersion: THREE.GLSL3, side: THREE.DoubleSide,
+    uniforms: { ...shared, uFoot, uEmber: { value: Array.from({ length: EMBERS }, () => new THREE.Vector4(0, 0, 0, -1e6)) }, uKeep: { value: 1 } },
+    vertexShader: GLSL + /* glsl */`uniform vec3 uFoot; in vec4 iAt, iWay; out vec3 vP, vN; out vec3 vK; out vec3 vLit;
+uniform vec4 uEmber[${EMBERS}]; uniform float uKeep; ${sway}
 void main() {
   vec3 p0 = lean(iAt.xyz); vec2 w = windAt(uFoot + iAt.xyz);
   float a = iWay.x, b = iWay.y + sin(uTime * (2.0 + 3.0 * iWay.z) + iWay.w * 40.0) * (0.12 + 0.6 * length(w));
   vec3 up = vec3(cos(a) * cos(b), sin(b), sin(a) * cos(b)), sd = normalize(vec3(-sin(a), 0.0, cos(a)) + 1e-4), n = cross(sd, up);
   vP = uFoot + p0 + (sd * position.x + up * position.y + n * position.z) * iAt.w; vN = n; vK = vec3(iWay.zw, position.y);
+  // a note that flew here lights a few leaves in its colour; they keep some of it for the rest of the song
+  vec4 e = uEmber[int(iWay.w * ${EMBERS}.0) % ${EMBERS}];
+  float t = uTime - e.w - iWay.z * 0.35;
+  vLit = t > 0.0 ? e.rgb * (2.6 * exp(-t * 1.6) + (0.55 + 0.40 * uPulse) * exp(-t / 70.0) * uKeep) * smoothstep(0.0, 0.12, t) * (0.25 + 0.75 * fract(iWay.z * 7.3)) : vec3(0.0);
   gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0);
 }`,
-    fragmentShader: GLSL + /* glsl */`in vec3 vP, vN; in vec3 vK; out vec4 o;
+    fragmentShader: GLSL + /* glsl */`in vec3 vP, vN; in vec3 vK; in vec3 vLit; out vec4 o;
 void main() {
   vec3 n = normalize(vN), v = normalize(uEye - vP);
   float side = abs(dot(n, uMoonDir));
@@ -277,12 +284,15 @@ void main() {
   vec3 alb = mix(vec3(0.020, 0.052, 0.048), vec3(0.060, 0.085, 0.090), vK.x);
   vec3 c = alb * MOONLIGHT * side * (0.6 + 2.6 * through) + alb * vec3(0.10, 0.17, 0.32);
   c += uWaveCol * washAt(vP) * 0.35 * (0.2 + vK.y);
-  float spark = step(0.93, vK.y) * (0.5 + 0.5 * sin(uTime * (0.6 + vK.x) + vK.x * 60.0));
+  c += vLit * (0.55 + 0.45 * vK.z);
+  float spark = step(0.965, vK.y) * (0.5 + 0.5 * sin(uTime * (0.6 + vK.x) + vK.x * 60.0));
   c += vec3(0.35, 0.85, 0.80) * spark * (0.30 + 1.2 * uPulse * vK.x);           // a few of them glow
   o = vec4(haze(c, vP), 1.0);
 }`,
   });
   const foliage = new THREE.Mesh(lg, leaf);
   for (const m of [wood, foliage]) { m.frustumCulled = false; m.renderOrder = 4; group.add(m); }
-  return group;
+  // where its leaves are, for things that fly to them or fall from them
+  const somewhere = out => { const t = tips[Math.floor(rng() * tips.length)]; return out.copy(t).add(foot); };
+  return { group, somewhere, uniforms: leaf.uniforms };
 }

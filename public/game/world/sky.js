@@ -89,7 +89,7 @@ void main() {
           vec3 c = mix(low, mid, smoothstep(0.15, 1.0, h));
           c = mix(c, top, smoothstep(0.75, 2.2, h));
           c += vec3(0.55, 0.10, 0.42) * smoothstep(0.10, -0.06, h) * 0.55;      // the pink lower hem
-          sum += c * (amount * up_ * (0.07 + 1.3 * ray * ray + 0.9 * fine * fine * ray) * 2.1 + soft * veil * 0.45) * (0.22 + patch_) * (1.0 - 0.45 * w) * 2.0 * span / N;
+          sum += c * (amount * up_ * (0.03 + 1.3 * ray * ray + 0.9 * fine * fine * ray) * 2.1 + soft * veil * 0.45) * (0.04 + 1.15 * patch_) * (1.0 - 0.45 * w) * 2.0 * span / N;
         }
       }
       f0 = f;
@@ -104,11 +104,11 @@ void main() {
 
   const sky = new THREE.ShaderMaterial({
     glslVersion: THREE.GLSL3, depthWrite: false, depthFunc: THREE.LessEqualDepth,
-    uniforms: { ...shared, ...view, uAurora: { value: null }, uRing: { value: new THREE.Vector4() }, uPx: { value: 0.0006 }, uMoonMap: { value: moonTexture() } },
+    uniforms: { ...shared, ...view, uAurora: { value: null }, uRing: { value: new THREE.Vector4() }, uPx: { value: 0.0006 }, uMoonMap: { value: moonTexture() }, uMeteor: { value: new THREE.Vector4(0, 0, 0, 9) }, uMeteorWay: { value: new THREE.Vector2(1, -0.4) } },
     vertexShader: dirVert,
     fragmentShader: GLSL + /* glsl */`
 in vec3 vDir; in vec2 vUv; out vec4 o;
-uniform sampler2D uAurora, uMoonMap; uniform vec4 uRing; uniform float uPx;
+uniform sampler2D uAurora, uMoonMap; uniform vec4 uRing, uMeteor; uniform vec2 uMeteorWay; uniform float uPx;
 const float MOON_R = 0.037;
 vec2 h22(vec2 p) { vec3 a = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973)); a += dot(a, a.yzx + 33.33); return fract((a.xx + a.yz) * a.zy); }
 vec3 stars(vec2 p, float scale, float some, float bright) {
@@ -135,6 +135,13 @@ void main() {
   float washed = (1.0 - 0.9 * smoothstep(0.86, 0.995, dot(d, uMoonDir))) * (1.0 - 0.55 * uDawn);
   c += (vec3(0.030, 0.036, 0.062) + vec3(0.030, 0.018, 0.030) * fine) * band * (0.35 + 0.95 * dust * fine * 1.6) * (1.0 - 0.72 * lane) * up * washed;
   c += (stars(p, 24.0, 0.20, 1.0) + stars(p + 3.7, 58.0, 0.26 + 0.45 * band, 0.42) + stars(p + 9.1, 130.0, 0.14 + 0.62 * band, 0.20)) * up * washed;
+  // a shooting star (uMeteor: where it starts, how long it runs, how far through it is)
+  if (uMeteor.w < 1.0) {
+    vec2 q = p - uMeteor.xy; float along = dot(q, uMeteorWay), off = abs(dot(q, vec2(-uMeteorWay.y, uMeteorWay.x)));
+    float head = uMeteor.z * (1.0 - sq(1.0 - uMeteor.w)), tail = head - along;
+    float life = smoothstep(0.0, 0.1, uMeteor.w) * smoothstep(1.0, 0.55, uMeteor.w);
+    c += vec3(0.85, 0.95, 1.2) * life * step(0.0, along) * step(0.0, tail) * exp(-tail * 9.0) * exp(-sq(off / (uPx * 1.5))) * 5.0;
+  }
   // aurora
   vec3 au = texture(uAurora, vUv).rgb;
   c += au;

@@ -16,7 +16,7 @@ const additive = { transparent: true, depthWrite: false, blending: THREE.CustomB
 
 export const POLLEN = 0, SEED = 1, MOTE = 2;
 
-export function createSparks(shared, { max = 4096, flies = 170, rng }) {
+export function createSparks(shared, { max = 8192, flies = 170, rng }) {
   const px = { value: 1080 };
   const g = new THREE.BufferGeometry();
   const at = new THREE.BufferAttribute(new Float32Array(max * 4), 4).setUsage(THREE.DynamicDrawUsage);
@@ -46,10 +46,10 @@ void main() {
     p.xz += windAt(p).xy * t * 0.22;
     a = smoothstep(0.0, 0.14, k) * smoothstep(1.0, 0.45, k) * (0.6 + 0.4 * sin(t * 3.4 + ph));
   } else {                        // a mote: carried from the plant up into the aurora (aVel is where to)
-    float e = k * k * (1.6 - 0.6 * k), r = sin(PI * min(k * 1.15, 1.0)) * 0.34;
+    float e = k * k * (1.6 - 0.6 * k), r = sin(PI * k) * 0.30, turn = k * 8.0 + aKind.y * 0.4;
     p = mix(aAt.xyz, aVel.xyz, vec3(e * e, e, e * e));
-    p += vec3(cos(k * 9.0 + ph) * r, 0.0, sin(k * 9.0 + ph) * r);
-    a = smoothstep(0.0, 0.05, k) * pow(1.0 - k, 0.8); vSoft = 0.5; size *= 1.0 + 3.0 * k * k;
+    p += vec3(cos(turn) - 1.0, 0.0, sin(turn)) * r;
+    a = smoothstep(0.0, 0.03, k) * (1.0 - smoothstep(0.75, 1.0, k)); vSoft = 0.35; size *= 1.0 + 2.2 * k * k;
   }
   vec4 v = viewMatrix * vec4(p, 1.0);
   gl_Position = projectionMatrix * v;
@@ -97,12 +97,12 @@ void main() {
   const until = new Float32Array(max);
   return {
     points, fireflies, px, flies: fm.uniforms,
-    throw_(k, x, y, z, vx, vy, vz, life, c, bright, size, born) {
+    throw_(k, x, y, z, vx, vy, vz, life, c, bright, size, born, chance = rng()) {
       const i = head, j = i * 4;
       at.array[j] = x; at.array[j + 1] = y; at.array[j + 2] = z; at.array[j + 3] = born;
       vel.array[j] = vx; vel.array[j + 1] = vy; vel.array[j + 2] = vz; vel.array[j + 3] = life;
       col.array[j] = c.r * bright; col.array[j + 1] = c.g * bright; col.array[j + 2] = c.b * bright; col.array[j + 3] = size;
-      kind.array[i * 2] = k; kind.array[i * 2 + 1] = rng();
+      kind.array[i * 2] = k; kind.array[i * 2 + 1] = chance;
       until[i] = born + life;
       if (first < 0) first = i;
       count++;
