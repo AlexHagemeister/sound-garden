@@ -92,7 +92,7 @@ void surface(inout vec3 alb, inout vec3 emit, inout float thin, inout float glos
   float top = uv.y * uv.y * uv.y;
   emit = vCol * (0.015 + 0.12 * top + 0.8 * top * top * top) * (0.55 + 0.7 * fib) * live; return;
   }
-  if (vM.x > 4.5) { alb = mix(vec3(0.40), vCol, 0.35) * (0.5 + 0.4 * uv.y); thin = 0.9; emit = vCol * (0.05 + 0.22 * uv.y * uv.y) * live; return; }
+  if (vM.x > 4.5) { alb = mix(vec3(0.16), vCol, 0.35) * (0.25 + 0.6 * uv.y) * (0.6 + 0.4 * cos(uv.x * PI * 44.0)); thin = 0.6; gloss = 0.05; emit = vCol * (0.05 + 0.22 * uv.y * uv.y) * live; return; }
   float turns = uv.x * 88.0, fine = 1.0 - smoothstep(0.22, 0.6, fwidth(turns));
   float line = 0.5 + 0.5 * cos(turns * PI * 2.0);
   if (vM.x > 3.5) {       // the gills: bright plates with dark between, hottest by the stem; short ones fill in at the edge

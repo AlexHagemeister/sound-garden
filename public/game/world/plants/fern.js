@@ -23,7 +23,7 @@ void frond(float s, float U, float L, float lift, float drop, out vec3 p, out ve
   vec2 t = vec2(cos(th), sin(th));
   if (s > U) {
   float left = 1.0 - U, w = (s - U) / max(left, 1e-3), r0 = 0.105 * sqrt(left) * (0.35 + 0.65 * left);
-  float g = w * (5.0 + 9.5 * sqrt(left)), r = r0 * (1.0 - 0.86 * w);
+  float g = w * (4.5 + 7.5 * sqrt(left)), r = r0 * (1.0 - 0.86 * w);
   vec2 n = vec2(t.y, -t.x);
   c += n * r0 + r * (t * sin(g) - n * cos(g));
   t = t * cos(g) + n * sin(g);
@@ -42,7 +42,7 @@ void form(inout Pt q) {
   float phi = lead > 0.5 ? (rnd(1.0) < 0.5 ? 0.25 : PI - 0.25) : (k + 0.55 * rnd(60.0 + k)) * 1.0472 + rnd(20.0) * 6.0;
   mat3 R = rotY(-phi);
   vec3 c, T; float s = aP.y;
-  if (PART(0)) { float body = mix(0.25, 0.85, U); s = s < body ? s / body * U : U + (s - body) / (1.0 - body) * (1.0 - U); }   // most of the stalk's points go where it is rolled
+  if (PART(0)) { float body = mix(0.08, 0.80, U * U); s = s < body ? s / body * U : U + (s - body) / (1.0 - body) * (1.0 - U); }   // most of the stalk's points go where it is rolled
   frond(s, U, L, lift, drop, c, T);
   vec3 N = vec3(-T.y, T.x, 0.0), B = vec3(0.0, 0.0, 1.0);
   c.z += 0.10 * L * (rnd(70.0 + k) - 0.5) * s * s * 2.0;                       // no frond lies quite in one plane
@@ -50,7 +50,7 @@ void form(inout Pt q) {
   float curl = smoothstep(U - 0.02, U + 0.10, s), near = (s - U) * 7.0, fresh = exp(-near * near) * (1.0 - 0.75 * smoothstep(0.80, 1.0, iB.x));
   if (PART(0)) {
   vec3 r = N * position.x + B * position.z;
-  q.p = R * (c + N * 0.003 + r * max((0.0042 * (1.0 - 0.75 * s) + 0.0055 * curl * (1.0 - 0.6 * s)) * (0.5 + 0.6 * H), px * 0.6)); q.n = R * r;
+  q.p = R * (c + N * 0.003 + r * max((0.0042 * (1.0 - 0.75 * s) + 0.0040 * curl * (1.0 - 0.6 * s)) * (0.5 + 0.6 * H), px * 0.6)); q.n = R * r;
   vM = vec4(0.0, max(curl, fresh), s, 0.25 + 0.75 * sat(s * 4.0)); return;
   }
   float side = position.z, v = position.y, x = position.x;
