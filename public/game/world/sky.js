@@ -1,0 +1,164 @@
+// The night sky: stars, the Milky Way, the moon, thin cloud, and the aurora. The aurora is worked
+// out at a third of the size first (it is soft, and dear), then laid into the sky.
+import * as THREE from 'three';
+import { GLSL } from './common.js';
+
+export const CURTAINS = 8;
+
+const dirVert = /* glsl */`
+out vec3 vDir; out vec2 vUv;
+uniform mat4 uInvView; uniform vec2 uTan;
+void main() {
+  vUv = position.xy * 0.5 + 0.5;
+  vDir = (uInvView * vec4(position.xy * uTan, -1.0, 0.0)).xyz;
+  gl_Position = vec4(position.xy, 1.0, 1.0);
+}`;
+
+export function createSky(shared, { steps = 34 } = {}) {
+  const tri = new THREE.BufferGeometry();
+  tri.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
+  const view = { uInvView: { value: new THREE.Matrix4() }, uTan: { value: new THREE.Vector2() } };
+
+  const aurora = new THREE.ShaderMaterial({
+    glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false,
+    uniforms: {
+      ...shared, ...view,
+      uCurtain: { value: Array.from({ length: CURTAINS }, () => new THREE.Vector4()) },   // rgb, strength
+      uCurtainAt: { value: new Float32Array(CURTAINS) },                                  // where across the sky
+      uGlow: { value: 0.5 },
+    },
+    vertexShader: dirVert,
+    fragmentShader: GLSL + /* glsl */`
+in vec3 vDir; in vec2 vUv; out vec4 o;
+uniform vec4 uCurtain[${CURTAINS}]; uniform float uCurtainAt[${CURTAINS}]; uniform float uGlow;
+float n1(vec2 p) { return textureLod(uNoise, p, 0.0).r; }
+// The curtain's footprint, seen from straight above: long folded ribbons, and the rays along them.
+float ribbon(vec2 p, out float along) {
+  float t = uTime;
+  vec2 w = vec2(n1(p * 0.021 + vec2(t * 0.0016, 0.0)), n1(p * 0.017 + vec2(0.31, t * 0.0013))) - 0.5;
+  vec2 q = p + w * 13.0;
+  float f = q.y * 0.115 + 0.34 * sin(q.x * 0.21 + t * 0.021) + 0.12 * sin(q.x * 0.57 - t * 0.034);
+  along = q.x;
+  float a = abs(fract(f) - 0.5) * 2.0;            // 0 on a ribbon
+  float sheet = exp(-a * a * 42.0) + 0.16 * exp(-a * a * 4.0);
+  float patch_ = smoothstep(0.34, 0.68, n1(p * 0.011 + vec2(-t * 0.0011, 0.6)));
+  return sheet * (0.25 + 0.95 * patch_);
+}
+void main() {
+  vec3 d = normalize(vDir);
+  if (d.y < -0.01) { o = vec4(0.0); return; }
+  float jit = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+  vec3 sum = vec3(0.0);
+  float az = d.x / max(-d.z, 0.2) * 0.86 + 0.5;
+  vec3 tint = vec3(0.0); float held = 0.0;
+  for (int i = 0; i < ${CURTAINS}; i++) {
+    float w = (az - uCurtainAt[i]) / 0.17;
+    w = uCurtain[i].a * exp(-w * w);
+    tint += uCurtain[i].rgb * w; held += w;
+  }
+  vec3 low = vec3(0.05, 0.95, 0.50), mid = vec3(0.04, 0.55, 0.72), top = vec3(0.42, 0.16, 0.80);
+  if (held > 0.001) {
+    vec3 c = tint / held; float k = 0.86 * (1.0 - exp(-held * 2.2));
+    low = mix(low, c, k); mid = mix(mid, c * 0.75 + vec3(0.02, 0.05, 0.12), k); top = mix(top, c * 0.45 + vec3(0.10, 0.04, 0.24), k);
+  }
+  const float N = ${steps.toFixed(1)};
+  for (float i = 0.0; i < N; i++) {
+    float h = (i + jit) / N;
+    float y = 1.0 + h * 1.15;
+    vec2 p = d.xz / (d.y + 0.10) * y * 4.2;
+    float along;
+    float r = ribbon(p, along);
+    float ray = 0.35 + 1.0 * pow(n1(vec2(along * 0.055, uTime * 0.0035)), 2.0) + 0.55 * n1(vec2(along * 0.21, 0.4 + uTime * 0.006));
+    float fall = smoothstep(0.0, 0.05, h) * exp(-h * (2.1 + 2.4 * (1.4 - ray)));
+    vec3 c = mix(low, mid, smoothstep(0.06, 0.34, h));
+    c = mix(c, top, smoothstep(0.30, 0.85, h));
+    sum += c * r * ray * fall;
+  }
+  sum *= 3.3 / N;
+  float el = smoothstep(0.015, 0.16, d.y) * (1.0 - 0.45 * smoothstep(0.42, 0.75, d.y));
+  float moonward = 1.0 - 0.55 * smoothstep(0.90, 1.0, dot(d, uMoonDir));   // washed out round the moon
+  o = vec4(sum * el * moonward * (uGlow + held * 1.15), 1.0);
+}`,
+  });
+
+  const sky = new THREE.ShaderMaterial({
+    glslVersion: THREE.GLSL3, depthWrite: false, depthFunc: THREE.LessEqualDepth,
+    uniforms: { ...shared, ...view, uAurora: { value: null }, uRing: { value: new THREE.Vector4() }, uPx: { value: 0.0006 } },
+    vertexShader: dirVert,
+    fragmentShader: GLSL + /* glsl */`
+in vec3 vDir; in vec2 vUv; out vec4 o;
+uniform sampler2D uAurora; uniform vec4 uRing; uniform float uPx;
+vec2 h22(vec2 p) { vec3 a = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973)); a += dot(a, a.yzx + 33.33); return fract((a.xx + a.yz) * a.zy); }
+vec3 stars(vec2 p, float scale, float some, float bright) {
+  vec2 g = p * scale, id = floor(g);
+  vec2 r = h22(id), r2 = h22(id + 71.3);
+  if (r2.x > some) return vec3(0.0);
+  float dist = length((fract(g) - 0.15 - 0.7 * r) / scale);
+  float mag = pow(r2.y, 7.0);
+  float size = uPx * (0.75 + 1.1 * mag);
+  float tw = 0.72 + 0.28 * sin(uTime * (0.7 + 2.6 * r.x) + r.y * 40.0) * sin(uTime * 1.7 + r2.y * 30.0);
+  vec3 c = mix(vec3(0.72, 0.84, 1.15), vec3(1.15, 0.92, 0.72), smoothstep(0.7, 1.0, r.y));
+  return c * exp(-dist * dist / (size * size)) * (0.16 + 3.2 * mag) * bright * tw;
+}
+void main() {
+  vec3 d = normalize(vDir);
+  vec3 c = air(vec3(d.x, max(d.y, 0.0), d.z));
+  float up = smoothstep(0.0, 0.22, d.y);
+  vec2 p = d.xy / max(-d.z, 0.15);
+  // the Milky Way, leaning over the meadow from low left to high right
+  vec2 mw = mat2(0.82, 0.57, -0.57, 0.82) * (p - vec2(-0.22, 0.42));
+  float dust = texture(uNoise, mw * vec2(0.55, 0.9) + 0.2).r, fine = texture(uNoise, mw * vec2(1.7, 2.6)).g;
+  float band = exp(-pow(mw.y * 4.1 + (dust - 0.5) * 0.9, 2.0));
+  float lane = smoothstep(0.35, 0.75, texture(uNoise, mw * vec2(0.8, 2.1) + 0.55).b) * exp(-pow(mw.y * 9.0 + 0.2, 2.0));
+  float washed = (1.0 - 0.9 * smoothstep(0.86, 0.995, dot(d, uMoonDir))) * (1.0 - 0.55 * uDawn);
+  c += (vec3(0.030, 0.036, 0.062) + vec3(0.030, 0.018, 0.030) * fine) * band * (0.35 + 0.95 * dust * fine * 1.6) * (1.0 - 0.72 * lane) * up * washed;
+  c += (stars(p, 26.0, 0.42, 1.0) + stars(p + 3.7, 58.0, 0.30 + 0.45 * band, 0.55) + stars(p + 9.1, 120.0, 0.16 + 0.6 * band, 0.26)) * up * washed;
+  // aurora
+  vec3 au = texture(uAurora, vUv).rgb;
+  c += au;
+  // thin cloud, silvered where the moon is behind it
+  vec2 cp = d.xz / (d.y + 0.16);
+  float cl = texture(uNoise, cp * 0.055 + vec2(uTime * 0.0012, 0.0)).r * 0.62 + texture(uNoise, cp * vec2(0.19, 0.13) + vec2(uTime * 0.0021, 0.3)).r * 0.38;
+  cl = smoothstep(0.50, 0.86, cl) * smoothstep(0.02, 0.2, d.y);
+  float md = max(dot(d, uMoonDir), 0.0);
+  vec3 lit = vec3(0.018, 0.026, 0.050) + vec3(0.20, 0.26, 0.36) * pow(md, 10.0) * 0.55 + vec3(0.8, 0.95, 1.2) * pow(md, 90.0) * 0.5;
+  c = mix(c, c * 0.45 + lit, cl * 0.75);
+  // the moon
+  vec3 mx = normalize(cross(vec3(0.0, 1.0, 0.0), uMoonDir)), my = cross(uMoonDir, mx);
+  vec2 m = vec2(dot(d, mx), dot(d, my)) / 0.0285;
+  m.x = -m.x;
+  float r = length(m);
+  if (md > 0.5) {
+    float edge = 1.0 - smoothstep(1.0 - 1.4 * uPx / 0.0285, 1.0, r);
+    vec3 n = vec3(m, sqrt(max(0.0, 1.0 - r * r)));
+    vec2 su = n.xy / (1.0 + n.z * 0.6);
+    float maria = smoothstep(0.40, 0.70, texture(uNoise, su * 0.21 + vec2(0.13, 0.37)).r);
+    float rough = texture(uNoise, su * 0.9 + 0.2).g;
+    float rays = texture(uNoise, vec2(atan(su.y + 0.52, su.x - 0.12) * 0.65, 0.3)).b * exp(-length(su - vec2(0.12, -0.52)) * 2.6);
+    vec3 face = mix(vec3(1.0, 0.985, 0.94), vec3(0.50, 0.56, 0.66), maria * 0.75) * (0.80 + 0.32 * rough) + 0.22 * rays;
+    face *= 0.70 + 0.30 * sqrt(max(0.0, 1.0 - r * r));
+    c = mix(c, face * 2.5 * (1.0 - 0.35 * cl), edge);
+    c += vec3(0.42, 0.55, 0.80) * 0.34 * exp(-max(r - 1.0, 0.0) * 1.1) * (1.0 - edge);
+    c += vec3(0.30, 0.40, 0.66) * 0.045 * exp(-pow((r - 7.6) * 1.1, 2.0));                  // a faint ice halo
+    // while the drums rest, a ring of light fills round it (uRing: how full, how strong, how far opened)
+    if (uRing.y > 0.001) {
+      float rr = 1.75 + uRing.z * 2.6, w = 0.075 + uRing.z * 0.10;
+      float line = exp(-pow((r - rr) / w, 2.0)), soft = exp(-pow((r - rr) / (w * 5.0), 2.0));
+      float a = fract(atan(m.x, m.y) / (2.0 * PI));
+      float full = 1.0 - smoothstep(uRing.x - 0.004, uRing.x + 0.004, a);
+      float head = exp(-pow(min(abs(a - uRing.x), 1.0 - abs(a - uRing.x)) * 60.0, 2.0)) * step(uRing.x, 0.999);
+      c += vec3(0.72, 0.88, 1.25) * uRing.y * (line * (0.10 + full * 1.9 + head * 4.0) + soft * full * 0.24);
+    }
+  }
+  o = vec4(c, 1.0);
+}`,
+  });
+  const mesh = new THREE.Mesh(tri, sky);
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 50;            // after the ground, so only the sky that shows is worked out
+  const auroraScene = new THREE.Scene();
+  const am = new THREE.Mesh(tri, aurora);
+  am.frustumCulled = false;
+  auroraScene.add(am);
+  return { mesh, sky, aurora, auroraScene, view };
+}

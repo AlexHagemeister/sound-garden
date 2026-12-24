@@ -1,0 +1,171 @@
+// What every part of the world shares: where things stand, the light, the air, and the
+// shader code for them. The meadow's own numbers (x and z from 0 to 1) come from garden.js;
+// this file says where that is in the 3D world.
+import * as THREE from 'three';
+
+export const FOV = 36;
+export const EYE = new THREE.Vector3(0, 1.5, 6);
+const HALF = Math.tan((FOV / 2) * Math.PI / 180);
+export const PITCH = 0.068;               // the camera looks up a touch: ground below, two thirds sky
+export const NEAR = 4.3, FAR = 17;        // how far from the eye the meadow's plants stand (z 1 and 0)
+export const TALL = 3.3;                  // world height of what was one screen height in the old picture
+
+/** Distance from the eye for a depth z (0 far, 1 near). Squared, so the near rows aren't crowded. */
+export const distOf = z => NEAR + (FAR - NEAR) * (1 - z) ** 1.25;
+/** World x of a fraction x across the picture, at that distance: the meadow widens as you look. */
+export const wideAt = d => 2 * d * HALF * (16 / 9);
+export function place(x, z, out = {}) {
+  const d = distOf(z);
+  out.x = (x - 0.5) * wideAt(d);
+  out.z = EYE.z - d;
+  out.y = ground(out.x, out.z);
+  return out;
+}
+
+// ---- the land ---------------------------------------------------------------------------
+const smooth = (a, b, v) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+function hash2(i, j) { let h = Math.imul(i, 374761393) ^ Math.imul(j, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
+export function noise2(x, y) {
+  const i = Math.floor(x), j = Math.floor(y), u = x - i, v = y - j;
+  const a = u * u * (3 - 2 * u), b = v * v * (3 - 2 * v);
+  const p = hash2(i, j), q = hash2(i + 1, j), r = hash2(i, j + 1), s = hash2(i + 1, j + 1);
+  return p + (q - p) * a + (r - p) * b + (p - q - r + s) * a * b;
+}
+export function fbm2(x, y, oct = 5) { let s = 0, a = 0.5; for (let i = 0; i < oct; i++) { s += a * noise2(x, y); x = x * 2.03 + 17.1; y = y * 2.01 + 9.2; a *= 0.5; } return s; }
+
+/** Height of the ground. The meadow rolls gently, then falls away into the valley before the hills. */
+export function ground(x, z) {
+  const d = EYE.z - z;
+  let h = 0.16 * Math.sin(x * 0.31 + 0.8) * Math.cos(z * 0.23) + 0.1 * Math.sin(x * 0.77 + z * 0.41 + 2) + 0.05 * Math.sin(x * 1.9 - z * 1.3);
+  h += smooth(9, 24, d) * (0.35 + 0.5 * Math.sin(x * 0.11 + 1.9));     // a low rise at the meadow's far side
+  h -= smooth(26, 62, d) * 9;                                            // and beyond it, the valley
+  return h;
+}
+
+// ---- textures made once at load --------------------------------------------------------------
+/** Tiling noise, four different fields in one texture. */
+export function noiseTexture(size = 256) {
+  const data = new Uint8Array(size * size * 4);
+  const grids = new Map();
+  const grid = (n, c) => {
+    const k = n * 8 + c;
+    let g = grids.get(k);
+    if (!g) { g = new Float32Array(n * n); for (let i = 0; i < n * n; i++) g[i] = hash2(i * 7 + c * 1013, n * 31 + c); grids.set(k, g); }
+    return g;
+  };
+  for (let c = 0; c < 4; c++) {
+    const f = new Float32Array(size * size);
+    let amp = 0.5;
+    for (let n = [4, 8, 6, 32][c]; n <= size / 2 && amp > 0.02; n *= 2, amp *= [0.5, 0.55, 0.6, 0.5][c]) {
+      const g = grid(n, c), s = n / size;
+      for (let y = 0; y < size; y++) {
+        const v = y * s, j = Math.floor(v), fy = v - j, wy = fy * fy * (3 - 2 * fy), r0 = j * n, r1 = ((j + 1) % n) * n;
+        for (let x = 0; x < size; x++) {
+          const u = x * s, i = Math.floor(u), fx = u - i, wx = fx * fx * (3 - 2 * fx), i1 = (i + 1) % n;
+          const a = g[r0 + i], b = g[r0 + i1], p = g[r1 + i], q = g[r1 + i1];
+          f[y * size + x] += amp * (a + (b - a) * wx + (p - a) * wy + (a - b - p + q) * wx * wy);
+        }
+      }
+    }
+    let lo = Infinity, hi = -Infinity;
+    for (const v of f) { if (v < lo) lo = v; if (v > hi) hi = v; }
+    for (let i = 0; i < f.length; i++) data[i * 4 + c] = 255 * (f[i] - lo) / (hi - lo);
+  }
+  const t = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter;
+  t.generateMipmaps = true;
+  t.needsUpdate = true;
+  return t;
+}
+
+// ---- light and air: the uniforms every material points at ---------------------------------------
+export const MOON_DIR = new THREE.Vector3(0.345, 0.283, -1).normalize();
+// The square of ground the light map covers: x from -MAP.x to MAP.x, z from MAP.z0 (far) to MAP.z1 (near)
+export const MAP = { x: 15, z0: -15, z1: 5.5 };
+
+export function sharedUniforms() {
+  return {
+    uTime: { value: 0 },
+    uNoise: { value: null },
+    uLight: { value: null },               // what glows on the ground: rgb light, a the shade plants cast
+    uPush: { value: null },                // how hard and which way the ground's waves push the grass
+    uMoonDir: { value: MOON_DIR.clone() },
+    uDawn: { value: 0 },
+    uGust: { value: [new THREE.Vector3(1e3, 1, 0), new THREE.Vector3(1e3, 1, 0)] },   // since it set off, way, force
+    uWave: { value: new THREE.Vector4(0, 0, 0, 0) },                                  // a wash of light on a chord change: how far it has come, strength
+    uWaveCol: { value: new THREE.Color(0.5, 0.8, 1) },
+    uPulse: { value: 0 },
+    uEye: { value: EYE.clone() },
+    uFar: { value: 1 },                    // 0 while the meadow is hidden
+  };
+}
+
+export const GLSL = /* glsl */`
+precision highp float;
+uniform float uTime, uDawn, uPulse;
+uniform sampler2D uNoise, uLight, uPush;
+uniform vec3 uMoonDir, uEye, uWaveCol;
+uniform vec3 uGust[2];
+uniform vec4 uWave;
+#define PI 3.14159265
+const vec3 MOONLIGHT = vec3(0.62, 0.78, 1.12);
+float sat(float v) { return clamp(v, 0.0, 1.0); }
+float hash1(float n) { return fract(sin(n * 127.1 + 11.7) * 43758.5453); }
+
+// The night air, looking along d: a deep blue that lifts towards the horizon and round the moon.
+vec3 air(vec3 d) {
+  float up = max(d.y, 0.0);
+  float m = max(dot(d, uMoonDir), 0.0);
+  vec3 zen = mix(vec3(0.0032, 0.0065, 0.024), vec3(0.010, 0.010, 0.036), uDawn);
+  vec3 mid = mix(vec3(0.011, 0.029, 0.082), vec3(0.036, 0.029, 0.092), uDawn);
+  vec3 low = mix(vec3(0.040, 0.086, 0.170), vec3(0.150, 0.088, 0.165), uDawn);
+  vec3 c = mix(low, mid, smoothstep(0.0, 0.20, up));
+  c = mix(c, zen, smoothstep(0.12, 0.62, up));
+  c += vec3(0.075, 0.115, 0.190) * pow(m, 7.0) * 0.8 + vec3(0.21, 0.28, 0.40) * pow(m, 48.0) * 0.55;
+  return c;
+}
+// Distance haze: thin over the meadow, lying thick in the valley.
+float hazeAmount(vec3 p) {
+  vec3 v = p - uEye;
+  float d = length(v);
+  float a = 0.0085, k = 0.16;
+  float dy = v.y * k;
+  float low = exp(-max(uEye.y, -20.0) * k) * (abs(dy) > 1e-3 ? (1.0 - exp(-dy)) / dy : 1.0);
+  return 1.0 - exp(-d * a * low * 1.25 - d * 0.0009);
+}
+vec3 haze(vec3 col, vec3 p) {
+  vec3 d = normalize(p - uEye);
+  d.y = max(d.y, 0.015);
+  return mix(col, air(d) * 1.12, hazeAmount(p));
+}
+
+// ---- wind: a breath that never stops, and gusts that cross with a front -------------------------
+vec2 windAt(vec3 p) {
+  float n = texture(uNoise, p.xz * 0.021 + vec2(uTime * 0.021, uTime * 0.009)).r - 0.5;
+  float f = texture(uNoise, p.xz * 0.11 + vec2(uTime * 0.09, -uTime * 0.05)).g - 0.5;
+  vec2 w = vec2(n * 0.55 + f * 0.28, f * 0.22 + n * 0.12);
+  float k = p.x / 24.0 + 0.5 + n * 0.35;
+  for (int i = 0; i < 2; i++) {
+    float s = uGust[i].x - (uGust[i].y > 0.0 ? k : 1.0 - k) * 5.0;
+    if (s < -0.9 || s > 7.0) continue;
+    float r = s < 0.0 ? pow(1.0 + s / 0.9, 2.0) * (1.0 - 2.0 * s / 0.9) : exp(-s * 0.62) * (0.78 + 0.22 * cos(s * 5.0 + f * 3.0));
+    w += vec2(uGust[i].y, 0.22) * uGust[i].z * r * (0.75 + f * 0.9);
+  }
+  return w;
+}
+
+// ---- light lying on the ground, painted each frame by lightmap.js -------------------------------
+vec2 mapUv(vec3 p) { return vec2((p.x + ${MAP.x.toFixed(1)}) / ${(2 * MAP.x).toFixed(1)}, (p.z - ${MAP.z0.toFixed(1)}) / ${(MAP.z1 - MAP.z0).toFixed(1)}); }
+float mapEdge(vec2 u) { vec2 e = smoothstep(vec2(0.0), vec2(0.03), u) * smoothstep(vec2(0.0), vec2(0.03), 1.0 - u); return e.x * e.y; }
+vec4 glowAt(vec3 p) { vec2 u = mapUv(p); return textureLod(uLight, u, 0.0) * mapEdge(u); }
+vec2 pushAt(vec3 p) { vec2 u = mapUv(p); return textureLod(uPush, u, 0.0).rg * mapEdge(u); }
+// A chord change washes over the land from the hills towards us.
+float washAt(vec3 p) {
+  float d = length(p.xz - uEye.xz) + (texture(uNoise, p.xz * 0.03).r - 0.5) * 7.0;
+  float s = (d - uWave.x) / 2.6;
+  return uWave.y * exp(-s * s * (s > 0.0 ? 0.35 : 1.6));
+}
+`;
+
+export const colour = (hex, k = 1) => { const c = new THREE.Color(hex); return c.multiplyScalar(k); };
