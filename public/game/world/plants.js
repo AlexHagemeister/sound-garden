@@ -117,10 +117,10 @@ void main() {
   float spec = pow(sat(dot(n, h)), 34.0) * gloss;
   float rim = pow(1.0 - sat(dot(n, v)), 3.2) * sat(dot(n, uMoonDir) * 0.5 + 0.62);
   float occ = vM.w;
-  vec3 c = alb * MOONLIGHT * (moon * 1.55 + through * 1.7) * shade * occ;
-  c += alb * vec3(0.20, 0.32, 0.54) * (0.52 + 0.48 * n.y) * occ;
-  c += alb * g.rgb * 4.2 * exp(-max(vP.y, 0.0) * 1.5) * (0.7 - 0.3 * n.y);
-  c += MOONLIGHT * (spec * 0.55 + rim * 0.17 * (0.4 + gloss)) * shade * occ;
+  vec3 c = alb * MOONLIGHT * (moon * 1.25 + through * 1.9) * shade * occ;
+  c += alb * vec3(0.10, 0.17, 0.32) * (0.50 + 0.50 * n.y) * occ;
+  c += (alb + 0.02) * g.rgb * 1.5 * exp(-max(vP.y, 0.0) * 1.7) * (0.55 - 0.45 * n.y);        // light coming up off the grass
+  c += MOONLIGHT * (spec * 0.55 + rim * 0.30 * (0.4 + gloss)) * shade * occ;
   c += emit;
   c += uWaveCol * washAt(vP) * 0.16 * (alb * 2.0 + 0.12);
   o = vec4(haze(c * uDim, vP), 1.0);
@@ -464,9 +464,9 @@ void form(inout Pt q) {
     vM = vec4(0.0, curl, 0.2, 0.3 + 0.7 * sat(s * 4.0)); return;
   }
   float i = aP.w, side = position.z;
-  float len = L * 0.235 * pow(sin(PI * min(0.985, 0.13 + 0.85 * s)), 0.85) * (1.0 - 0.90 * curl) * smoothstep(0.0, 0.10, s);
+  float len = L * 0.25 * pow(sin(PI * min(0.985, 0.13 + 0.85 * s)), 0.85) * (1.0 - 0.90 * curl) * smoothstep(0.0, 0.10, s);
   float v = position.y, x = position.x;
-  float w = len * 0.17 * pow(sin(PI * min(0.98, 0.10 + 0.86 * v)), 0.7);
+  float w = len * 0.078 * pow(sin(PI * min(0.98, 0.10 + 0.86 * v)), 0.7);
   vec3 out_ = normalize(B * side + T * 0.38 - N * (0.18 + 0.30 * v));
   vec3 across = normalize(T - out_ * dot(T, out_));
   vec3 nn = normalize(cross(out_, across)) * side;

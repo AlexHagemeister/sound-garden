@@ -71,7 +71,7 @@ void main() {
   vec3 col = alb * MOONLIGHT * (moon * moon * 1.25 + through * 2.7) * occ * shade;
   col += alb * vec3(0.16, 0.27, 0.46) * occ * (0.55 + 0.45 * n.y);
   col += vec3(0.10, 0.14, 0.20) * glint * shade * 0.55;
-  col += (alb * 7.5 + 0.055 * vT) * vGlow.rgb * (0.30 + 0.95 * vT);      // lit by the flowers
+  col += (alb * 5.0 + 0.050 * vT * vT) * vGlow.rgb * (0.25 + 1.0 * vT);      // lit by the flowers
   col += uWaveCol * washAt(vP) * (0.03 + 0.30 * vT * vT) * (0.4 + patch_);
   o = vec4(haze(col, vP), 1.0);
 }`,

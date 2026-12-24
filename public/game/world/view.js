@@ -16,8 +16,8 @@ import { createPost } from './post.js';
 
 // pixels: the most the scene is drawn at (a bigger window is scaled up). fps: how often at most.
 const QUALITY = {
-  high: { pixels: 1920 * 1080 * 1.2, fps: 72, samples: 4, mist: true, bloom: 6, aurora: 3, steps: 34, grass: 1, land: [230, 240], light: [512, 352] },
-  low: { pixels: 640 * 360, fps: 15, samples: 0, mist: false, bloom: 3, aurora: 6, steps: 9, grass: 0.06, land: [90, 80], light: [128, 88] },
+  high: { pixels: 1920 * 1080 * 1.2, fps: 72, samples: 4, mist: true, bloom: 6, aurora: 3, steps: 18, grass: 1, land: [230, 240], light: [512, 352] },
+  low: { pixels: 480 * 270, fps: 12, samples: 0, mist: false, bloom: 3, aurora: 6, steps: 6, grass: 0.035, land: [90, 80], light: [128, 88] },
 };
 const SOFTWARE = /swiftshader|llvmpipe|software|basic render/i;
 
@@ -47,10 +47,10 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
   const land = createLand(shared, { rows: Q.land[0], cols: Q.land[1] });
   const n = k => Math.round(k * Q.grass);
   const grass = createGrass(shared, { rng, bands: [
-    { from: 1.35, to: 3.4, n: n(9000), segs: 6, tall: 0.40, wide: 0.0062 },
-    { from: 3.2, to: 8.5, n: n(46000), segs: 4, tall: 0.36, wide: 0.0066 },
-    { from: 8, to: 18, n: n(62000), segs: 3, tall: 0.40, wide: 0.0080 },
-    { from: 17, to: 44, n: n(52000), segs: 2, tall: 0.50, wide: 0.0130 },
+    { from: 1.35, to: 3.4, n: n(9000), segs: 6, tall: 0.33, wide: 0.0048 },
+    { from: 3.2, to: 8.5, n: n(46000), segs: 4, tall: 0.29, wide: 0.0052 },
+    { from: 8, to: 18, n: n(62000), segs: 3, tall: 0.32, wide: 0.0068 },
+    { from: 17, to: 44, n: n(52000), segs: 2, tall: 0.42, wide: 0.0120 },
   ] });
   const light = createLightMap(shared, { width: Q.light[0], height: Q.light[1] });
   const plants = createPlants(shared, { dim: (1 - dim) / 0.75 });
@@ -114,7 +114,7 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
   };
   const seed = p => {
     const s = standing(p), c = col(p.color);
-    sparks.throw_(SEED, s.x + (rng() - 0.5) * 0.12, s.y + p.hC * TALL + 0.16, s.z, (rng() - 0.5) * 0.10, 0.16 + rng() * 0.20, (rng() - 0.5) * 0.08, 3.5 + rng() * 3, c, 1.5, 0.030 + rng() * 0.030, clock);
+    sparks.throw_(SEED, s.x + (rng() - 0.5) * 0.12, s.y + lilyTall(p) + 0.16, s.z, (rng() - 0.5) * 0.10, 0.16 + rng() * 0.20, (rng() - 0.5) * 0.08, 3.5 + rng() * 3, c, 1.5, 0.030 + rng() * 0.030, clock);
   };
   const blown = (x, z, way, hex) => {
     const p = place(x, z, at);
@@ -126,11 +126,12 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
     const tx = s.x * 1.25 + (rng() - 0.5) * 2, tz = s.z - 9 - rng() * 5, ty = 7 + rng() * 2.5;
     for (let i = 0; i < 7; i++) sparks.throw_(MOTE, s.x, top, s.z, tx, ty, tz, 3.4, c, bright * (1 - i / 8), 0.075 * (1 - i / 10), clock + i * 0.028);
   };
+  const bellTall = p => 0.36 + p.h * TALL * 1.0, daisyTall = p => 0.24 + p.h * TALL * 0.92, lilyTall = p => p.hC * TALL * 1.12 + 0.22 * Math.min(1, p.hC * 8);
   const topOf = p => {
     switch (p.type) {
-      case 'bell': return p.h * TALL * 0.85;
-      case 'daisy': return p.h * TALL + 0.1;
-      case 'lily': return p.hC * TALL + 0.15;
+      case 'bell': return bellTall(p) * 0.85;
+      case 'daisy': return daisyTall(p);
+      case 'lily': return lilyTall(p) + 0.15;
       case 'fern': return p.L * TALL * 0.9;
       case 'vine': return p.pts[p.pts.length - 1][1] * TALL * 1.15;
       case 'mushroom': return p.h * TALL * 1.6 + 0.15;
@@ -152,10 +153,10 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
     let glow = 0.30, r = 0.7, wide = 0.10, tall = topOf(p);
     const put = (h, a, b, e, d) => plants.put(p.type, w.x, w.y - 0.012, w.z, w.turn, c, p.seed, h, age, left, flash, a, b, e, d);
     switch (p.type) {
-      case 'bell': put(p.h * TALL, Math.round(p.bells * 1.5 + 1.5), 0, 0, 0); r = 0.75 + 0.35 * p.h * TALL; glow = 0.34; break;
-      case 'daisy': put(p.h * TALL + 0.06, 0, p.size, 0, 0); r = 0.62; glow = 0.20; break;
+      case 'bell': put(bellTall(p), Math.round(p.bells * 1.5 + 1.5), 0, 0, 0); r = 0.75 + 0.35 * p.h * TALL; glow = 0.34; break;
+      case 'daisy': put(daisyTall(p), 0, p.size, 0, 0); r = 0.62; glow = 0.20; break;
       case 'mushroom': put(0.09 + p.h * TALL * 1.45, p.cluster.length + 1, p.capW * TALL * 0.98, 0, 0); r = 0.55 + p.capW * TALL * 1.6; glow = 0.42; wide = p.capW * TALL; break;
-      case 'lily': put(p.hC * TALL, p.sing, 0, 0, 0); r = 0.9 + 0.5 * p.sing; glow = 0.22 + 0.60 * p.sing; wide = 0.13; break;
+      case 'lily': put(lilyTall(p), p.sing, 0, 0, 0); r = 0.9 + 0.5 * p.sing; glow = 0.22 + 0.60 * p.sing; wide = 0.13; break;
       case 'fern': put(p.L * TALL * 1.12, p.count / p.max, 0, 0, 0); r = 0.7; glow = 0.10 + 0.25 * (p.active ? 1 : 0); wide = 0.26; break;
       case 'puff': put(0.12 + p.h * TALL * 2.8, p.r * TALL * 3.3, 0, 0, 0); r = 0.42; glow = 0.26; wide = 0.05; break;
       case 'star': put(0.10 + p.h * TALL * 1.5, p.r * TALL * 1.75, 0, 0, 0); r = 0.42; glow = 0.24; wide = 0.06; break;
@@ -307,7 +308,8 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
     shown = now;
   }
 
-  let last = -1, frames = 0;
+  let last = -1, frames = 0, lastScene = null;
+  const now_ = () => performance.now() / 1000;
   let lost = false;
   canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); lost = true; console.warn('the 3D picture was lost'); });
   canvas.addEventListener('webglcontextrestored', () => { lost = false; });
@@ -317,7 +319,7 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
     draw(s, now) {
       if (lost || !innerWidth || !innerHeight) return;
       if (now - last < 1 / Q.fps - 0.002) return;      // a fast display needn't make the card work for frames nobody can tell apart
-      last = now;
+      last = now; lastScene = s;
       fit();
       if (!ready) return warm(s, now);
       post.final.uniforms.uShow.value = clamp01((now - shown) / 2.2) ** 1.5;
@@ -332,5 +334,13 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
     set scale(v) { scale = v; },
     /** Hold the camera at `eye` looking at `to` (arrays), or let it go with null. */
     hold(eye, to) { held = eye ? { eye, at: to } : null; },
+    /** Hold the camera close to the nearest plant of a kind, `far` away. */
+    closeUp(type, far = 1.5) {
+      const p = lastScene?.plants.filter(q => q.type === type && now_() - q.born > 1).sort((a, b) => b.z - a.z)[0];
+      if (!p) return false;
+      const s = standing(p), t = topOf(p);
+      held = { eye: [s.x - far * 0.35, s.y + t * 0.75 + 0.12, s.z + far], at: [s.x, s.y + t * 0.62, s.z] };
+      return true;
+    },
   };
 }

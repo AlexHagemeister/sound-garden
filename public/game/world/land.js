@@ -24,7 +24,7 @@ export function createLand(shared, { rows = 230, cols = 240 } = {}) {
   for (let j = 0, n = 0; j < rows; j++) {
     const d = 0.6 * (640 / 0.6) ** (j / (rows - 1));
     for (let i = 0; i < cols; i++, n += 3) {
-      const u = (i / (cols - 1) - 0.5) * 2, x = u * (3 + d * 0.95), z = EYE.z - d;
+      const u = (i / (cols - 1) - 0.5) * 2, x = u * (4 + d * 1.3), z = EYE.z - d;
       const e = Math.max(0.05, d * 0.012), h = landAt(x, z);
       const hx = landAt(x + e, z) - h, hz = landAt(x, z + e) - h, l = Math.hypot(hx / e, 1, hz / e);
       pos[n] = x; pos[n + 1] = h; pos[n + 2] = z;

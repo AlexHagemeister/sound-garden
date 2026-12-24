@@ -14,7 +14,7 @@ void main() {
   gl_Position = vec4(position.xy, 1.0, 1.0);
 }`;
 
-export function createSky(shared, { steps = 34 } = {}) {
+export function createSky(shared, { steps = 18 } = {}) {
   const tri = new THREE.BufferGeometry();
   tri.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
   const view = { uInvView: { value: new THREE.Matrix4() }, uTan: { value: new THREE.Vector2() } };
@@ -32,22 +32,19 @@ export function createSky(shared, { steps = 34 } = {}) {
 in vec3 vDir; in vec2 vUv; out vec4 o;
 uniform vec4 uCurtain[${CURTAINS}]; uniform float uCurtainAt[${CURTAINS}]; uniform float uGlow;
 float n1(vec2 p) { return textureLod(uNoise, p, 0.0).r; }
-// The curtain's footprint, seen from straight above: long folded ribbons, and the rays along them.
-float ribbon(vec2 p, out float along) {
-  float t = uTime;
-  vec2 w = vec2(n1(p * 0.021 + vec2(t * 0.0016, 0.0)), n1(p * 0.017 + vec2(0.31, t * 0.0013))) - 0.5;
-  vec2 q = p + w * 13.0;
-  float f = q.y * 0.115 + 0.34 * sin(q.x * 0.21 + t * 0.021) + 0.12 * sin(q.x * 0.57 - t * 0.034);
-  along = q.x;
-  float a = abs(fract(f) - 0.5) * 2.0;            // 0 on a ribbon
-  float sheet = exp(-a * a * 42.0) + 0.16 * exp(-a * a * 4.0);
-  float patch_ = smoothstep(0.34, 0.68, n1(p * 0.011 + vec2(-t * 0.0011, 0.6)));
-  return sheet * (0.25 + 0.95 * patch_);
+float erfish(float x) { return x / sqrt(0.7854 + x * x); }       // near enough to the error function
+// The curtain's footprint seen from above: how far in front of or behind it a point is. It hangs across the
+// sky in long folds that slowly travel.
+float footprint(vec2 q, float which) {
+  float t = uTime, x = q.x;
+  float big = n1(vec2(x * 0.0125 + which * 0.37, t * 0.00075 + which * 0.21)) - 0.5;
+  float fold = n1(vec2(x * 0.043 - t * 0.0011, 0.5 + t * 0.0016 + which * 0.13)) - 0.5;
+  float crease = n1(vec2(x * 0.16 + t * 0.0035, 0.8 - t * 0.0021 + which * 0.29)) - 0.5;
+  return q.y - big * 13.0 - fold * 6.5 - crease * 1.5;
 }
 void main() {
   vec3 d = normalize(vDir);
   if (d.y < -0.01) { o = vec4(0.0); return; }
-  float jit = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
   vec3 sum = vec3(0.0);
   float az = d.x / max(-d.z, 0.2) * 0.86 + 0.5;
   vec3 tint = vec3(0.0); float held = 0.0;
@@ -61,21 +58,41 @@ void main() {
     vec3 c = tint / held; float k = 0.86 * (1.0 - exp(-held * 2.2));
     low = mix(low, c, k); mid = mix(mid, c * 0.75 + vec3(0.02, 0.05, 0.12), k); top = mix(top, c * 0.45 + vec3(0.10, 0.04, 0.24), k);
   }
+  // Two curtains, one behind the other. The ray is walked through each one's folds; between steps the sheet's
+  // thickness is summed exactly, so it stays a thin sheet, and glows most where a fold is seen edge on.
   const float N = ${steps.toFixed(1)};
-  for (float i = 0.0; i < N; i++) {
-    float h = (i + jit) / N;
-    float y = 1.0 + h * 1.15;
-    vec2 p = d.xz / (d.y + 0.10) * y * 4.2;
-    float along;
-    float r = ribbon(p, along);
-    float ray = 0.35 + 1.0 * pow(n1(vec2(along * 0.055, uTime * 0.0035)), 2.0) + 0.55 * n1(vec2(along * 0.21, 0.4 + uTime * 0.006));
-    float fall = smoothstep(0.0, 0.05, h) * exp(-h * (2.1 + 2.4 * (1.4 - ray)));
-    vec3 c = mix(low, mid, smoothstep(0.06, 0.34, h));
-    c = mix(c, top, smoothstep(0.30, 0.85, h));
-    sum += c * r * ray * fall;
+  float inv = 1.0 / max(-d.z, 0.18);
+  for (float w = 0.0; w < 2.0; w++) {
+    float zc = 15.0 + w * 13.0, span = 8.5, wide = 0.30 + 0.25 * w;
+    float z0 = zc - span, f0 = 0.0;
+    for (float i = 0.0; i <= N; i++) {
+      float z = zc - span + 2.0 * span * i / N;
+      float x = d.x * inv * z;
+      float f = footprint(vec2(x + w * 37.0, z - zc), w);
+      if (i > 0.0) {
+        float zm = z - span / N, zm_ = zm; float df = f - f0; float cover = abs(df) > 1e-4 ? (erfish(f / wide) - erfish(f0 / wide)) / df : 1.1284 / wide * exp(-f * f / (wide * wide));
+        float xm = d.x * inv * zm;
+        float soft = (exp(-f * f * 0.10) + exp(-f0 * f0 * 0.10)) * 0.030;     // a veil of light spilling round it
+        float edge_ = (zm_ - zc) / span; float amount = (max(cover, 0.0) * wide * 0.5 + soft) * smoothstep(1.0, 0.72, abs(edge_));
+        if (amount > 0.004) {
+          float y = d.y * inv * zm;
+          float hem = zc * (0.150 + 0.035 * w) + 1.5 * (n1(vec2(xm * 0.017 + 0.4 + w * 0.3, uTime * 0.0009)) - 0.5) * 2.0;
+          float ray = n1(vec2(xm * 0.115 + w * 0.7, uTime * 0.0042)), fine = n1(vec2(xm * 0.47, 0.35 + uTime * 0.0075));
+          float reach_ = (1.1 + 5.6 * ray * ray + 1.5 * fine * ray) * (1.0 + 0.55 * min(held, 1.0));
+          float h = (y - hem) / reach_;
+          float up_ = smoothstep(-0.10, 0.05, (y - hem) / 1.3) * exp(-max(h, 0.0) * 1.55);
+          float patch_ = smoothstep(0.30, 0.66, n1(vec2(xm * 0.0105 - uTime * 0.0011, 0.63 + w * 0.2)));
+          vec3 c = mix(low, mid, smoothstep(0.15, 1.0, h));
+          c = mix(c, top, smoothstep(0.75, 2.2, h));
+          c += vec3(0.55, 0.10, 0.42) * smoothstep(0.10, -0.06, h) * 0.55;      // the pink lower hem
+          sum += c * amount * up_ * (0.28 + 0.95 * ray + 0.35 * fine) * (0.22 + patch_) * (1.0 - 0.45 * w) * 2.0 * span / N;
+        }
+      }
+      f0 = f;
+    }
   }
-  sum *= 3.3 / N;
-  float el = smoothstep(0.015, 0.16, d.y) * (1.0 - 0.45 * smoothstep(0.42, 0.75, d.y));
+  sum *= 0.62;
+  float el = smoothstep(0.015, 0.10, d.y);
   float moonward = 1.0 - 0.55 * smoothstep(0.90, 1.0, dot(d, uMoonDir));   // washed out round the moon
   o = vec4(sum * el * moonward * (uGlow + held * 1.15), 1.0);
 }`,
@@ -98,7 +115,7 @@ vec3 stars(vec2 p, float scale, float some, float bright) {
   float size = uPx * (0.75 + 1.1 * mag);
   float tw = 0.72 + 0.28 * sin(uTime * (0.7 + 2.6 * r.x) + r.y * 40.0) * sin(uTime * 1.7 + r2.y * 30.0);
   vec3 c = mix(vec3(0.72, 0.84, 1.15), vec3(1.15, 0.92, 0.72), smoothstep(0.7, 1.0, r.y));
-  return c * exp(-dist * dist / (size * size)) * (0.16 + 3.2 * mag) * bright * tw;
+  return c * exp(-dist * dist / (size * size)) * (0.10 + 2.6 * mag) * bright * tw;
 }
 void main() {
   vec3 d = normalize(vDir);
@@ -112,7 +129,7 @@ void main() {
   float lane = smoothstep(0.35, 0.75, texture(uNoise, mw * vec2(0.8, 2.1) + 0.55).b) * exp(-pow(mw.y * 9.0 + 0.2, 2.0));
   float washed = (1.0 - 0.9 * smoothstep(0.86, 0.995, dot(d, uMoonDir))) * (1.0 - 0.55 * uDawn);
   c += (vec3(0.030, 0.036, 0.062) + vec3(0.030, 0.018, 0.030) * fine) * band * (0.35 + 0.95 * dust * fine * 1.6) * (1.0 - 0.72 * lane) * up * washed;
-  c += (stars(p, 26.0, 0.42, 1.0) + stars(p + 3.7, 58.0, 0.30 + 0.45 * band, 0.55) + stars(p + 9.1, 120.0, 0.16 + 0.6 * band, 0.26)) * up * washed;
+  c += (stars(p, 24.0, 0.30, 1.0) + stars(p + 3.7, 58.0, 0.26 + 0.45 * band, 0.42) + stars(p + 9.1, 130.0, 0.14 + 0.62 * band, 0.20)) * up * washed;
   // aurora
   vec3 au = texture(uAurora, vUv).rgb;
   c += au;
@@ -121,7 +138,7 @@ void main() {
   float cl = texture(uNoise, cp * 0.055 + vec2(uTime * 0.0012, 0.0)).r * 0.62 + texture(uNoise, cp * vec2(0.19, 0.13) + vec2(uTime * 0.0021, 0.3)).r * 0.38;
   cl = smoothstep(0.50, 0.86, cl) * smoothstep(0.02, 0.2, d.y);
   float md = max(dot(d, uMoonDir), 0.0);
-  vec3 lit = vec3(0.018, 0.026, 0.050) + vec3(0.20, 0.26, 0.36) * pow(md, 10.0) * 0.55 + vec3(0.8, 0.95, 1.2) * pow(md, 90.0) * 0.5;
+  vec3 lit = vec3(0.007, 0.011, 0.024) + vec3(0.10, 0.14, 0.21) * pow(md, 14.0) * 0.6 + vec3(0.8, 0.95, 1.2) * pow(md, 90.0) * 0.5;
   c = mix(c, c * 0.45 + lit, cl * 0.75);
   // the moon
   vec3 mx = normalize(cross(vec3(0.0, 1.0, 0.0), uMoonDir)), my = cross(uMoonDir, mx);
@@ -132,12 +149,12 @@ void main() {
     float edge = 1.0 - smoothstep(1.0 - 1.4 * uPx / 0.0285, 1.0, r);
     vec3 n = vec3(m, sqrt(max(0.0, 1.0 - r * r)));
     vec2 su = n.xy / (1.0 + n.z * 0.6);
-    float maria = smoothstep(0.40, 0.70, texture(uNoise, su * 0.21 + vec2(0.13, 0.37)).r);
+    float maria = smoothstep(0.44, 0.60, texture(uNoise, su * 0.16 + vec2(0.13, 0.37)).r);
     float rough = texture(uNoise, su * 0.9 + 0.2).g;
     float rays = texture(uNoise, vec2(atan(su.y + 0.52, su.x - 0.12) * 0.65, 0.3)).b * exp(-length(su - vec2(0.12, -0.52)) * 2.6);
-    vec3 face = mix(vec3(1.0, 0.985, 0.94), vec3(0.50, 0.56, 0.66), maria * 0.75) * (0.80 + 0.32 * rough) + 0.22 * rays;
+    vec3 face = mix(vec3(1.0, 0.985, 0.94), vec3(0.30, 0.36, 0.46), maria * 0.9) * (0.66 + 0.5 * rough) + 0.20 * rays;
     face *= 0.70 + 0.30 * sqrt(max(0.0, 1.0 - r * r));
-    c = mix(c, face * 2.5 * (1.0 - 0.35 * cl), edge);
+    c = mix(c, face * 1.15 * (1.0 - 0.35 * cl), edge);
     c += vec3(0.42, 0.55, 0.80) * 0.34 * exp(-max(r - 1.0, 0.0) * 1.1) * (1.0 - edge);
     c += vec3(0.30, 0.40, 0.66) * 0.045 * exp(-pow((r - 7.6) * 1.1, 2.0));                  // a faint ice halo
     // while the drums rest, a ring of light fills round it (uRing: how full, how strong, how far opened)

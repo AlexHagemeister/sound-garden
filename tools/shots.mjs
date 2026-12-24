@@ -1,5 +1,7 @@
 // Pictures of the big screen, for judging how it looks. Starts its own server.
 //   node tools/shots.mjs <folder> '<name>|<query>|<seconds,seconds,…>|<eye x,y,z>|<look at x,y,z>' …
+// or, for a close look at one kind of plant, '<name>|<query>|<seconds>|<bell+daisy+…>|<how far away>'
+// (several kinds share one page, which is much quicker)
 // e.g. node tools/shots.mjs /tmp/look 'demo|demo&seed=3|12,20' 'bell|seed=3|9|0.4,0.9,2.6|0,0.6,0'
 // Shots run side by side, three at a time. SIZE=1920x1080 by default; DPR=2 for a retina screen.
 import fs from 'node:fs';
@@ -21,6 +23,17 @@ async function shoot(job) {
   const t0 = Date.now();
   const frame = page.frames().find(f => f.url().includes('/game/index.html'));
   await page.mouse.click(width / 2, height / 2);
+  if (eye && !eye.includes(',')) {
+    await page.waitForTimeout(Math.max(0, Number(times) * 1000 - (Date.now() - t0)));
+    for (const kind of eye.split('+')) {
+      try {
+        await frame.waitForFunction(([k, d]) => window.__sg.view.closeUp(k, d), [kind, Number(at ?? 1.5)], { timeout: 15000 });
+        await page.waitForTimeout(150);
+        await page.screenshot({ path: `${out}/${name}-${kind}.png` });
+      } catch { say(`${name}: no ${kind} to look at`); }
+    }
+    return page.close();
+  }
   if (eye) await frame.evaluate(([e, a]) => window.__sg.view.hold(e, a), [eye, at].map(s => s.split(',').map(Number)));
   for (const t of times.split(',')) {
     await page.waitForTimeout(Math.max(0, Number(t) * 1000 - (Date.now() - t0)));

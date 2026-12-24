@@ -117,19 +117,19 @@ float hash1(float n) { return fract(sin(n * 127.1 + 11.7) * 43758.5453); }
 vec3 air(vec3 d) {
   float up = max(d.y, 0.0);
   float m = max(dot(d, uMoonDir), 0.0);
-  vec3 zen = mix(vec3(0.0032, 0.0065, 0.024), vec3(0.010, 0.010, 0.036), uDawn);
-  vec3 mid = mix(vec3(0.011, 0.029, 0.082), vec3(0.036, 0.029, 0.092), uDawn);
-  vec3 low = mix(vec3(0.040, 0.086, 0.170), vec3(0.150, 0.088, 0.165), uDawn);
-  vec3 c = mix(low, mid, smoothstep(0.0, 0.20, up));
-  c = mix(c, zen, smoothstep(0.12, 0.62, up));
-  c += vec3(0.075, 0.115, 0.190) * pow(m, 7.0) * 0.8 + vec3(0.21, 0.28, 0.40) * pow(m, 48.0) * 0.55;
+  vec3 zen = mix(vec3(0.0012, 0.0030, 0.0130), vec3(0.0050, 0.0045, 0.0200), uDawn);
+  vec3 mid = mix(vec3(0.0042, 0.0125, 0.0420), vec3(0.0160, 0.0130, 0.0500), uDawn);
+  vec3 low = mix(vec3(0.0170, 0.0440, 0.0950), vec3(0.0720, 0.0430, 0.0950), uDawn);
+  vec3 c = mix(low, mid, smoothstep(0.0, 0.17, up));
+  c = mix(c, zen, smoothstep(0.10, 0.50, up));
+  c += vec3(0.050, 0.085, 0.150) * pow(m, 14.0) * 0.55 + vec3(0.21, 0.29, 0.42) * pow(m, 90.0) * 0.42;
   return c;
 }
 // Distance haze: thin over the meadow, lying thick in the valley.
 float hazeAmount(vec3 p) {
   vec3 v = p - uEye;
   float d = length(v);
-  float a = 0.0085, k = 0.16;
+  float a = 0.0062, k = 0.17;
   float dy = v.y * k;
   float low = exp(-max(uEye.y, -20.0) * k) * (abs(dy) > 1e-3 ? (1.0 - exp(-dy)) / dy : 1.0);
   return 1.0 - exp(-d * a * low * 1.25 - d * 0.0009);
