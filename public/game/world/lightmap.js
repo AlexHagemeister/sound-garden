@@ -3,8 +3,7 @@
 // moon. The grass, the ground, the plants and the mist all read it, so one flower lights everything round it.
 import * as THREE from 'three';
 import { MAP, MOON_DIR } from './common.js';
-
-const MAX = 900;
+import { LIGHTS as MAX } from './limits.js';
 
 export function createLightMap(shared, { width = 512, height = 352 } = {}) {
   const opts = { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false, generateMipmaps: false };

@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { GLSL, moonTexture } from './common.js';
 
-export const CURTAINS = 8;
+export const CURTAINS = 12;
 
 const dirVert = /* glsl */`
 out vec3 vDir; out vec2 vUv;
@@ -83,7 +83,7 @@ void main() {
           float ray = smoothstep(0.22, 0.85, n1(vec2(al * 0.105 + w * 0.7, uTime * 0.0042))), fine = n1(vec2(al * 0.52, 0.35 + uTime * 0.0075));
           float reach_ = (0.75 + 4.6 * ray * ray + 1.6 * fine * ray) * (1.0 + 0.55 * min(held, 1.0));
           float h = (y - hem) / reach_;
-          float up_ = smoothstep(-0.07, 0.05, (y - hem) / 1.3) * exp(-max(h, 0.0) * 1.7) * (1.0 + 1.1 * exp(-pow((y - hem) * 3.2, 2.0)));
+          float up_ = smoothstep(-0.07, 0.05, (y - hem) / 1.3) * exp(-max(h, 0.0) * 1.7) * (1.0 + 1.1 * exp(-sq((y - hem) * 3.2)));
           float veil = smoothstep(-3.2, 2.2, y - hem) * exp(-max(h, 0.0) * 1.1);
           float patch_ = smoothstep(0.30, 0.66, n1(vec2(xm * 0.0105 - uTime * 0.0011, 0.63 + w * 0.2)));
           vec3 c = mix(low, mid, smoothstep(0.15, 1.0, h));
@@ -130,8 +130,8 @@ void main() {
   // the Milky Way, leaning over the meadow from low left to high right
   vec2 mw = mat2(0.82, 0.57, -0.57, 0.82) * (p - vec2(-0.22, 0.42));
   float dust = texture(uNoise, mw * vec2(0.55, 0.9) + 0.2).r, fine = texture(uNoise, mw * vec2(1.7, 2.6)).g;
-  float band = exp(-pow(mw.y * 4.1 + (dust - 0.5) * 0.9, 2.0));
-  float lane = smoothstep(0.35, 0.75, texture(uNoise, mw * vec2(0.8, 2.1) + 0.55).b) * exp(-pow(mw.y * 9.0 + 0.2, 2.0));
+  float band = exp(-sq(mw.y * 4.1 + (dust - 0.5) * 0.9));
+  float lane = smoothstep(0.35, 0.75, texture(uNoise, mw * vec2(0.8, 2.1) + 0.55).b) * exp(-sq(mw.y * 9.0 + 0.2));
   float washed = (1.0 - 0.9 * smoothstep(0.86, 0.995, dot(d, uMoonDir))) * (1.0 - 0.55 * uDawn);
   c += (vec3(0.030, 0.036, 0.062) + vec3(0.030, 0.018, 0.030) * fine) * band * (0.35 + 0.95 * dust * fine * 1.6) * (1.0 - 0.72 * lane) * up * washed;
   c += (stars(p, 24.0, 0.20, 1.0) + stars(p + 3.7, 58.0, 0.26 + 0.45 * band, 0.42) + stars(p + 9.1, 130.0, 0.14 + 0.62 * band, 0.20)) * up * washed;
@@ -159,14 +159,14 @@ void main() {
     face *= 0.70 + 0.30 * sqrt(max(0.0, 1.0 - r * r));
     c = mix(c, face * 2.1 * (1.0 - 0.35 * cl), edge);
     c += vec3(0.42, 0.55, 0.80) * (0.55 * exp(-max(r - 1.0, 0.0) * 3.2) + 0.17 * exp(-max(r - 1.0, 0.0) * 0.8)) * (1.0 - edge);
-    c += vec3(0.30, 0.40, 0.66) * 0.045 * exp(-pow((r - 6.4) * 1.1, 2.0));                  // a faint ice halo
+    c += vec3(0.30, 0.40, 0.66) * 0.045 * exp(-sq((r - 6.4) * 1.1));                  // a faint ice halo
     // while the drums rest, a ring of light fills round it (uRing: how full, how strong, how far opened)
     if (uRing.y > 0.001) {
       float rr = 1.55 + uRing.z * 2.6, w = 0.075 + uRing.z * 0.10;
-      float line = exp(-pow((r - rr) / w, 2.0)), soft = exp(-pow((r - rr) / (w * 5.0), 2.0));
+      float line = exp(-sq((r - rr) / w)), soft = exp(-sq((r - rr) / (w * 5.0)));
       float a = fract(atan(m.x, m.y) / (2.0 * PI));
       float full = 1.0 - smoothstep(uRing.x - 0.004, uRing.x + 0.004, a);
-      float head = exp(-pow(min(abs(a - uRing.x), 1.0 - abs(a - uRing.x)) * 60.0, 2.0)) * step(uRing.x, 0.999);
+      float head = exp(-sq(min(abs(a - uRing.x), 1.0 - abs(a - uRing.x)) * 60.0)) * step(uRing.x, 0.999);
       c += vec3(0.72, 0.88, 1.25) * uRing.y * (line * (0.10 + full * 1.9 + head * 4.0) + soft * full * 0.24);
     }
   }

@@ -97,9 +97,9 @@ void main() {
   // the moon's road: narrow far off, breaking up nearer
   float side = (v.x / -v.z) - uMoonDir.x / -uMoonDir.z + (a * 0.9 + b * 0.5) * 0.045 * (0.4 + calm);
   float near = smoothstep(190.0, 60.0, -vP.z);
-  float road = exp(-pow(side / (0.018 + 0.030 * near), 2.0));
+  float road = exp(-sq(side / (0.018 + 0.030 * near)));
   float glint = pow(sat(0.5 + a * 1.25 + b * 1.1), 5.0);
-  c += vec3(0.95, 1.05, 1.20) * road * (0.10 + 3.6 * glint) + vec3(0.20, 0.27, 0.38) * exp(-pow(side / 0.11, 2.0)) * 0.30;
+  c += vec3(0.95, 1.05, 1.20) * road * (0.10 + 3.6 * glint) + vec3(0.20, 0.27, 0.38) * exp(-sq(side / 0.11)) * 0.30;
   o = vec4(haze(c, vP), 1.0);
 }`,
   });

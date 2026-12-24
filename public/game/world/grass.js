@@ -93,7 +93,7 @@ void main() {
     while (k < n) {
       // a clump: a few blades fanned out from nearly one foot
       const d = from + (to - from) * rng() ** 0.8;
-      const cx = (rng() - 0.5) * 2 * (HALF * d * 1.14 + 0.7), cz = EYE.z - d;
+      const cx = (rng() - 0.5) * 2 * (HALF * d * 1.24 + 0.7), cz = EYE.z - d;
       const thick = fbm2(cx * 0.55 + 40, cz * 0.55 + 40, 3);
       if (rng() > 0.35 + thick * 1.1) continue;
       const many = 2 + Math.floor(rng() * 6), high = 0.55 + 0.9 * noise2(cx * 0.9 + 9, cz * 0.9 + 3) * (0.6 + thick);
