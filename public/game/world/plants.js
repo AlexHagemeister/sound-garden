@@ -43,7 +43,7 @@ in vec4 iPos;     // foot, turn
 in vec4 iCol;     // colour, seed
 in vec4 iA;       // height, age in seconds, how much of it is left (1 to 0), flash
 in vec4 iB;       // the kind's own numbers
-out vec3 vP, vN, vCol; out vec2 vUv; out vec4 vM;   // vM: material, glow, how thin it is, shade
+out vec3 vP, vN, vCol; out vec2 vUv; out vec4 vM; out vec2 vLit;   // vLit: how alight it is, how pale; vM: material, glow, how thin it is, shade
 #define PART(n) (abs(aP.x - float(n)) < 0.5)
 float seed, H, age;
 float rnd(float n) { return hash1(seed * 57.0 + n * 3.7); }
@@ -80,7 +80,8 @@ Pt petalAt(float across, float v, float phi, float len, float w, float open, flo
 `;
 const MAIN = /* glsl */`
 void main() {
-  seed = iCol.a; H = iA.x; age = iA.y;
+  float wild = step(1.0, iCol.a);                 // nobody's plant: the meadow's own
+  seed = fract(iCol.a); H = iA.x; age = iA.y;
   vCol = iCol.rgb; vUv = aUv; vM = vec4(0.0, 0.0, 0.0, 1.0);
   Pt q; q.p = vec3(0.0); q.n = vec3(0.0, 1.0, 0.0);
   form(q);
@@ -95,11 +96,13 @@ void main() {
   p.xz += w * up * up * reach;
   p.y -= dot(w, w) * up * up * reach * 0.4;
   vP = p + iPos.xyz; vN = n;
-  vM.y *= gone;
+  // Just played, a plant blazes; in a few seconds it settles to embers. The meadow's own only glimmer.
+  float lit = mix(0.40 + 0.75 * exp(-age * 0.42), 0.20 + 0.55 * exp(-age * 0.6), wild) + 0.85 * iA.w;
+  vM.y *= gone * lit; vLit = vec2(lit, mix(1.0, 0.62, wild));
   gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0);
 }`;
 const FRAG = GLSL + /* glsl */`
-in vec3 vP, vN, vCol; in vec2 vUv; in vec4 vM; out vec4 o;
+in vec3 vP, vN, vCol; in vec2 vUv; in vec4 vM; in vec2 vLit; out vec4 o;
 uniform float uDim;
 SURFACE
 void main() {
@@ -108,6 +111,7 @@ void main() {
   if (back) n = -n;
   vec3 alb = vec3(0.0), emit = vec3(0.0); float thin = vM.z, gloss = 0.25;
   surface(alb, emit, thin, gloss, n, v, back);
+  alb *= 0.50 * vLit.y;
   vec4 g = glowAt(vP);
   float high = sat((vP.y + 0.1) * 1.4);
   float shade = 1.0 - 0.45 * g.a * (1.0 - high);
@@ -115,12 +119,12 @@ void main() {
   float through = pow(sat(dot(-n, uMoonDir) * 0.6 + 0.4), 2.0) * thin * (0.7 + 1.5 * pow(sat(dot(-v, uMoonDir)), 4.0));
   vec3 h = normalize(v + uMoonDir);
   float spec = pow(sat(dot(n, h)), 34.0) * gloss;
-  float rim = pow(1.0 - sat(dot(n, v)), 3.2) * sat(dot(n, uMoonDir) * 0.5 + 0.62);
+  float rim = pow(1.0 - sat(dot(n, v)), 2.6) * sat(dot(n, uMoonDir) * 0.9 + 0.55);
   float occ = vM.w;
   vec3 c = alb * MOONLIGHT * (moon * 1.25 + through * 1.9) * shade * occ;
   c += alb * vec3(0.10, 0.17, 0.32) * (0.50 + 0.50 * n.y) * occ;
   c += (alb + 0.02) * g.rgb * 1.5 * exp(-max(vP.y, 0.0) * 1.7) * (0.55 - 0.45 * n.y);        // light coming up off the grass
-  c += MOONLIGHT * (spec * 0.55 + rim * 0.30 * (0.4 + gloss)) * shade * occ;
+  c += MOONLIGHT * (spec * 0.55 + rim * 0.34 * (0.5 + gloss)) * shade * occ;
   c += emit;
   c += uWaveCol * washAt(vP) * 0.16 * (alb * 2.0 + 0.12);
   o = vec4(haze(c * uDim, vP), 1.0);
@@ -413,15 +417,16 @@ void surface(inout vec3 alb, inout vec3 emit, inout float thin, inout float glos
   if (vM.x < 0.5) { alb = green(0.6); return; }
   if (vM.x < 1.5) { leafSurface(alb, thin, gloss, n); return; }
   vec3 warm = mix(vCol, vec3(1.0, 0.82, 0.52), 0.42);
+  float glimmer = vLit.x;
   if (vM.x > 3.5) { alb = warm; emit = warm * (0.4 + 1.8 * smoothstep(0.8, 1.0, vUv.y)) * vM.y; return; }
-  if (vM.x > 2.5) { alb = vec3(0.0); emit = warm * (0.9 + 2.4 * vM.y + 0.8 * uBeat); return; }
+  if (vM.x > 2.5) { alb = vec3(0.0); emit = warm * (0.4 + 2.4 * vM.y + 0.8 * uBeat * glimmer); return; }
   float x = abs(vUv.x * 2.0 - 1.0), t = vUv.y;
   float veins = pow(abs(cos(x * 8.5 + t * 1.2)), 8.0);
   alb = mix(vCol, vec3(1.0), 0.14) * (0.52 - 0.14 * veins);
   thin = 1.0; gloss = 0.45;
   float lamp = exp(-pow((t - 0.42) * 2.6, 2.0)), face_ = sat(abs(dot(n, v)));
   vec3 hue = mix(vCol, warm, lamp * 0.75);
-  emit = hue * (back ? 0.42 + 0.75 * lamp : (0.05 + 0.62 * lamp * (0.35 + 0.65 * face_ * face_))) * (1.0 - 0.45 * veins) * (0.30 + 1.05 * vM.y + 0.35 * uBeat);
+  emit = hue * (back ? 0.42 + 0.75 * lamp : (0.05 + 0.62 * lamp * (0.35 + 0.65 * face_ * face_))) * (1.0 - 0.45 * veins) * (0.16 * glimmer + 1.05 * vM.y + 0.35 * uBeat * glimmer);
 }`,
   },
 
@@ -482,7 +487,7 @@ void surface(inout vec3 alb, inout vec3 emit, inout float thin, inout float glos
   float x = abs(vUv.x * 2.0 - 1.0), t = vUv.y;
   alb = mix(vec3(0.030, 0.11, 0.055), vCol * 0.62, 0.52 + 0.25 * t) * (0.62 + 0.38 * smoothstep(0.0, 0.25, x));
   thin = 0.9; gloss = 0.3;
-  emit = vCol * (0.028 + 0.17 * smoothstep(0.25, 0.0, x) * (1.0 - 0.5 * t) + 0.10 * t * t + vM.y * (0.34 + 0.55 * uBeat));
+  emit = vCol * (0.028 + 0.17 * smoothstep(0.25, 0.0, x) * (1.0 - 0.5 * t) + 0.10 * t * t + vM.y * (0.34 + 0.55 * uBeat)) * (0.25 + vLit.x);
 }`,
   },
 

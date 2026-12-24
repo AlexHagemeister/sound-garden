@@ -58,6 +58,7 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, wind = 1,
   const gauss = () => (rng() + rng() + rng() - 1.5) / 1.5;
 
   // ---- plants -------------------------------------------------------------------------
+  const drifts = Array.from({ length: 6 }, (_, i) => ({ x: (i + 0.2 + 0.6 * rng()) / 6, z: 0.15 + 0.75 * rng(), wide: 0.05 + 0.06 * rng(), deep: 0.10 + 0.16 * rng() }));
   function addPlant(type, { pid = null, color, x, z, pitch = 0.5, preGrown = false, at }) {
     const now = at ?? performance.now() / 1000;
     const p = {
@@ -89,10 +90,16 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, wind = 1,
   function spot(pid) {
     const pl = pid != null ? players.get(pid) : null;
     if (pl) pl.home = clamp(pl.home + (rng() - 0.5) * 0.012, 0.06, 0.94);   // patches wander, so the garden fills
-    const x = pl ? pl.home + gauss() * 0.11 : 0.03 + rng() * 0.94;
+    if (!pl) return { ...wild(), color: MOON[Math.floor(rng() * MOON.length)] };
+    const x = pl.home + gauss() * 0.11;
     const z = 0.12 + rng() * 0.88;
-    const color = pl ? pl.color : MOON[Math.floor(rng() * MOON.length)];
-    return { x, z, color };
+    return { x, z, color: pl.color };
+  }
+  // The meadow's own plants stand in drifts, with open grass between, and a stray here and there.
+  function wild() {
+    if (rng() < 0.18) return { x: 0.03 + rng() * 0.94, z: 0.1 + rng() * 0.9 };
+    const d = drifts[Math.floor(rng() * drifts.length)];
+    return { x: clamp(d.x + gauss() * d.wide, 0.03, 0.97), z: clamp(d.z + gauss() * d.deep, 0.05, 1) };
   }
 
   // ---- wind ------------------------------------------------------------------------------
@@ -427,7 +434,7 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, wind = 1,
   function seedGarden(n = SEED_PLANTS, now = performance.now() / 1000) {
     for (let i = 0; i < n; i++) {
       const t = MEADOW[Math.floor(rng() * MEADOW.length)];
-      addPlant(t, { x: 0.03 + rng() * 0.94, z: 0.1 + rng() * 0.9, color: MOON[Math.floor(rng() * MOON.length)], pitch: rng(), preGrown: true, at: now });
+      addPlant(t, { ...wild(), color: MOON[Math.floor(rng() * MOON.length)], pitch: rng(), preGrown: true, at: now });
     }
   }
 

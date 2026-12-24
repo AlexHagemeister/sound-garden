@@ -37,8 +37,8 @@ export function fbm2(x, y, oct = 5) { let s = 0, a = 0.5; for (let i = 0; i < oc
 export function ground(x, z) {
   const d = EYE.z - z;
   let h = 0.16 * Math.sin(x * 0.31 + 0.8) * Math.cos(z * 0.23) + 0.1 * Math.sin(x * 0.77 + z * 0.41 + 2) + 0.05 * Math.sin(x * 1.9 - z * 1.3);
-  h += smooth(9, 24, d) * (0.35 + 0.5 * Math.sin(x * 0.11 + 1.9));     // a low rise at the meadow's far side
-  h -= smooth(26, 62, d) * 9;                                            // and beyond it, the valley
+  h += smooth(9, 24, d) * (0.10 + 0.42 * Math.sin(x * 0.085 + 2.5));     // a low rise at the meadow's far side, dipping under the moon
+  h -= smooth(25, 66, d) * 6.2;                                          // and beyond it, the valley
   return h;
 }
 
@@ -76,6 +76,41 @@ export function noiseTexture(size = 256) {
   t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter;
   t.generateMipmaps = true;
   t.needsUpdate = true;
+  return t;
+}
+
+/** The moon's face: seas, craters with lit rims, and bright rays thrown out from the young ones. */
+export function moonTexture(size = 384) {
+  const v = new Float32Array(size * size), H = size / 2;
+  const at = (x, y) => { const X = Math.round(x), Y = Math.round(y); return X >= 0 && Y >= 0 && X < size && Y < size ? Y * size + X : -1; };
+  const seas = [[-0.36, 0.42, 0.34], [-0.05, 0.36, 0.22], [0.22, 0.30, 0.24], [0.38, 0.08, 0.24], [0.58, 0.22, 0.13], [-0.55, 0.05, 0.40], [-0.30, -0.22, 0.24], [-0.62, 0.36, 0.22], [0.52, -0.10, 0.15]];
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const u = (x - H) / H, w = (y - H) / H;
+    let sea = 0;
+    const wob = fbm2(u * 5 + 20, w * 5 + 20, 5) - 0.48;
+    for (const [a, b, r] of seas) sea = Math.max(sea, 1 - smooth(r * 0.72, r * 1.08, Math.hypot(u - a, w - b) + wob * 0.34));
+    const fine = fbm2(u * 14 + 5, w * 14 + 9, 5);
+    v[y * size + x] = 0.80 + (fine - 0.48) * 0.34 - sea * (0.40 + 0.22 * (fbm2(u * 7 + 2, w * 7, 4) - 0.45));
+  }
+  for (let i = 0; i < 420; i++) {
+    const r = (0.007 + 0.065 * hash2(i, 3) ** 5) * H, a = hash2(i, 1) * 6.283, d = Math.sqrt(hash2(i, 2)) * 0.97 * H, cx = H + Math.cos(a) * d, cy = H + Math.sin(a) * d;
+    const deep = 0.10 + 0.16 * hash2(i, 5);
+    for (let y = -r * 1.5; y <= r * 1.5; y++) for (let x = -r * 1.5; x <= r * 1.5; x++) {
+      const k = at(cx + x, cy + y), q = Math.hypot(x, y) / r;
+      if (k < 0 || q > 1.5) continue;
+      v[k] += deep * (Math.exp(-(((q - 1) / 0.20) ** 2)) * (0.65 - 0.55 * (x - y) / (r * 1.4)) - 0.55 * (1 - smooth(0.6, 0.95, q)));
+    }
+  }
+  for (const [a, b, n, far, k] of [[-0.10, -0.66, 15, 1.15, 0.30], [-0.36, 0.12, 9, 0.34, 0.22], [0.68, 0.10, 7, 0.22, 0.16]]) {
+    for (let i = 0; i < n; i++) {
+      const g = i / n * 6.283 + hash2(i, 40) * 0.5, L = far * (0.45 + 0.55 * hash2(i, 41));
+      for (let s = 0; s < L * H; s += 0.5) { const t = s / (L * H), sp = (hash2(i, Math.floor(s) + 60) - 0.5) * (1 + 7 * t); const j = at(H + a * H + Math.cos(g) * s - Math.sin(g) * sp, H + b * H + Math.sin(g) * s + Math.cos(g) * sp); if (j >= 0) v[j] += k * 0.5 * (1 - t) ** 1.5; }
+    }
+  }
+  const data = new Uint8Array(size * size * 4);
+  for (let i = 0; i < v.length; i++) { const b = Math.max(0, Math.min(255, v[i] * 215)); data[i * 4] = data[i * 4 + 1] = data[i * 4 + 2] = b; data[i * 4 + 3] = 255; }
+  const t = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
+  t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.needsUpdate = true;
   return t;
 }
 

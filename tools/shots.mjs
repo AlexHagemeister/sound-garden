@@ -17,7 +17,7 @@ const say = t => { if (!seen.has(t)) { seen.add(t); console.log(t); } };
 async function shoot(job) {
   const [name, query, times, eye, at] = job.split('|');
   const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: Number(process.env.DPR ?? 1) });
-  page.on('console', m => { if (['error', 'warning'].includes(m.type())) say(`${name}: ${m.text().slice(0, 1500)}`); });
+  page.on('console', m => { if (['error', 'warning'].includes(m.type())) say(`${name}: ${m.text().split('\n').filter((l, i) => !i || /^ERROR|^>/.test(l)).join('\n').slice(0, 700)}`); });
   page.on('pageerror', e => say(`${name}: ${e.message}`));
   await page.goto(`${srv.url}/?${query}`);
   const t0 = Date.now();

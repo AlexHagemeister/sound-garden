@@ -65,13 +65,19 @@ void main() {
   float shade = 1.0 - 0.80 * vGlow.a * (1.0 - 0.5 * vT);
   float moon = sat(dot(n, uMoonDir) * 0.5 + 0.5);
   float through = pow(sat(dot(-v, uMoonDir)), 3.0) * vT;                 // moonlight coming through the blade
-  float occ = 0.16 + 0.84 * vT * vT;
+  float occ = 0.07 + 0.93 * vT * vT;
+  // a road of moonlight runs over the grass towards the moon
+  float off = (-v.x / max(v.z, 0.05)) - uMoonDir.x / -uMoonDir.z;
+  float road = exp(-off * off * 26.0) * (0.45 + 0.9 * patch_);
   vec3 h = normalize(v + uMoonDir);
-  float glint = pow(sat(abs(dot(n, h))), 26.0) * vT * vT;
-  vec3 col = alb * MOONLIGHT * (moon * moon * 1.25 + through * 2.7) * occ * shade;
+  float glint = pow(sat(abs(dot(n, h))), 18.0) * vT * vT;
+  vec3 col = alb * MOONLIGHT * (moon * moon * 1.0 + through * (2.0 + 4.5 * road)) * occ * shade;
   col += alb * vec3(0.16, 0.27, 0.46) * occ * (0.55 + 0.45 * n.y);
-  col += vec3(0.10, 0.14, 0.20) * glint * shade * 0.55;
-  col += (alb * 5.0 + 0.050 * vT * vT) * vGlow.rgb * (0.25 + 1.0 * vT);      // lit by the flowers
+  col += vec3(0.10, 0.14, 0.20) * glint * shade * (0.35 + 3.0 * road);
+  col += vec3(0.030, 0.046, 0.066) * road * pow(vT, 3.0) * shade * (0.3 + vTone);
+  float tipped = vT * vT * vT;
+  vec3 petalLight = vGlow.rgb / (1.0 + 0.55 * max(vGlow.r, max(vGlow.g, vGlow.b)));
+  col += (alb * (0.8 + 4.6 * tipped) + 0.060 * tipped) * petalLight;      // lit by the flowers
   col += uWaveCol * washAt(vP) * (0.03 + 0.30 * vT * vT) * (0.4 + patch_);
   o = vec4(haze(col, vP), 1.0);
 }`,

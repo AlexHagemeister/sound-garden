@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import { FOV, EYE, PITCH, TALL, MOON_DIR, place, distOf, wideAt, noiseTexture, sharedUniforms } from './common.js';
 import { createSky, CURTAINS } from './sky.js';
-import { createLand } from './land.js';
+import { createLand, createLake, createTrees, createBanks, createOldTree } from './land.js';
 import { createGrass } from './grass.js';
 import { createLightMap } from './lightmap.js';
 import { createPlants, VINE_POINTS, VINE_ROWS } from './plants.js';
@@ -16,8 +16,8 @@ import { createPost } from './post.js';
 
 // pixels: the most the scene is drawn at (a bigger window is scaled up). fps: how often at most.
 const QUALITY = {
-  high: { pixels: 1920 * 1080 * 1.2, fps: 72, samples: 4, mist: true, bloom: 6, aurora: 3, steps: 18, grass: 1, land: [230, 240], light: [512, 352] },
-  low: { pixels: 480 * 270, fps: 12, samples: 0, mist: false, bloom: 3, aurora: 6, steps: 6, grass: 0.035, land: [90, 80], light: [128, 88] },
+  high: { pixels: 1920 * 1080 * 1.2, fps: 72, samples: 4, mist: true, bloom: 6, aurora: 3, steps: 18, grass: 1, land: [250, 260], trees: 2600, light: [512, 352] },
+  low: { pixels: 480 * 270, fps: 12, samples: 0, mist: false, bloom: 3, aurora: 6, steps: 6, grass: 0.035, land: [90, 80], trees: 200, light: [128, 88] },
 };
 const SOFTWARE = /swiftshader|llvmpipe|software|basic render/i;
 
@@ -45,6 +45,9 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
   const auroraTo = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
   sky.sky.uniforms.uAurora.value = auroraTo.texture;
   const land = createLand(shared, { rows: Q.land[0], cols: Q.land[1] });
+  const lake = createLake(shared, auroraTo.texture), banks = createBanks(shared);
+  const trees = createTrees(shared, { many: Q.trees, rng });
+  const oldTree = createOldTree(shared, { rng, leaves: Q.trees * 2 });
   const n = k => Math.round(k * Q.grass);
   const grass = createGrass(shared, { rng, bands: [
     { from: 1.35, to: 3.4, n: n(9000), segs: 6, tall: 0.33, wide: 0.0048 },
@@ -56,7 +59,7 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
   const plants = createPlants(shared, { dim: (1 - dim) / 0.75 });
   const sparks = createSparks(shared, { rng });
   const post = createPost(shared, { mist: Q.mist, bloom: Q.bloom, samples: Q.samples });
-  scene.add(land, grass.group, plants.group, sky.mesh, sparks.points, sparks.fireflies);
+  scene.add(land, lake, trees, oldTree, banks, grass.group, plants.group, sky.mesh, sparks.points, sparks.fireflies);
 
   // ---- small helpers ----------------------------------------------------------------------------
   const colours = new Map();
@@ -150,8 +153,9 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
     const left = p.alpha * show, S = s.pulse * (0.35 + 0.65 * Math.exp(-age / 10));
     const w = standing(p);
     const fresh = Math.max(flash, clamp01(1 - age / 0.8));
+    const ember = p.ambient ? 0.42 : 0.40 + 0.60 * Math.exp(-age * 0.35);
     let glow = 0.30, r = 0.7, wide = 0.10, tall = topOf(p);
-    const put = (h, a, b, e, d) => plants.put(p.type, w.x, w.y - 0.012, w.z, w.turn, c, p.seed, h, age, left, flash, a, b, e, d);
+    const put = (h, a, b, e, d) => plants.put(p.type, w.x, w.y - 0.012, w.z, w.turn, c, p.seed * 0.999 + (p.ambient ? 1 : 0), h, age, left, flash, a, b, e, d);
     switch (p.type) {
       case 'bell': put(bellTall(p), Math.round(p.bells * 1.5 + 1.5), 0, 0, 0); r = 0.75 + 0.35 * p.h * TALL; glow = 0.34; break;
       case 'daisy': put(daisyTall(p), 0, p.size, 0, 0); r = 0.62; glow = 0.20; break;
@@ -173,7 +177,7 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
       }
     }
     const up = Math.min(1, age / 0.5);
-    light.pool(w.x, w.z, r * (0.8 + 0.2 * up), c, (glow * (p.ambient ? 0.72 : 1) + 0.38 * S + 0.55 * fresh) * left * up, 0.30 * left * up);
+    light.pool(w.x, w.z, r * (0.8 + 0.2 * up), c, (glow * ember + 0.30 * S * ember + 0.55 * fresh) * left * up, 0.30 * left * up);
     light.shade(w.x, w.z, tall * up, wide * 1.5, 0.55 * left);
   }
 
@@ -265,6 +269,10 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
       u.uInvView.value.copy(camera.matrixWorld);
       u.uTan.value.set(1 / camera.projectionMatrix.elements[0], 1 / camera.projectionMatrix.elements[5]);
     }
+    const lu = lake.material.uniforms;
+    lu.uSize.value.set(W, H);
+    aim.set(camera.position.x, camera.position.y, camera.position.z - 1e4).project(camera);
+    lu.uHorizon.value = aim.y * 0.5 + 0.5;
     renderer.setRenderTarget(auroraTo);
     renderer.render(sky.auroraScene, camera);
     renderer.setRenderTarget(post.main);
@@ -283,6 +291,7 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
   const everything = new THREE.Scene();
   for (const m of post.materials) { const q = new THREE.Mesh(post.quad.geometry, m); q.frustumCulled = false; everything.add(q); }
   const kinds = Object.values(plants.kinds);
+  const world = [land, lake, trees, oldTree, banks, grass.group, sky.mesh, sparks.points, sparks.fireflies];
   for (const k of kinds) k.mesh.visible = true;
   Promise.all([renderer.compileAsync(scene, camera), renderer.compileAsync(sky.auroraScene, camera), renderer.compileAsync(everything, post.cam)])
     .catch(e => console.warn('compile', e)).then(() => { compiled = true; });
@@ -290,10 +299,10 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
   tiny.setSize(16, 9);
   function warm(s, now) {
     if (!compiled) return;
-    const parts = [land, grass.group, sky.mesh, sparks.points, sparks.fireflies, ...kinds.map(k => k.mesh)];
+    const parts = [...world, ...kinds.map(k => k.mesh)];
     update(s, now);
     if (step < parts.length) {
-      for (const p of [land, grass.group, sky.mesh, sparks.points, sparks.fireflies]) p.visible = false;
+      for (const p of world) p.visible = false;
       for (const k of kinds) k.mesh.visible = false;
       parts[step].visible = true;
       const kind = kinds.find(k => k.mesh === parts[step]);
@@ -303,7 +312,7 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
       step++;
       return;
     }
-    for (const p of [land, grass.group, sky.mesh, sparks.points, sparks.fireflies]) p.visible = true;
+    for (const p of world) p.visible = true;
     post.final.uniforms.uShow.value = 0;
     render();
     tiny.dispose();
