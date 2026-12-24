@@ -286,6 +286,8 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
   for (const k of kinds) k.mesh.visible = true;
   Promise.all([renderer.compileAsync(scene, camera), renderer.compileAsync(sky.auroraScene, camera), renderer.compileAsync(everything, post.cam)])
     .catch(e => console.warn('compile', e)).then(() => { compiled = true; });
+  const tiny = post.main.clone();
+  tiny.setSize(16, 9);
   function warm(s, now) {
     if (!compiled) return;
     const parts = [land, grass.group, sky.mesh, sparks.points, sparks.fireflies, ...kinds.map(k => k.mesh)];
@@ -296,7 +298,7 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
       parts[step].visible = true;
       const kind = kinds.find(k => k.mesh === parts[step]);
       if (kind) { kind.g.instanceCount = Math.max(1, kind.n); }
-      renderer.setRenderTarget(post.main);
+      renderer.setRenderTarget(tiny);                // the same kind of target as the real one, so nothing is left to set up, but quick to fill
       renderer.render(scene, camera);
       step++;
       return;
@@ -304,6 +306,7 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
     for (const p of [land, grass.group, sky.mesh, sparks.points, sparks.fireflies]) p.visible = true;
     post.final.uniforms.uShow.value = 0;
     render();
+    tiny.dispose();
     ready = true;
     shown = now;
   }
@@ -318,7 +321,7 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
     burst, seed, blown, mode, card, renderer, scene, camera, post, shared, plants, grass, sky,
     draw(s, now) {
       if (lost || !innerWidth || !innerHeight) return;
-      if (now - last < 1 / Q.fps - 0.002) return;      // a fast display needn't make the card work for frames nobody can tell apart
+      if (ready && now - last < 1 / Q.fps - 0.002) return;      // a fast display needn't make the card work for frames nobody can tell apart
       last = now; lastScene = s;
       fit();
       if (!ready) return warm(s, now);
