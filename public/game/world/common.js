@@ -38,7 +38,8 @@ export function ground(x, z) {
   const d = EYE.z - z;
   let h = 0.16 * Math.sin(x * 0.31 + 0.8) * Math.cos(z * 0.23) + 0.1 * Math.sin(x * 0.77 + z * 0.41 + 2) + 0.05 * Math.sin(x * 1.9 - z * 1.3);
   h += smooth(9, 24, d) * (0.10 + 0.42 * Math.sin(x * 0.085 + 2.5));     // a low rise at the meadow's far side, dipping under the moon
-  h -= smooth(25, 66, d) * 6.2;                                          // and beyond it, the valley
+  h -= smooth(12, 25, d) * 0.62 * Math.exp(-(((x - d * 0.33) / (d * 0.16 + 1.5)) ** 2));     // a dip under the moon, so the lake shows
+  h -= smooth(25, 62, d) * 4.4;                                          // and beyond it, the valley
   return h;
 }
 
@@ -146,6 +147,7 @@ uniform vec4 uWave;
 #define PI 3.14159265
 const vec3 MOONLIGHT = vec3(0.62, 0.78, 1.12);
 float sat(float v) { return clamp(v, 0.0, 1.0); }
+float sq(float v) { return v * v; }       // pow() of a negative number is undefined, and one bad pixel becomes a great square of bloom
 float hash1(float n) { return fract(sin(n * 127.1 + 11.7) * 43758.5453); }
 
 // The night air, looking along d: a deep blue that lifts towards the horizon and round the moon.
@@ -184,7 +186,7 @@ vec2 windAt(vec3 p) {
   for (int i = 0; i < 2; i++) {
     float s = uGust[i].x - (uGust[i].y > 0.0 ? k : 1.0 - k) * 5.0;
     if (s < -0.9 || s > 7.0) continue;
-    float r = s < 0.0 ? pow(1.0 + s / 0.9, 2.0) * (1.0 - 2.0 * s / 0.9) : exp(-s * 0.62) * (0.78 + 0.22 * cos(s * 5.0 + f * 3.0));
+    float r = s < 0.0 ? sq(1.0 + s / 0.9) * (1.0 - 2.0 * s / 0.9) : exp(-s * 0.62) * (0.78 + 0.22 * cos(s * 5.0 + f * 3.0));
     w += vec2(uGust[i].y, 0.22) * uGust[i].z * r * (0.75 + f * 0.9);
   }
   return w;

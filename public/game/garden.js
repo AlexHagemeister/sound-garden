@@ -21,6 +21,7 @@ const MOON = ['#a9e8ff', '#cbb8ff', '#e6f0ff', '#a6ffd9', '#ffd6f0'];
 const MAX_LIVE = 200;
 const PLANT_LIFE = 10;                  // seconds a player's plant stays once grown (or let go)
 const PLANT_FADE = 4;                   // seconds it takes to fade away after that
+const VINE_LEAST = 14;                  // points a vine grows to, however short the touch
 const SEED_PLANTS = 26;                 // the ambient meadow a fresh garden starts with
 const FADE = 3;                         // seconds to fade out, and again to fade back in
 const MEADOW = ['daisy', 'daisy', 'bell', 'bell', 'mushroom', 'fern', 'lily', 'tuft', 'tuft', 'puff', 'star'];   // what grows there, by how common
@@ -201,7 +202,9 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, wind = 1,
     pl.fern.lastAdd = now;
   }
 
+  // Let go of a vine: it stops climbing and blossoms. After a short touch it first shoots up to a height that shows.
   function finishVine(v, now) {
+    if (v.pts.length < VINE_LEAST) { v.speed = 0.35; v.letGo = true; return; }
     v.growing = false;
     v.bloomAt = now;
     v.born = now - v.grow;                 // counts as grown from here
@@ -342,6 +345,7 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, wind = 1,
   }
 
   function growVine(v, dt, now) {
+    if (v.letGo && v.pts.length >= VINE_LEAST) return finishVine(v, now);
     if (v.len > 0.48) return;
     v.acc = (v.acc ?? 0) + v.speed * dt;
     if (v.acc < 0.008) return;

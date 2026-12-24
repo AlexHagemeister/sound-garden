@@ -34,7 +34,7 @@ void main() {
   float top = 2.6; float t0 = 1.2;
   if (uEye.y + d.y * far > top && d.y > 0.0) far = min(far, (top - uEye.y) / d.y);
   float jit = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
-  float phase = 0.35 + 1.9 * pow(max(dot(d, uMoonDir), 0.0), 5.0);
+  float phase = 0.35 + 1.5 * pow(max(dot(d, uMoonDir), 0.0), 5.0);
   vec3 sum = vec3(0.0); float through = 1.0;
   const float N = 14.0;
   float prev = t0;
@@ -44,12 +44,12 @@ void main() {
     if (dt <= 0.0) break;
     vec3 p = uEye + d * t;
     float dist = uEye.z - p.z;
-    float floor_ = smoothstep(9.0, 24.0, dist) * 0.35 - smoothstep(26.0, 62.0, dist) * 9.0;
+    float floor_ = smoothstep(9.0, 24.0, dist) * 0.25 - smoothstep(25.0, 62.0, dist) * 4.4;
     float y = p.y - floor_;
     vec2 q = p.xz * 0.038 + vec2(uTime * 0.0065, uTime * 0.0022);
     float n = textureLod(uNoise, q, 0.0).r * 0.65 + textureLod(uNoise, q * 3.1 + vec2(uTime * 0.008, y * 0.09), 0.0).g * 0.35;
     float wisp = smoothstep(0.42, 0.78, n);
-    float dens = (0.010 + 0.105 * wisp) * exp(-max(y, 0.0) * 1.75) * smoothstep(1.0, 7.0, t) * uThick;
+    float dens = (0.008 + 0.100 * wisp) * (1.0 - 0.80 * smoothstep(22.0, 40.0, dist)) * exp(-max(y, 0.0) * 1.75) * smoothstep(1.0, 7.0, t) * uThick;
     vec4 g = glowAt(p);
     vec3 lit = MOONLIGHT * phase * 0.32 + vec3(0.05, 0.09, 0.17) + g.rgb * 1.1 * exp(-max(y, 0.0) * 1.3) + uWaveCol * washAt(p) * 0.55;
     float a = 1.0 - exp(-dens * dt);
