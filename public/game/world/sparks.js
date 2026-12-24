@@ -1,5 +1,4 @@
-// Everything small that flies: pollen thrown up by drums, seeds drifting off the lilies, the motes of light a
-// note sends up into the sky, and the fireflies. A spark is written once, when it is thrown; from then on the
+// Everything small that flies: pollen thrown up by drums, seeds drifting off the lilies, and the fireflies. A spark is written once, when it is thrown; from then on the
 // shader works out where it is from its age.
 import * as THREE from 'three';
 import { GLSL, EYE } from './common.js';
@@ -14,7 +13,7 @@ void main() {
 }`;
 const additive = { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor };
 
-export const POLLEN = 0, SEED = 1, MOTE = 2;
+export const POLLEN = 0, SEED = 1;
 
 export function createSparks(shared, { max = 8192, flies = 170, rng }) {
   const px = { value: 1080 };
@@ -41,15 +40,10 @@ void main() {
     p += aVel.xyz * s; p.y -= 0.30 * t * t * 0.5;
     p.xz += windAt(p).xy * t * 0.35;
     a = min(1.0, t * 14.0) * (1.0 - k) * (0.65 + 0.35 * sin(t * 19.0 + ph));
-  } else if (aKind.x < 1.5) {     // a seed: drifts up and away, turning
+  } else {                       // a seed: drifts up and away, turning
     p += aVel.xyz * t; p.x += sin(t * 1.5 + ph) * 0.10 * t * 0.5; p.z += cos(t * 1.2 + ph) * 0.07 * t * 0.5;
     p.xz += windAt(p).xy * t * 0.22;
     a = smoothstep(0.0, 0.14, k) * smoothstep(1.0, 0.45, k) * (0.6 + 0.4 * sin(t * 3.4 + ph));
-  } else {                        // a mote: carried from the plant up into the aurora (aVel is where to)
-    float e = k * k * (1.6 - 0.6 * k), r = sin(PI * k) * 0.30, turn = k * 8.0 + aKind.y * 0.4;
-    p = mix(aAt.xyz, aVel.xyz, vec3(e * e, e, e * e));
-    p += vec3(cos(turn) - 1.0, 0.0, sin(turn)) * r;
-    a = smoothstep(0.0, 0.03, k) * (1.0 - smoothstep(0.75, 1.0, k)); vSoft = 0.35; size *= 1.0 + 2.2 * k * k;
   }
   vec4 v = viewMatrix * vec4(p, 1.0);
   gl_Position = projectionMatrix * v;

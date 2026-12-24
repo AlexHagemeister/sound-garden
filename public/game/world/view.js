@@ -12,7 +12,8 @@ import { createGrass, createFlorets } from './grass.js';
 import { createLightMap } from './lightmap.js';
 import { createPlants } from './plants.js';
 import { VINES, VINE_POINTS } from './limits.js';
-import { createSparks, POLLEN, SEED, MOTE } from './sparks.js';
+import { createSparks, POLLEN, SEED } from './sparks.js';
+import { createComets } from './comets.js';
 import { createPost } from './post.js';
 
 // pixels: the most the scene is drawn at (a bigger window is scaled up). fps: how often at most.
@@ -60,9 +61,9 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
   const florets = createFlorets(shared, { rng, many: n(5200) });
   const light = createLightMap(shared, { width: Q.light[0], height: Q.light[1] });
   const plants = createPlants(shared, { dim: (1 - dim) / 0.75 });
-  const sparks = createSparks(shared, { rng });
+  const sparks = createSparks(shared, { rng }), comets = createComets(shared, {});
   const post = createPost(shared, { mist: Q.mist, bloom: Q.bloom, samples: Q.samples });
-  scene.add(land, lake, trees, oldTree.group, banks, grass.group, florets, plants.group, sky.mesh, sparks.points, sparks.fireflies);
+  scene.add(land, lake, trees, oldTree.group, banks, grass.group, florets, plants.group, sky.mesh, sparks.points, sparks.fireflies, comets.mesh);
 
   // ---- small helpers ----------------------------------------------------------------------------
   const colours = new Map();
@@ -97,7 +98,7 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
     // where the grass ends; past that it looks closer instead
     camera.fov = 2 * Math.atan(Math.tan(FOV * Math.PI / 360) * Math.max(1, Math.min(1.5, (16 / 9) / camera.aspect)) * Math.min(1, WIDEST / camera.aspect)) * 180 / Math.PI;
     camera.updateProjectionMatrix();
-    sparks.px.value = H / 2;
+    sparks.px.value = comets.px.value = H / 2;
     const px = 2 * Math.tan(camera.fov * Math.PI / 360) / H;
     sky.sky.uniforms.uPx.value = Math.max(px, 0.0005);
     grass.material.uniforms.uPxAt.value = florets.material.uniforms.uPxAt.value = px;
@@ -151,17 +152,15 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
    */
   const sky_ = new Map();                           // colour → { at: where across the sky, v: how strongly it glows }
   const arrivals = [];                              // lights on their way: { when, go }
-  const spot = new THREE.Vector3();
+  const spot = new THREE.Vector3(), from_ = new THREE.Vector3();
   let flown = 0, ember = 0;
   const mote = (p, bright) => {
     const s = standing(p), c = col(p.color), top = s.y + topOf(p) * 0.92, toTree = ++flown % 3 === 0, chance = rng();
     let life = 2.6;
     if (toTree) { oldTree.somewhere(spot); life = 1.9 + 0.035 * Math.hypot(spot.x - s.x, spot.z - s.z); }
     else spot.set(s.x * 1.7 + (rng() - 0.5) * 3, 9 + rng() * 2, s.z - 13 - rng() * 6);
-    for (let i = 0; i < 26; i++) {                  // a comet: a bright head and a tail that thins
-      const k = i / 26;
-      sparks.throw_(MOTE, s.x, top, s.z, spot.x, spot.y, spot.z, life, c, bright * 1.5 * (1 - k) ** 1.6, 0.085 * (1 - 0.75 * k), clock + i * 0.011, chance);
-    }
+    from_.set(s.x, top, s.z);
+    comets.send(from_, spot, life, c, bright * 1.5 / Math.sqrt(1 + arrivals.length / 14), clock, chance);   // a busy sky stays a quiet one
     arrivals.push({ when: clock + life * 0.93, go: toTree
       ? () => { oldTree.uniforms.uEmber.value[ember++ % EMBERS].set(c.r, c.g, c.b, clock); }
       : () => { const g = sky_.get(p.color) ?? { at: 0.5, v: 0 }; g.at += (clamp01(0.5 + (s.x * 1.7) / 26) - g.at) * (g.v > 0.02 ? 0.3 : 1); g.v = Math.min(0.55, g.v + 0.20 * bright); sky_.set(p.color, g); } });
@@ -248,7 +247,7 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
   function update(s, now) {
     // the shaders' clock: their numbers lose their fineness after an hour or two, so it starts again from
     // nothing between songs, while there is no meadow to be seen jumping (the sky does, once in 50 minutes)
-    if (now - epoch > 3000 && s.show < 0.06) epoch = now;
+    if (now - epoch > 3000 && s.show < 0.06) { epoch = now; for (const a of arrivals.splice(0)) a.go(); }
     const t = clock = now - epoch;
     shared.uTime.value = t;
     shared.uDawn.value = s.dawn;
@@ -335,6 +334,7 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
     for (let i = 0; i < rows.length; i++) if (rows[i] && rows[i].kept !== now) rows[i] = null;
     plants.end();
     sparks.flush();
+    comets.flush();
     moveCamera(now, s, dt);
   }
 
@@ -367,7 +367,7 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
   const everything = new THREE.Scene();
   for (const m of post.materials) { const q = new THREE.Mesh(post.quad.geometry, m); q.frustumCulled = false; everything.add(q); }
   const kinds = Object.values(plants.kinds);
-  const world = [land, lake, trees, oldTree.group, banks, grass.group, florets, sky.mesh, sparks.points, sparks.fireflies];
+  const world = [land, lake, trees, oldTree.group, banks, grass.group, florets, sky.mesh, sparks.points, sparks.fireflies, comets.mesh];
   function prepare() {
     ready = compiled = false;
     step = 0;
@@ -423,7 +423,7 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
     },
     get ready() { return ready; },
     get frames() { return frames; },
-    get particles() { return sparks.alive(clock); },
+    get particles() { return sparks.alive(clock) + comets.alive(clock); },
     get size() { return [W, H]; },
     set scale(v) { scale = v; },
     /** Hold the camera at `eye` looking at `to` (arrays), or let it go with null. */
