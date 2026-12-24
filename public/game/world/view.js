@@ -190,6 +190,9 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
     nextMeteor = now + 24 + rng() * 40;
   }
   const seenLights = new WeakSet();
+  // each chord's root has its own tint of moonlight
+  const TINTS = [[0.45, 0.80, 1.10], [0.95, 0.66, 0.42], [0.50, 0.95, 0.72], [0.80, 0.55, 1.05], [0.95, 0.52, 0.66], [0.40, 0.92, 0.95], [0.92, 0.86, 0.55]].map(c => new THREE.Color(...c));
+  const chordColour = name => TINTS['CDEFGAB'.indexOf(name?.[0])] ?? TINTS[0];
   let before = 0, chordWas = 0, washAtTime = -1e3, washBig = 1;
   const white = new THREE.Color(0.75, 0.88, 1.15);
 
@@ -259,16 +262,16 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
     sparks.flies.uKick.value = s.kick;
 
     // a chord change washes light over the land; when the drums come back, a brighter one
-    if (s.chordGlow > chordWas + 0.2) { washAtTime = now; washBig = 1; }
+    if (s.chordGlow > chordWas + 0.2) { washAtTime = now; washBig = 1; shared.uWaveCol.value.copy(chordColour(s.chord)); }
     chordWas = s.chordGlow;
-    if (s.rest && now >= s.rest.to && washBig !== 2) { washAtTime = now; washBig = 2; }
+    if (s.rest && now >= s.rest.to && washBig !== 2) { washAtTime = now; washBig = 2; shared.uWaveCol.value.set(0.85, 0.95, 1.15); }
     if (!s.rest && washBig === 2 && now - washAtTime > 4) washBig = 1;
-    const wk = (now - washAtTime) / (washBig === 2 ? 2.0 : 3.4);
-    shared.uWave.value.set(34 * (1 - wk) - 3, wk >= 0 && wk < 1 ? (washBig === 2 ? 1.1 : 0.34) * Math.min(1, wk * 6) * (1 - wk * 0.35) : 0, 0, 0);
+    const wk = (now - washAtTime) / (washBig === 2 ? 2.0 : 2.8);
+    shared.uWave.value.set(34 * (1 - wk) - 3, wk >= 0 && wk < 1 ? (washBig === 2 ? 1.5 : 0.85) * Math.min(1, wk * 6) * (1 - wk * 0.35) : 0, 0, 0);
 
     // the aurora: always breathing, and a curtain for each player holding pads, choir or arp
     const cu = sky.aurora.uniforms;
-    cu.uGlow.value = 0.44 + 0.10 * Math.sin(now * 0.23) + 0.30 * s.chordGlow + 0.05 * s.pulse;
+    cu.uGlow.value = 0.44 + 0.10 * Math.sin(now * 0.23) + 0.50 * s.chordGlow + 0.05 * s.pulse;
     const dt = Math.min(0.1, Math.max(0, now - before));
     before = now;
     for (let i = arrivals.length - 1; i >= 0; i--) if (arrivals[i].when <= clock) arrivals.splice(i, 1)[0].go();
@@ -326,7 +329,7 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
     for (const r of s.ripples) {
       const q = r.t / 1.2, a = (1 - q) ** 1.5;
       place(r.x, Math.min(1, r.z), at);
-      light.ring(at.x, at.z, 0.25 + 3.2 * r.size * (1 - (1 - q) ** 2), 0.30 + 0.35 * q, col(r.color), 1.15 * a * (0.5 + 0.5 * r.size), 1.35 * a * r.size);
+      light.ring(at.x, at.z, 0.25 + 4.8 * r.size * (1 - (1 - q) ** 2), 0.30 + 0.45 * q, col(r.color), 2.3 * a * (0.5 + 0.5 * r.size), 1.35 * a * r.size);
     }
     if (s.kick > 0.02) { place(0.5, 0.8, at); light.pool(at.x, at.z, 9, white, s.kick * 0.022); }
     const show = s.show;

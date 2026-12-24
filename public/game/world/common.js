@@ -200,7 +200,7 @@ vec2 pushAt(vec3 p) { vec2 u = mapUv(p); return textureLod(uPush, u, 0.0).rg * m
 // A chord change washes over the land from the hills towards us.
 float washAt(vec3 p) {
   float d = length(p.xz - uEye.xz) + (texture(uNoise, p.xz * 0.03).r - 0.5) * 7.0;
-  float s = (d - uWave.x) / 2.6;
+  float s = (d - uWave.x) / 2.0;
   return uWave.y * exp(-s * s * (s > 0.0 ? 0.35 : 1.6));
 }
 `;

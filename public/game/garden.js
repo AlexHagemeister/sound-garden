@@ -375,7 +375,7 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, wind = 1,
     const Wd = c.width, Hd = c.height;
     if (view) {
       Object.assign(scene, {
-        pulse, kick, chordGlow, growth, rest, wave: WAVE, gusts: gustsAt(now), fading: fade > 0 && fade < FADE,
+        pulse, kick, chord, chordGlow, growth, rest, wave: WAVE, gusts: gustsAt(now), fading: fade > 0 && fade < FADE,
         dawn: clamp(progress ?? (now - started) / 90, 0, 1),
         show: fade ? clamp(Math.abs(fade - FADE) / FADE, 0, 1) : 1,   // the whole meadow goes and comes as one
       });
