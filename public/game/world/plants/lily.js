@@ -69,7 +69,7 @@ void surface(inout vec3 alb, inout vec3 emit, inout float thin, inout float glos
   float veins = pow(abs(cos(x * 8.5 + t * 1.2)), 8.0);
   alb = mix(vCol, vec3(1.0), 0.14) * (0.52 - 0.14 * veins);
   thin = 1.0; gloss = 0.45;
-  float lamp = exp(-pow((t - 0.42) * 2.6, 2.0)), face_ = sat(abs(dot(n, v)));
+  float lamp = exp(-sq((t - 0.42) * 2.6)), face_ = sat(abs(dot(n, v)));
   vec3 hue = mix(vCol, warm, lamp * 0.75);
   emit = hue * (back ? 0.42 + 0.75 * lamp : (0.05 + 0.62 * lamp * (0.35 + 0.65 * face_ * face_))) * (1.0 - 0.45 * veins) * (0.16 * glimmer + 1.05 * vM.y + 0.35 * uBeat * glimmer);
 }`,

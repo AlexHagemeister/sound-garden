@@ -47,7 +47,7 @@ void form(inout Pt q) {
   vec3 nn = normalize(cross(out_, across)) * side;
   q.p = R * (c + out_ * len * v + across * x * w + nn * abs(x) * w * 0.4);
   q.n = R * normalize(nn * sign(nn.x * N.x + nn.y * N.y + 1e-4) - across * x * 0.5);
-  float fresh = exp(-pow((s - U) * 9.0, 2.0));
+  float fresh = exp(-sq((s - U) * 9.0));
   vM = vec4(2.0, fresh, 1.0, 0.35 + 0.65 * sat(s * 3.0 + v * 0.3));
 }`,
   frag: LEAFY + /* glsl */`

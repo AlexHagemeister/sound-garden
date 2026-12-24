@@ -69,7 +69,7 @@ void surface(inout vec3 alb, inout vec3 emit, inout float thin, inout float glos
   alb = mix(green(0.9), alb, smoothstep(0.03, 0.16, t));
   thin = 1.0; gloss = 0.35;
   // the light inside shows through the wall, strongest low in the bell, and floods the inside
-  float lamp = exp(-pow((t - 0.74) * 2.5, 2.0));
+  float lamp = exp(-sq((t - 0.74) * 2.5));
   float face_ = sat(abs(dot(n, v)));
   emit = vCol * (back ? 0.62 + 0.9 * lamp : (0.055 + 0.42 * lamp * (0.55 + 0.45 * face_)) * (1.0 - 0.5 * ribs)) * (0.75 + 0.9 * uBeat) * vM.y;
 }`,
