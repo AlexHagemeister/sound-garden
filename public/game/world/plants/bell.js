@@ -101,6 +101,9 @@ void form(inout Pt q) {
   frag: LEAFY + /* glsl */`
 uniform float uBeat;
 in float vIn;
+// A darker shade of the player's colour. Darkened alone, a pale colour turns harsh, so it keeps a little grey light too;
+// and amber leans to orange as it darkens, or it would go olive.
+vec3 shadeOf(vec3 c) { float grey = dot(c, vec3(0.30, 0.55, 0.15)); c.g *= 1.0 - 0.16 * sat(c.r - c.b); return c * 0.84 + 0.13 * grey * vec3(1.0, 0.92, 0.95); }
 void surface(inout vec3 alb, inout vec3 emit, inout float thin, inout float gloss, inout vec3 n, vec3 v, bool back) {
   if (vM.x < 0.5) { alb = green(0.45); gloss = 0.12; return; }
   if (vM.x < 1.5) { leafSurface(alb, thin, gloss, n); alb *= 0.7; gloss = 0.12; return; }
@@ -114,8 +117,8 @@ void surface(inout vec3 alb, inout vec3 emit, inout float thin, inout float glos
   float veins = smoothstep(0.55, 1.0, lines) * smoothstep(0.03, 0.10, d) * sat(1.3 - soft * 9.0);
   float grain = texture(uNoise, vec2(u * 0.4, t * 0.5) + vCol.rg).g;
   float face_ = abs(dot(n, v));
-  vec3 deep = vCol * (0.55 + 0.45 * vCol);
-  alb = deep * mix(0.16, 0.34, smoothstep(0.1, 1.0, t)) * (0.8 + 0.4 * grain) * (1.0 - 0.35 * max(rib, 0.6 * veins));
+  vec3 deep = shadeOf(vCol);
+  alb = deep * mix(0.26, 0.58, smoothstep(0.1, 1.0, t)) * (0.8 + 0.4 * grain) * (1.0 - 0.35 * max(rib, 0.6 * veins));
   alb = mix(green(0.7), alb, smoothstep(0.02, 0.22, t));
   thin = 0.5; gloss = 0.30;
   float beat = 0.75 + 0.7 * uBeat, q = 1.0 - t;
@@ -126,7 +129,7 @@ void surface(inout vec3 alb, inout vec3 emit, inout float thin, inout float glos
   } else {
   // outside: the light within shows through the wall where we look straight at it, and gathers towards the mouth
   float through_ = smoothstep(0.10, 0.78, t) * (1.0 - 0.42 * smoothstep(0.76, 1.0, t));
-  emit = mix(deep, mix(vCol, vec3(1.0, 0.9, 0.75), 0.18), through_ * face_) * (0.03 + 1.45 * through_ * through_ * (0.12 + 0.88 * face_ * face_ * face_)) * (1.0 - 0.55 * rib - 0.30 * veins) * (0.75 + 0.5 * grain);
+  emit = mix(deep, mix(vCol, vec3(1.0, 0.9, 0.75), 0.18), through_ * face_) * (0.14 + 1.45 * through_ * through_ * (0.12 + 0.88 * face_ * face_ * face_)) * (1.0 - 0.55 * rib - 0.30 * veins) * (0.75 + 0.5 * grain);
   }
   emit += vCol * 0.40 * smoothstep(0.93, 1.0, t);                    // the lip catches it
   float own = step(vLit.y, 0.8);                                     // the meadow's own are paler and dimmer, so they need more

@@ -60,9 +60,12 @@ void form(inout Pt q) {
   frag: LEAFY + /* glsl */`
 uniform float uBeat;
 in float vWhich;
+// A darker shade of the player's colour. Darkened alone, a pale colour turns harsh, so it keeps a little grey light too;
+// and amber leans to orange as it darkens, or it would go olive.
+vec3 shadeOf(vec3 c) { float grey = dot(c, vec3(0.30, 0.55, 0.15)); c.g *= 1.0 - 0.16 * sat(c.r - c.b); return c * 0.84 + 0.13 * grey * vec3(1.0, 0.92, 0.95); }
 void surface(inout vec3 alb, inout vec3 emit, inout float thin, inout float gloss, inout vec3 n, vec3 v, bool back) {
   float beat = 0.75 + 0.8 * uBeat;
-  vec3 deep = vCol * (0.55 + 0.45 * vCol);
+  vec3 deep = shadeOf(vCol);
   if (vM.x < 0.5) { alb = green(0.8); emit = deep * 0.22 * beat * vM.y; gloss = 0.1; return; }      // the stem takes a little of its flower's light
   if (vM.x < 1.5) { leafSurface(alb, thin, gloss, n); alb *= 0.7; gloss = 0.1; return; }
   if (vM.x > 3.5) { alb = vCol * 0.4; emit = mix(vCol, vec3(1.0, 0.74, 0.35), 0.5) * (0.2 + 2.2 * vUv.y * vUv.y) * beat * vM.y; return; }
@@ -70,10 +73,10 @@ void surface(inout vec3 alb, inout vec3 emit, inout float thin, inout float glos
   float x = abs(vUv.x * 2.0 - 1.0), t = vUv.y, tone = hash1(vWhich + 3.3);
   float soft = sat(1.4 - fwidth(vUv.x) * 8.0);
   float rib = smoothstep(0.16, 0.0, x), veins = smoothstep(0.6, 1.0, cos((x * 2.2 - t * 2.6) * 2.0 * PI)) * soft;
-  alb = deep * mix(0.16, 0.42, smoothstep(0.1, 0.8, t)) * (0.8 + 0.3 * tone) * (1.0 - 0.25 * veins);
+  alb = deep * mix(0.35, 0.80, smoothstep(0.1, 0.8, t)) * (0.8 + 0.3 * tone) * (1.0 - 0.25 * veins);
   thin = 0.45; gloss = 0.30;
   // the heart's light spills along the keel and fades out before the edge
-  emit = deep * (0.05 + (2.8 * exp(-t * 3.2) + 0.9 * rib * (1.0 - t)) * (1.0 - 0.5 * x) + 0.12 * veins) * (back ? 0.5 : 1.0) * beat * vM.y;
+  emit = deep * (0.16 + (2.8 * exp(-t * 3.2) + 0.9 * rib * (1.0 - t)) * (1.0 - 0.5 * x) + 0.12 * veins) * (back ? 0.5 : 1.0) * beat * vM.y;
   float own = step(vLit.y, 0.8);                                     // the meadow's own are paler and dimmer, so they need more
   alb *= 1.0 + 1.3 * own; emit *= 1.0 + 0.9 * own;
 }`,

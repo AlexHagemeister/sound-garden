@@ -78,14 +78,17 @@ void form(inout Pt q) {
   frag: LEAFY + /* glsl */`
 uniform float uBeat;
 in float vIn;
+// A darker shade of the player's colour. Darkened alone, a pale colour turns harsh, so it keeps a little grey light too;
+// and amber leans to orange as it darkens, or it would go olive.
+vec3 shadeOf(vec3 c) { float grey = dot(c, vec3(0.30, 0.55, 0.15)); c.g *= 1.0 - 0.16 * sat(c.r - c.b); return c * 0.84 + 0.13 * grey * vec3(1.0, 0.92, 0.95); }
 void surface(inout vec3 alb, inout vec3 emit, inout float thin, inout float gloss, inout vec3 n, vec3 v, bool back) {
   if (vM.x < 0.5) { alb = green(0.45); gloss = 0.12; return; }
   if (vM.x < 1.5) { leafSurface(alb, thin, gloss, n); alb *= 0.65; gloss = 0.14; return; }
-  vec3 warm = mix(vCol, vec3(1.0, 0.78, 0.45), 0.45), deep = vCol * (0.55 + 0.45 * vCol);
+  vec3 warm = mix(vCol, vec3(1.0, 0.78, 0.45), 0.45), deep = shadeOf(vCol);
   float beat = 0.8 + 0.5 * uBeat;
   if (vM.x > 4.5) { alb = vec3(0.35, 0.16, 0.04); emit = mix(vCol, vec3(1.0, 0.66, 0.25), 0.7) * 2.2 * beat * vM.y; return; }
   if (vM.x > 3.5) { alb = vCol * 0.3; emit = mix(deep, warm, vUv.y) * (0.25 + 0.9 * vUv.y) * beat * vM.y; return; }
-  if (vM.x > 2.5) { emit = warm * (1.2 + 3.2 * abs(dot(n, v))) * beat * vM.y; return; }
+  if (vM.x > 2.5) { emit = mix(warm, vec3(2.2, 1.35, 0.65), step(vLit.y, 0.8)) * (1.2 + 3.2 * abs(dot(n, v))) * beat * vM.y; return; }
   float s = vUv.x * 2.0 - 1.0, x = abs(s), t = vUv.y;
   // paper: long veins that bow with the petal, joined by a fine net
   float soft = sat(1.5 - fwidth(vUv.x) * 16.0);
@@ -94,7 +97,7 @@ void surface(inout vec3 alb, inout vec3 emit, inout float thin, inout float glos
   float net = smoothstep(0.80, 1.0, cos((t * 17.0 - x * 5.0 + 5.0 * texture(uNoise, vUv * vec2(0.8, 0.5) + vCol.gb).r) * PI * 2.0)) * sat(1.5 - fwidth(t) * 40.0);
   float mark = max(max(rib, 0.8 * veins), 0.32 * net * smoothstep(0.02, 0.15, x));
   float grain = texture(uNoise, vUv * vec2(0.6, 0.4) + vCol.rg * 3.0).g;
-  alb = deep * mix(0.38, 0.20, smoothstep(0.2, 0.9, 1.0 - t)) * (0.75 + 0.5 * grain) * (1.0 - 0.5 * mark);
+  alb = deep * mix(0.62, 0.34, smoothstep(0.2, 0.9, 1.0 - t)) * (0.75 + 0.5 * grain) * (1.0 - 0.5 * mark);
   thin = 0.45; gloss = 0.35;
   // the lamp hangs a little below the middle: hot where we look through one sheet at it, dark at foot, tip and edge
   float d = (t - 0.38) * 3.2, lamp = exp(-d * d), face_ = abs(dot(n, v));
@@ -104,8 +107,9 @@ void surface(inout vec3 alb, inout vec3 emit, inout float thin, inout float glos
   emit += deep * 0.16 * smoothstep(0.55, 1.0, t);
   emit += vCol * 0.30 * smoothstep(0.90, 1.0, x) * smoothstep(0.35, 0.95, t);       // a lit hem
   float own = step(vLit.y, 0.8);                                     // the meadow's own are paler and dimmer, so they need more
-  alb *= 1.0 + 1.3 * own;
+  alb *= 1.0 + 0.5 * own;
   emit *= (1.0 + 0.9 * own) * beat * vM.y;
+  emit += own * vec3(1.0, 0.50, 0.17) * lamp * (0.15 + 0.85 * face_ * face_) * (1.0 - 0.5 * mark) * 5.0 * beat * vM.y;       // and keep a warm coal lit inside
   emit /= 1.0 + 0.40 * max(emit.r, max(emit.g, emit.b));               // at its brightest it keeps its colour
 }`,
 };
