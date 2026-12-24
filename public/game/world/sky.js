@@ -78,12 +78,13 @@ void main() {
         float edge_ = (zm_ - zc) / span; float inside = smoothstep(1.0, 0.70, abs(edge_)), amount = max(cover, 0.0) * wide * 0.62 * inside; soft *= inside;
         if (amount + soft > 0.002) {
           float y = d.y * inv * zm;
-          float hem = zm * 0.085 + 1.75 + 1.0 * (n1(vec2(xm * 0.017 + 0.4 + w * 0.3, uTime * 0.0009)) - 0.5) * 2.0;
+          float hem = zm * 0.085 + 2.25 + 1.0 * (n1(vec2(xm * 0.017 + 0.4 + w * 0.3, uTime * 0.0009)) - 0.5) * 2.0;
           float al = xm * 0.8 + zm * 0.6;
           float ray = smoothstep(0.22, 0.85, n1(vec2(al * 0.105 + w * 0.7, uTime * 0.0042))), fine = n1(vec2(al * 0.52, 0.35 + uTime * 0.0075));
+          hem += 1.5 * (n1(vec2(al * 0.047 + 0.2, w * 0.4 + uTime * 0.0021)) - 0.5) - 1.3 * (fine - 0.5) * ray - 0.35 * ray;      // no ray ends just where its neighbour does
           float reach_ = (0.75 + 4.6 * ray * ray + 1.6 * fine * ray) * (1.0 + 0.55 * min(held, 1.0));
           float h = (y - hem) / reach_;
-          float up_ = smoothstep(-0.07, 0.05, (y - hem) / 1.3) * exp(-max(h, 0.0) * 1.7) * (1.0 + 1.1 * exp(-sq((y - hem) * 3.2)));
+          float up_ = smoothstep(-0.42, 0.16, (y - hem) / 1.3) * exp(-max(h, 0.0) * 1.7) * (1.0 + 1.1 * exp(-sq((y - hem) * 3.2)));
           float veil = smoothstep(-3.2, 2.2, y - hem) * exp(-max(h, 0.0) * 1.1);
           float patch_ = smoothstep(0.30, 0.66, n1(vec2(xm * 0.0105 - uTime * 0.0011, 0.63 + w * 0.2)));
           vec3 c = mix(low, mid, smoothstep(0.15, 1.0, h));
@@ -117,10 +118,10 @@ vec3 stars(vec2 p, float scale, float some, float bright) {
   if (r2.x > some) return vec3(0.0);
   float dist = length((fract(g) - 0.15 - 0.7 * r) / scale);
   float mag = pow(r2.y, 7.0);
-  float size = uPx * (0.75 + 1.1 * mag);
+  float size = uPx * (0.55 + 0.72 * mag);
   float tw = 0.72 + 0.28 * sin(uTime * (0.7 + 2.6 * r.x) + r.y * 40.0) * sin(uTime * 1.7 + r2.y * 30.0);
   vec3 c = mix(vec3(0.72, 0.84, 1.15), vec3(1.15, 0.92, 0.72), smoothstep(0.7, 1.0, r.y));
-  return c * exp(-dist * dist / (size * size)) * (0.10 + 2.6 * mag) * bright * tw;
+  return c * exp(-dist * dist / (size * size)) * (0.13 + 3.6 * mag) * bright * tw;
 }
 void main() {
   vec3 d = normalize(vDir);
