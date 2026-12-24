@@ -247,7 +247,7 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
 
   function update(s, now) {
     // the shaders' clock: their numbers lose their fineness after an hour or two, so it starts again from
-    // nothing between songs, while there is no meadow to be seen jumping
+    // nothing between songs, while there is no meadow to be seen jumping (the sky does, once in 50 minutes)
     if (now - epoch > 3000 && s.show < 0.06) epoch = now;
     const t = clock = now - epoch;
     shared.uTime.value = t;
@@ -371,6 +371,7 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
   function prepare() {
     ready = compiled = false;
     step = 0;
+    rows.fill(null);                               // every vine sends its whole path again
     for (const m of world) m.visible = true;
     for (const k of kinds) k.mesh.visible = true;
     Promise.all([renderer.compileAsync(scene, camera), renderer.compileAsync(sky.auroraScene, camera), renderer.compileAsync(everything, post.cam)])
