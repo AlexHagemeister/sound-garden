@@ -24,7 +24,9 @@ vec3 capAt(float r, float a) {
   float out_ = r * (1.0 + w * 0.7 * sin(a * 3.0 + s));
   return vec3(cos(a) * out_, capY(r) + w * (sin(a * 4.0 + s * 1.7) + 0.6 * sin(a * 7.0 + s)), sin(a) * out_);
 }
-float underY(float r, float y) { float r4 = r * r * r * r, e = cLip; return min(e + (y - e) * mix(0.55, 1.0, r4), y - 0.07 * (1.0 - r4)); }
+float underY(float r, float y) { float r4 = r * r * r * r, e = cLip; return min(e + (y - e) * mix(0.55, 1.0, r4), y - 0.10 * (1.0 - r4)); }
+// Upright along up, without the sudden half turn a stem would show as it bows.
+mat3 upright(vec3 up) { vec3 x = normalize(vec3(1.0, 0.0, 0.0) - up * up.x); return mat3(x, up, cross(x, up)); }
 void form(inout Pt q) {
   float k = aP.z, young = step(0.5, k), on = step(k, iB.x - 0.5);
   float a = age - k * 0.16;
@@ -35,7 +37,7 @@ void form(inout Pt q) {
   if (b < 1.15)      { cH = 1.05; cP = 1.75; cUmbo = 0.12; cLip = 0.10; wide = 0.74; tallness = 1.34; }
   else if (b < 2.1)  { cH = 0.36; cP = 2.1;  cUmbo = 0.15; cLip = 0.0;  wide = 1.12; tallness = 1.32; skirt = 1.0; }
   else if (b < 3.0)  { cH = 0.68; cP = 2.7;  cUmbo = 0.0;  cLip = 0.0;  wide = 0.94; tallness = 1.05; skirt = step(0.5, rnd(13.0)); }
-  else               { cH = 0.20; cP = 1.7;  cUmbo = 0.07; cLip = 0.20; wide = 1.06; tallness = 1.20; cWave += 0.035; }
+  else               { cH = 0.20; cP = 1.7;  cUmbo = 0.07; cLip = 0.20; wide = 1.06; tallness = 1.20; cWave += 0.012; }
   cH *= 0.85 + 0.35 * rnd(15.0 + k); tallness *= 0.88 + 0.26 * rnd(19.0 + k);
   // growing: the stem first, then the cap swings open, past its shape and back
   float rise = pop(a / 0.62) * on;
@@ -52,22 +54,22 @@ void form(inout Pt q) {
   float y = PART(0) ? aP.y : PART(5) ? 0.74 : 1.0;
   vec3 c = foot + S * (dir * (bow * y * y + kink * sin(y * PI)) + vec3(0.0, y - 0.10 * bow * y * y, 0.0));
   vec3 up = normalize(dir * (2.0 * bow * y + kink * PI * cos(y * PI)) + vec3(0.0, 1.0, 0.0));
-  float thick = iB.y * wide * big * rise * (0.068 + 0.030 * rnd(7.0)) + 0.0035 * rise;
+  float thick = iB.y * wide * big * rise * (0.038 + 0.024 * rnd(7.0)) + 0.0035 * rise;
   if (PART(0)) {
   float e = 1.0 - y, e4 = e * e * e * e;
-  mat3 M = stand(up);
+  mat3 M = upright(up);
   q.p = c + M * position * thick * (1.0 + 0.9 * e4 + 0.35 * smoothstep(0.90, 1.0, y)); q.n = M * vec3(position.x, 0.05, position.z);
   vM = vec4(0.0, on, 0.0, 0.25 + 0.75 * smoothstep(0.0, 0.4, y)); return;
   }
   float u = position.x * PI * 2.0;
   if (PART(5)) {
-  mat3 M = stand(up);
+  mat3 M = upright(up);
   float fall = position.y, torn = 0.20 * sin(u * 5.0 + seed * 30.0) + 0.12 * sin(u * 9.0);
   float r = thick * (1.0 + 1.9 * fall * smoothstep(0.35, 1.0, t)) * skirt, d = iB.y * 0.20 * fall * fall * (1.0 + torn);
   q.p = c + M * vec3(cos(u) * r, -d, sin(u) * r); q.n = M * normalize(vec3(cos(u), 0.7, sin(u)));
   vM = vec4(5.0, on, 0.0, 0.9); return;
   }
-  mat3 M = stand(normalize(mix(vec3(0.0, 1.0, 0.0), up, 0.75) + vec3(0.0, 0.0, 0.10 * (rnd(33.0 + k) - 0.5))));
+  mat3 M = upright(normalize(mix(vec3(0.0, 1.0, 0.0), up, 0.75) + vec3(0.0, 0.0, 0.10 * (rnd(33.0 + k) - 0.5))));
   float r = PART(2) ? sin(position.y * PI * 0.5) : mix(1.0, 0.07, position.y);
   vec3 p = capAt(r, u);
   float seat = underY(0.07, capY(0.07));
@@ -81,41 +83,45 @@ void form(inout Pt q) {
   frag: LEAFY + /* glsl */`
 uniform float uBeat;
 void surface(inout vec3 alb, inout vec3 emit, inout float thin, inout float gloss, inout vec3 n, vec3 v, bool back) {
-  float live = vM.y * (0.85 + 0.6 * uBeat);
+  // on a sliver smaller than a pixel these can come out far past their ends, and would blaze: hold them in range
+  vec2 uv = clamp(vUv, 0.0, 1.0); float my = clamp(vM.y, 0.0, 3.0), mz = sat(vM.z);
+  float live = my * (0.85 + 0.6 * uBeat);
   if (vM.x < 0.5) {       // the stem: silky fibres, lit from above by the gills
-  float fib = texture(uNoise, vec2(vUv.x * 3.0, vUv.y * 0.25 + 0.3)).g;
-  alb = mix(vec3(0.30, 0.29, 0.31), vCol, 0.22) * (0.30 + 0.9 * fib * fib); thin = 0.5; gloss = 0.25;
-  float top = vUv.y * vUv.y * vUv.y;
-  emit = vCol * (0.02 + 0.55 * top * top) * (0.55 + 0.7 * fib) * live; return;
+  float fib = texture(uNoise, vec2(uv.x * 3.0, uv.y * 0.25 + 0.3)).g;
+  alb = mix(vec3(0.17, 0.16, 0.18), vCol, 0.25) * (0.20 + 1.0 * fib * fib) * (0.35 + 0.65 * uv.y); thin = 0.5; gloss = 0.12;
+  float top = uv.y * uv.y * uv.y;
+  emit = vCol * (0.015 + 0.12 * top + 0.8 * top * top * top) * (0.55 + 0.7 * fib) * live; return;
   }
-  if (vM.x > 4.5) { alb = mix(vec3(0.40), vCol, 0.35) * (0.5 + 0.4 * vUv.y); thin = 0.9; emit = vCol * (0.05 + 0.22 * vUv.y * vUv.y) * live; return; }
-  float turns = vUv.x * 52.0, fine = 1.0 - smoothstep(0.25, 0.6, fwidth(turns));
+  if (vM.x > 4.5) { alb = mix(vec3(0.40), vCol, 0.35) * (0.5 + 0.4 * uv.y); thin = 0.9; emit = vCol * (0.05 + 0.22 * uv.y * uv.y) * live; return; }
+  float turns = uv.x * 88.0, fine = 1.0 - smoothstep(0.22, 0.6, fwidth(turns));
   float line = 0.5 + 0.5 * cos(turns * PI * 2.0);
   if (vM.x > 3.5) {       // the gills: bright plates with dark between, hottest by the stem; short ones fill in at the edge
-  float in_ = vUv.y;
+  float in_ = uv.y;
   float half_ = 0.5 + 0.5 * cos(turns * PI);
   float g = mix(0.5, mix(line, half_ * half_, smoothstep(0.35, 0.65, in_)), fine);
   alb = vCol * (0.06 + 0.25 * g); thin = 0.6; gloss = 0.1;
-  float heat = 0.30 + 1.5 * in_ * in_;
-  emit = mix(vCol, vec3(1.0, 0.95, 0.9), 0.10 * g + 0.22 * in_ * in_ * in_) * (0.10 + 0.95 * g * g) * heat * live; return;
+  float heat = 0.45 + 4.2 * in_ * in_;
+  emit = mix(vCol, vec3(1.0, 0.95, 0.9), 0.10 * g + 0.22 * in_ * in_ * in_) * (0.07 + 1.0 * g * g * g) * heat * live; return;
   }
   // the cap: dark at the crown, the colour deepest in the middle, the gills' light coming through at the edge
-  float r = sin(vUv.y * PI * 0.5), r2 = r * r, r6 = r2 * r2 * r2;
-  float silk = texture(uNoise, vec2(vUv.x * 9.0, r * 0.35)).g, blot = texture(uNoise, vec2(vUv.x * 2.0, r * 0.6)).r;
-  float stripe = mix(0.5, line, fine);
-  alb = mix(vCol * vCol * 0.16, vCol * 0.46, smoothstep(0.05, 0.85, r + (blot - 0.5) * 0.35)) * (0.45 + 0.95 * silk);
-  alb *= 1.0 - 0.45 * r6 * (1.0 - stripe);
-  gloss = 0.35 + 0.8 * (1.0 - r2) * silk; thin = 0.25 + 0.6 * r6;
-  float edge = smoothstep(0.955, 1.0, vUv.y);
-  emit = vCol * (0.020 + 0.05 * r2 * silk + 0.52 * r6 * (0.25 + 0.75 * stripe) + 0.55 * edge) * live;
-  float ring = (r - 1.25 * (1.0 - vM.z)) * 5.0;                              // played again, light runs out from crown to edge
-  emit += vCol * exp(-ring * ring) * vM.z * 0.8;
+  float r = sin(uv.y * PI * 0.5), r2 = r * r, r6 = r2 * r2 * r2;
+  float silk = texture(uNoise, vec2(uv.x * 9.0, r * 0.35)).g, blot = texture(uNoise, vec2(uv.x * 2.0, r * 0.6)).r;
+  float reach_ = smoothstep(0.52 + 0.30 * silk, 1.0, r);                    // how far in from the edge each stripe runs differs
+  float stripe = mix(0.4, line * line, fine);
+  alb = mix(vCol * vCol * 0.05 + 0.004, vCol * 0.42, smoothstep(0.10, 1.0, r + (blot - 0.5) * 0.45)) * (0.35 + 1.1 * silk);
+  alb *= 1.0 - 0.6 * reach_ * (1.0 - stripe);
+  gloss = 0.15 + 0.7 * (1.0 - r2) * silk; thin = 0.25 + 0.6 * r6;
+  n = normalize(n + v * 0.30);                                               // softens the moon's rim, so the colour stays
+  float edge = smoothstep(0.955, 1.0, uv.y);
+  emit = vCol * (0.020 + 0.10 * r2 * silk + reach_ * reach_ * (0.12 + 0.75 * stripe) + 0.8 * edge * (0.4 + 0.6 * stripe)) * live;
+  float ring = (r - 1.25 * (1.0 - mz)) * 5.0;                              // played again, light runs out from crown to edge
+  emit += vCol * exp(-ring * ring) * mz * 0.8;
   if (vM.x > 2.5) {       // a few pale flakes left on the crown of the domed ones
   float y = r * 4.6, row = floor(y), cnt = max(1.0, row * 5.0);
-  float cx = vUv.x * cnt + row * 0.37, id = mod(floor(cx), cnt);
+  float cx = uv.x * cnt + row * 0.37, id = mod(floor(cx), cnt);
   float r1 = hash1(id * 7.3 + row * 31.7), rr = hash1(id * 3.1 + row * 17.9 + 5.0);
   vec2 f = vec2((fract(cx) - 0.5 - (r1 - 0.5) * 0.4) * 6.2832 * max(row + 0.5, 0.5) / cnt, fract(y) - 0.5 - (rr - 0.5) * 0.3);
-  float ragged = (texture(uNoise, vec2(vUv.x * 5.0, r * 2.2)).a - 0.5) * 0.30;
+  float ragged = (texture(uNoise, vec2(uv.x * 5.0, r * 2.2)).a - 0.5) * 0.30;
   float flake = (1.0 - smoothstep(0.0, 0.07, length(f) - (0.06 + 0.17 * rr) + ragged)) * step(0.5, row) * step(0.42 + 0.10 * row, r1);
   alb = mix(alb, vec3(0.50, 0.48, 0.52) * (0.6 + 0.6 * silk), flake * 0.85); emit *= 1.0 - 0.7 * flake; gloss *= 1.0 - flake;
   }

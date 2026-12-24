@@ -8,7 +8,7 @@ vec3 eyeAt; float px;              // the eye as the plant sees it, before it is
 void look() { eyeAt = (uEye - iPos.xyz) * rotY(iPos.w); px = 0.0006 * length(eyeAt); }
 vec3 beside(vec3 p, vec3 along) { vec3 c = cross(along, eyeAt - p); return c / max(length(c), 1e-5); }
 `;
-const SEEDS = 148, HAIRS = 10;
+const SEEDS = 148, HAIRS = 11;
 
 export default {
   shape() {
@@ -68,25 +68,27 @@ void form(inout Pt q) {
   vec3 along, base; float wide, len;
   if (PART(2)) {
   vec3 e = u * cos(aP.w + own * 6.0) + w * sin(aP.w + own * 6.0);
-  base = d * 0.76; along = d * mix(0.24, 0.19 + 0.05 * own, op) + e * 0.185 * op; wide = 0.0085; vM = vec4(2.0, op, position.y, 1.0);
-  } else if (PART(1)) { base = d * 0.13; along = d * 0.635; wide = 0.0065; vM = vec4(1.0, op, position.y, 1.0); }
-  else { base = d * 0.12; along = d * 0.17; wide = 0.020; vM = vec4(5.0, op, position.y, 1.0); }
+  base = d * 0.76; along = d * mix(0.24, 0.19 + 0.05 * own, op) + e * 0.185 * op; wide = 0.0034; vM = vec4(2.0, op, position.y, 1.0);
+  } else if (PART(1)) { base = d * 0.13; along = d * 0.635; wide = 0.0040; vM = vec4(1.0, op, position.y, 1.0); }
+  else { base = d * 0.12; along = d * 0.17; wide = 0.012; vM = vec4(5.0, op, position.y, 1.0); }
   vec3 at = M * (base * far) * size, run = M * along * size * far;
-  float thick = max(size * wide, px * 0.55);
+  float thick = max(size * wide, px * 0.40);
   q.p = c + off + (at + run * position.y) * keep + beside(c + off + at, run) * position.x * thick * keep;
   q.n = M * normalize(d + 0.4 * along); vM.w = clamp(size * wide / thick, 0.35, 1.0);
 }`,
   frag: LEAFY + /* glsl */`
 uniform float uBeat;
 void surface(inout vec3 alb, inout vec3 emit, inout float thin, inout float gloss, inout vec3 n, vec3 v, bool back) {
-  float live = vM.y * (0.75 + 0.8 * uBeat);
-  if (vM.x < 0.5) { alb = mix(green(0.7), vCol * 0.25, 0.4 * vM.z); emit = vCol * 0.16 * vM.z * vM.z * vM.z * vM.z * live; gloss = 0.5; return; }
-  if (vM.x > 4.5) { alb = vCol * vCol * 0.12; emit = vCol * 0.25 * vUv.y * live; return; }
+  // on a sliver smaller than a pixel these can come out far past their ends, and would blaze: hold them in range
+  vec2 uv = clamp(vUv, 0.0, 1.0); float my = clamp(vM.y, 0.0, 3.0), mz = sat(vM.z), mw = sat(vM.w);
+  float live = my * (0.75 + 0.8 * uBeat);
+  if (vM.x < 0.5) { alb = mix(green(0.7), vCol * 0.25, 0.4 * mz); emit = vCol * 0.16 * mz * mz * mz * mz * live; gloss = 0.5; return; }
+  if (vM.x > 4.5) { alb = vCol * vCol * 0.12; emit = vCol * 0.25 * uv.y * live; return; }
   if (vM.x > 3.5) { alb = green(0.6); thin = 0.8; return; }
-  if (vM.x > 2.5) { alb = vCol * 0.2; float f = sat(dot(n, v)); emit = mix(vCol, vec3(1.0, 0.95, 0.85), 0.30 * f) * (0.35 + 1.5 * f * f) * live; return; }
-  alb = mix(vCol, vec3(1.0), 0.35) * 0.55; gloss = 0.1; thin = 0.9;
-  if (vM.x < 1.5) { float t = 1.0 - vUv.y; emit = vCol * (0.05 + 0.75 * t * t * t) * live; return; }      // threads carry the heart's light out
-  float t = vUv.y, hub = (1.0 - t) * (1.0 - t);
-  emit = mix(vCol, vec3(1.0), 0.16) * (0.20 + 0.75 * hub + 0.16 * t) * live * vM.w;
+  if (vM.x > 2.5) { alb = vCol * 0.2; float f = sat(dot(n, v)); emit = mix(vCol, vec3(1.0, 0.95, 0.85), 0.30 * f) * (0.5 + 3.0 * f * f) * live; return; }
+  alb = mix(vCol, vec3(1.0), 0.22) * 0.40; gloss = 0.05; thin = 0.9;
+  if (vM.x < 1.5) { float t = 1.0 - uv.y; emit = vCol * (0.06 + 1.6 * t * t * t) * live; return; }      // threads carry the heart's light out
+  float t = uv.y, hub = (1.0 - t) * (1.0 - t);
+  emit = mix(vCol, vec3(1.0), 0.05 + 0.20 * hub) * (0.22 + 2.4 * hub * hub + 0.34 * t * t) * live * mw;
 }`,
 };
