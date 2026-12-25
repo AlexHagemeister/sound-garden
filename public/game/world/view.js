@@ -186,7 +186,7 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
   const flewAt = new Map();                         // colour → when it last sent any light up
   let playing = 0;
   const mote = (p, bright) => {
-    const s = standing(p), c = col(p.color), top = s.y + topOf(p) * 0.92, toTree = clock - (toldTree.get(p.color) ?? -9) > 1.6, chance = rng();
+    const s = standing(p), c = col(p.color), top = s.y + topOf(p) * 0.92, toTree = clock - (toldTree.get(p.color) ?? -9) > 4, chance = rng();
     if (clock - (flewAt.get(p.color) ?? -9) < 1.1 || (arrivals.length >= 6 && !toTree)) return;      // fast playing sends one light for a handful of notes, and a few in the sky are enough
     flewAt.set(p.color, clock);
     if (p.ambient) { if (playing >= 1) return; bright *= 0.45; }      // the meadow's own lights leave the sky to the players'

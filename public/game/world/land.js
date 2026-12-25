@@ -490,7 +490,7 @@ vec3 embers(vec3 p, float clump) {
     sum += e.rgb * w * w; all += w * w;
   }
   float w = sqrt(all);
-  return sum / (all + 1e-5) * w / (1.0 + 0.5 * w) * (0.42 + 0.55 * uCrowd);      // with nobody here, the meadow's own notes light it only faintly
+  return sum / (all + 1e-5) * w / (1.0 + 0.5 * w) * (0.34 + 0.30 * uCrowd);      // with nobody here, the meadow's own notes light it only faintly
 }
 // How a clump takes the moon: its upper right edge is lit, and it is dark below and where it faces the rest of the crown.
 vec2 shape(vec3 n, vec3 p) {
