@@ -38,8 +38,8 @@ void main() {
   vec2 face = vec2(cos(iPos.w), sin(iPos.w));
   vec2 wind = windAt(foot);
   vec2 push = pushAt(foot);
-  float flut = sin(uTime * (3.1 + iForm.w * 2.0) + iPos.w * 7.0 + foot.x * 1.7) * (0.035 + 0.10 * length(wind));
-  vec2 bend = vec2(-face.y, face.x) * (iForm.z + flut) + wind * 0.95 + push * 1.25;
+  float flut = sin(uTime * (0.85 + iForm.w * 0.6) + iPos.w * 7.0 + foot.x * 1.7) * (0.022 + 0.08 * length(wind));
+  vec2 bend = vec2(-face.y, face.x) * (iForm.z + flut) + wind * 0.70 + push * 1.25;
   float b = length(bend);
   bend *= 1.35 / (1.0 + 0.55 * b);
   b = length(bend);
@@ -77,7 +77,7 @@ void main() {
   vec3 h = normalize(v + uMoonDir);
   float glint = pow(sat(abs(dot(n, h))), 18.0) * vT * vT;
   vec3 col = alb * MOONLIGHT * (moon * moon * 1.0 + through * (2.0 + 4.5 * road)) * occ * shade;
-  col += alb * vec3(0.16, 0.27, 0.46) * occ * (0.55 + 0.45 * n.y);
+  col += alb * vec3(0.16, 0.27, 0.46) * occ * (0.55 + 0.45 * n.y) * (1.45 - 0.45 * uCrowd);      // with nobody's plants to light it, a little more of the sky does
   col += vec3(0.10, 0.14, 0.20) * glint * shade * (0.35 + 3.0 * road);
   col += vec3(0.030, 0.046, 0.066) * road * pow(vT, 3.0) * shade * (0.3 + vTone);
   float tipped = vT * vT * vT;

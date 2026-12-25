@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { GLSL } from './common.js';
 
-export function createForeground(shared, { rng, many = 46 }) {
+export function createForeground(shared, { rng, many = 38 }) {
   const SEG = 10, p = [], ix = [];
   for (let i = 0; i <= SEG; i++) p.push(-1, i / SEG, 0, 1, i / SEG, 0);
   for (let i = 0; i < SEG; i++) ix.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 2, i * 2 + 1, i * 2 + 3);
@@ -12,7 +12,7 @@ export function createForeground(shared, { rng, many = 46 }) {
   g.setIndex(ix);
   const at = new Float32Array(many * 4), b = new Float32Array(many * 4);
   const all = Array.from({ length: many }, (_, i) => {
-    const side = i % 5 < 3 ? -1 : 1, near = rng() ** 1.4;        // more of it on the left; the right has the code to scan
+    const side = i % 2 ? -1 : 1, near = rng() ** 1.8;
     return { far: 2.0 - 0.95 * rng(), x: side * (1.14 - 0.46 * near), tall: (0.12 + 0.20 * rng()) * (1.15 - 0.80 * near) * (side > 0 ? 0.75 : 1), lean: -side * (0.02 + 0.12 * rng()) + (rng() - 0.5) * 0.10, wide: 0.0045 + 0.0075 * rng(), head: rng() < 0.22 ? 1 : 0, chance: rng() };
   }).sort((q, r) => r.far - q.far);
   all.forEach((q, i) => { at.set([q.x, q.far, q.tall, q.lean], i * 4); b.set([q.wide, q.head, q.chance, 0], i * 4); });
@@ -29,7 +29,7 @@ void main() {
   float far = iAt.y, y = position.y;
   vec3 foot = vec3(iAt.x * uTan.x * far - uDrift.x, -uTan.y * far * 1.12 - uDrift.y, -far);
   vec2 w = windAt(vec3(foot.x * 3.0, 0.0, 2.0 + iB.z * 4.0));
-  float bend = iAt.w + w.x * 0.10 + 0.012 * sin(uTime * (0.9 + iB.z) + iB.z * 40.0);
+  float bend = iAt.w + w.x * 0.10 + 0.010 * sin(uTime * (0.42 + 0.4 * iB.z) + iB.z * 40.0);
   vec3 c = foot + vec3(bend * y * y, iAt.z * far * (y - 0.18 * abs(bend) * y * y), 0.0);
   vec2 d = normalize(vec2(2.0 * bend * y, iAt.z * far));
   float blur = 0.0036 * (2.6 - far);                       // the closer, the softer

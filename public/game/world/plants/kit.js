@@ -90,14 +90,14 @@ void main() {
   vec3 p = turn * q.p, n = turn * q.n;
   float reach = max(H, 0.12), up = max(p.y, 0.0) / reach;
   vec2 w = windAt(iPos.xyz) * 0.34 + pushAt(iPos.xyz) * 0.30;
-  w += 0.018 * vec2(sin(uTime * 0.9 + seed * 40.0), cos(uTime * 0.7 + seed * 23.0));
+  w += 0.018 * vec2(sin(uTime * 0.42 + seed * 40.0), cos(uTime * 0.33 + seed * 23.0));
   w *= SWAY;
   p.xz += w * up * up * reach;
   p.y -= dot(w, w) * up * up * reach * 0.4;
   vP = p + iPos.xyz; vN = n;
   // Just played, a plant blazes; in a few seconds it settles to embers. The meadow's own only glimmer.
-  float lit = mix(0.27 + 1.25 * exp(-age * 0.50), 0.20 + 0.55 * exp(-age * 0.6), wild) + 0.85 * iA.w;
-  vM.y *= gone * lit; vLit = vec2(lit, mix(1.0, 0.62, wild));
+  float lit = mix(0.21 + 2.5 * exp(-age * 0.50), (0.24 + 0.55 * exp(-age * 0.6)) * (1.0 - 0.45 * uCrowd), wild) + 0.85 * iA.w;
+  vM.y *= gone * lit; vLit = vec2(lit, mix(1.0, 0.70 - 0.28 * uCrowd, wild));
   gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0);
 }`;
 export const FRAG = GLSL + /* glsl */`

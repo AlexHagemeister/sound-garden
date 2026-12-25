@@ -41,3 +41,14 @@ who plays a note has to be told which plant was theirs. The music never stumbles
 ## Alex's later notes
 
 (Add each one here, with its date.)
+
+**2026-12-24, 16:32, after trying it:**
+
+> there is a big problem with the feel of the scene. the scene is all moving too fast, it feels like it's in a
+> storm or something. Mainly the wind I think. It feels too much, too fast and aggressive. The whole scene should
+> feel more mellow. I do really like the change in camera angle and the big lift in transitions. But also would
+> like the plants toe maybe give a bit more drama when they grow, like more glow and sparkle or something. So you
+> can more clearly see what your interactions on the phone are producing
+
+So: a still summer night, never weather. Motion is slow enough to miss. The one thing allowed to be bright and
+quick is a player's own plant arriving.
