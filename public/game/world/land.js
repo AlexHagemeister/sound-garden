@@ -235,16 +235,16 @@ vec3 gullies(vec2 p, vec2 across) {
 }
 void main() {
   vec3 n = normalize(vN), v = normalize(vP - uEye);
-  // everything small is worked out here, pixel by pixel: no grid is fine enough to give a ridge an edge from this far
+  // everything small is worked out here, pixel by pixel: no grid is fine enough to give a ridge an edge from this far (drawn small, at low quality, it wouldn't show)
   vec2 tilt = n.xz / max(n.y, 0.2), fall = vL.zw; float rib = 0.0;
   float bare = smoothstep(4.0, 26.0, vP.y);
-  float size = 0.075, deep = 0.85;
-  if (bare > 0.0) for (int i = 0; i < ${fine && !back ? 3 : 1}; i++) {
+${fine ? /* glsl */`  float size = 0.075, deep = 0.85;
+  if (bare > 0.0) for (int i = 0; i < ${back ? 1 : 3}; i++) {
     vec2 across = vec2(-fall.y, fall.x) / (length(fall) + 0.25);
     vec3 g = gullies(vP.xz * size + float(i) * 7.3, across);
     tilt -= g.yz * deep * bare; fall -= g.yz * deep * 0.8; rib += g.x * deep;
     size *= 2.1; deep *= 0.70;
-  }
+  }` : ''}
   n = normalize(vec3(tilt.x, 1.0, tilt.y));
   // roughness is laid on as it is seen from the front: from above it would be drawn out down every cliff
   vec2 q = vec2(vP.x + vP.z * 0.3, vP.y - vP.z * 0.2);
@@ -256,9 +256,9 @@ void main() {
   float edge = max(fwidth(hold), 0.02);
   float snow = smoothstep(-edge, edge, hold);
   vec3 alb = mix(vec3(0.020, 0.026, 0.038) * (1.0 + b), vec3(0.135, 0.160, 0.200), snow);
-  // woods climb the lowest slopes, thinning out to single trees: specks, and by them the eye reads how big the rest is
+${fine && !back ? /* glsl */`  // woods climb the lowest slopes, thinning out to single trees: specks, and by them the eye reads how big the rest is
   float woods = texture(uNoise, q * vec2(0.060, 0.034)).a - 0.5 + 0.55 * smoothstep(44.0, 14.0, vP.y + a * 40.0 + rib * 12.0) - 0.42;
-  alb = mix(alb, vec3(0.010, 0.017, 0.022), smoothstep(0.0, 0.10, woods) * ${back ? '0.0' : '1.0'});
+  alb = mix(alb, vec3(0.010, 0.017, 0.022), smoothstep(0.0, 0.10, woods));` : ''}
   float open = 0.74 + 0.38 * clamp(rib, -1.0, 1.0) + 0.03 * clamp(vL.y, -4.0, 4.0);
   vec3 c = alb * (MOONLIGHT * 1.9 * lit * (0.45 + 0.4 * open) + vec3(0.12, 0.20, 0.36) * (0.06 + 2.1 * sq(sat(dot(n, vec3(0.12, 0.40, 0.90))))) * open);      // the sky's own light: a dark face still has its ribs
   c += uWaveCol * washAt(vP) * 0.03;
