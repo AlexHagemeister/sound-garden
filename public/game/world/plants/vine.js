@@ -141,8 +141,9 @@ void surface(inout vec3 alb, inout vec3 emit, inout float thin, inout float glos
   float seen = 1.0 - smoothstep(0.15, 0.5, fwidth(ph)), rib = smoothstep(0.07, 0.0, x) * (1.0 - 0.5 * s), vein = smoothstep(0.80, 1.0, l) * smoothstep(1.0, 0.5, x) * seen;
   float skin = texture(uNoise, vec2(vUv.x * 0.9, s) + vCol.rg).g;
   alb = green(0.40 + 0.45 * s) * (0.80 + 0.55 * skin) * (1.0 + 1.1 * rib + 0.55 * vein - 0.25 * l * l * seen) * (1.0 - 0.25 * smoothstep(0.85, 1.0, x));
-  thin = 0.85; gloss = 0.12;
-  if (back) { alb *= 0.55; thin = 0.20; gloss = 0.0; n = normalize(n + v * 0.9); }
+  thin = 0.85; gloss = 0.08;
+  if (back) { alb *= 0.55; thin = 0.20; gloss = 0.0; }
+  n = normalize(n + v * (back ? 1.2 : 0.7));                             // seen edge on, the moon's rim would whiten the whole leaf
   return;
   }
   if (vM.x > 4.5) { alb = green(0.9) * 1.3; emit = mix(green(1.0) * 2.0, deep, 0.3) * 0.5 * vM.y; gloss = 0.1; return; }       // threads are young growth, pale enough to see

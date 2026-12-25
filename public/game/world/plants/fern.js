@@ -10,7 +10,7 @@ export default {
     const s = new Shape();
     for (let k = 0; k < FRONDS; k++) {
       s.tube(3, 32, 0, k);
-      for (let i = 0; i < PAIRS; i++) for (const side of [-1, 1]) s.sheet(2, 3, (u, v) => [u * 2 - 1, v, side, 2, 0.09 + 0.90 * (i + 0.25 + side * 0.25) / PAIRS, k, i, u, v]);
+      for (let i = 0; i < PAIRS; i++) for (const side of [-1, 1]) s.sheet(2, 4, (u, v) => [u * 2 - 1, v, side, 2, 0.09 + 0.90 * (i + 0.25 + side * 0.25) / PAIRS, k, i, u, v]);
     }
     return s;
   },
@@ -64,9 +64,9 @@ void form(inout Pt q) {
   float len = L * (0.175 + 0.065 * rnd(80.0)) * shape * mix(0.20, 1.0, open) * (0.84 + 0.30 * hash1(aP.w * 3.1 + side + k * 7.0));
   float bite = hash1(aP.w * 5.3 + side * 2.0 + k * 11.0 + seed * 31.0);
   len *= step(s, cut) * (1.0 - wild * 0.75 * step(0.93, bite));
-  float w = min(L * 0.0148, len * 0.13) * (1.0 - mix(0.90, 0.94, wild) * v * v * v) * mix(0.55, 1.0, open);
+  float w = min(L * 0.0148, len * 0.13) * (0.72 + 0.28 * smoothstep(0.0, 0.25, v)) * (1.0 - 0.97 * pow(v, 2.4)) * mix(0.55, 1.0, open);
   float ahead = mix(1.3, 0.30 + 0.75 * s, open);
-  vec3 out_ = normalize(B * side + T * (ahead + 0.25 * v) - N * (0.10 + 0.34 * v * v - 0.22 * sin(PI * s)));
+  vec3 out_ = normalize(B * side + T * (ahead + 0.45 * v * v) - N * (0.10 + 0.34 * v * v - 0.22 * sin(PI * s)));
   vec3 across = normalize(T - out_ * dot(T, out_) + vec3(1e-4));
   vec3 nn = normalize(cross(out_, across)) * side;
   q.p = R * (c + out_ * len * v + across * x * w + nn * abs(x) * w * 0.35);
@@ -92,7 +92,7 @@ void surface(inout vec3 alb, inout vec3 emit, inout float thin, inout float glos
   float l = abs(fract(ph) - 0.5) * 2.0, lobe = sqrt(max(1.0 - l * l, 0.0));
   float rim = mix(0.80, mix(0.20, 1.0, lobe), seen);
   if (x > rim) discard;
-  float rib = smoothstep(0.16, 0.0, x), vein = smoothstep(0.30, 0.0, l) * seen * smoothstep(1.0, 0.2, x);
+  float rib = smoothstep(0.17 - 0.09 * t, 0.0, x), lit = exp(-5.0 * x * x) * (1.0 - t), vein = smoothstep(0.30, 0.0, l) * seen * smoothstep(1.0, 0.2, x);
   // moonlight is blue: lean the other way, and towards grey, or a lilac frond comes out violet
   vec3 skin = mix(vCol, vec3(dot(vCol, vec3(0.30, 0.55, 0.15))), 0.22) * vec3(1.40, 1.08, 0.80);
   vec3 deep = mix(vec3(0.004, 0.020, 0.012), skin * 0.10, 0.5), young = mix(skin, vec3(0.08, 0.20, 0.10), 0.15) * 0.52;
@@ -105,7 +105,7 @@ void surface(inout vec3 alb, inout vec3 emit, inout float thin, inout float glos
   thin = 0.95; gloss = 0.02;
   emit = mix(vCol, vec3(1.0), 0.12) * (0.006 + 0.42 * rib * rib * (1.0 - 0.75 * t) + 0.13 * vein * (0.4 + t) + 0.24 * t * t * t * t + 0.20 * s * s * s + 0.22 * pulse * (0.15 + rib)) * live * along;
   float tip = smoothstep(0.38, 1.0, t);
-  emit += (1.0 - own) * vCol * (1.5 * rib * (1.0 - 0.6 * t) + 1.35 * tip * tip * (1.0 - 0.45 * x) + 0.02) * live * (0.35 + 0.65 * smoothstep(0.05, 0.5, s)) * (0.85 + 0.5 * uBeat);
+  emit += (1.0 - own) * vCol * (0.95 * rib * (1.0 - 0.75 * t) + 0.42 * lit + 0.16 * vein + 1.35 * tip * tip * (1.0 - 0.45 * x) + 0.02) * live * (0.35 + 0.65 * smoothstep(0.05, 0.5, s)) * (0.85 + 0.5 * uBeat);
   emit += vCol * my * (0.16 + 0.35 * rib + 0.45 * uBeat * rib);
   emit /= 1.0 + 0.28 * max(emit.r, max(emit.g, emit.b));                      // at its brightest it keeps its colour
 }`,

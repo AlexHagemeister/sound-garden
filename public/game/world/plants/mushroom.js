@@ -9,7 +9,7 @@ export default {
     for (let k = 0; k < 4; k++) {          // the big one, and up to three young ones round its foot
       const n = k ? 18 : 32;
       s.sheet(n, k ? 7 : 9, (u, v) => [u, v, 0, 2, 0, k, 0, u, v]);          // the cap, middle to edge
-      s.sheet(n, k ? 3 : 4, (u, v) => [u, v, 0, 4, 0, k, 0, u, v]);          // its underside, edge to stem
+      s.sheet(n, k ? 5 : 7, (u, v) => [u, v, 0, 4, 0, k, 0, u, v]);          // its underside, edge to stem
       s.tube(k ? 7 : 10, k ? 6 : 8, 0, k);
     }
     s.sheet(16, 2, (u, v) => [u, v, 0, 5, 0, 0, 0, u, v]);                   // a torn skirt, for the builds that have one
@@ -90,9 +90,9 @@ void surface(inout vec3 alb, inout vec3 emit, inout float thin, inout float glos
   float live = my * (0.85 + 0.6 * uBeat);
   if (vM.x < 0.5) {       // the stem: silky fibres, lit from above by the gills
   float fib = texture(uNoise, vec2(uv.x * 3.0, uv.y * 0.25 + 0.3)).g;
-  alb = mix(vec3(0.34, 0.31, 0.28), vCol, 0.16) * (0.45 + 0.75 * fib) * (0.30 + 0.70 * uv.y); thin = 0.5; gloss = 0.12;
+  alb = mix(vec3(0.34, 0.31, 0.28), vCol, 0.16) * (0.35 + 0.75 * fib) * (0.14 + 0.62 * uv.y); thin = 0.5; gloss = 0.12;
   float top = uv.y * uv.y * uv.y, f = abs(dot(n, v));                        // the gills' light, falling off down the stem
-  emit = mix(vCol, vec3(1.0, 0.94, 0.86), 0.38) * (0.02 + 0.55 * top + 1.9 * top * top * top) * (0.35 + 0.65 * f) * (0.55 + 0.7 * fib) * live;
+  emit = mix(vCol, vec3(1.0, 0.94, 0.86), 0.38) * (0.02 + 0.42 * top + 2.6 * top * top * top) * (0.12 + 0.88 * f * f) * (0.55 + 0.7 * fib) * live;
   emit /= 1.0 + 0.55 * max(emit.r, max(emit.g, emit.b)); return;
   }
   if (vM.x > 4.5) { alb = mix(vec3(0.16), vCol, 0.35) * (0.25 + 0.6 * uv.y) * (0.6 + 0.4 * cos(uv.x * PI * 44.0)); thin = 0.6; gloss = 0.05; emit = vCol * (0.05 + 0.22 * uv.y * uv.y) * live; return; }
@@ -102,23 +102,25 @@ void surface(inout vec3 alb, inout vec3 emit, inout float thin, inout float glos
   float in_ = uv.y;
   float half_ = 0.5 + 0.5 * cos(turns * PI);
   float g = mix(0.5, mix(line, half_ * half_, smoothstep(0.35, 0.65, in_)), fine);
-  alb = vCol * (0.06 + 0.25 * g); thin = 0.6; gloss = 0.1;
-  float heat = 0.75 + 5.2 * in_ * in_;
-  emit = mix(vCol, vec3(1.0, 0.95, 0.9), 0.10 * g + 0.22 * in_ * in_ * in_) * (0.26 + 0.55 * g * g) * heat * live; return;
+  alb = vCol * (0.03 + 0.25 * g); thin = 0.6; gloss = 0.1;
+  float heat = 0.90 + 7.5 * in_ * in_;
+  emit = mix(vCol, vec3(1.0, 0.95, 0.9), 0.10 * g + 0.22 * in_ * in_ * in_) * (0.10 + 1.05 * g * g) * heat * live; return;
   }
   // the cap: dark and moist, the colour deep in it, a cool sheen from the moon, and the gills' light in its thin edge
   float r = sin(uv.y * PI * 0.5), r2 = r * r, r4 = r2 * r2;
   float silk = texture(uNoise, vec2(uv.x * 9.0, r * 0.35)).g, blot = texture(uNoise, vec2(uv.x * 2.0, r * 0.6)).r;
-  float stripe = mix(0.5, line, fine), own = step(vLit.y, 0.8);
+  float stripe = mix(0.5, line, fine), groove = smoothstep(0.45, 1.0, uv.y), own = step(vLit.y, 0.8);
   vec3 deep = shadeOf(vCol);
   alb = deep * mix(0.12, 0.24, smoothstep(0.25, 0.95, r + (blot - 0.5) * 0.35)) * (0.70 + 0.60 * silk);
   alb *= 1.0 - 0.16 * smoothstep(0.55, 0.95, r) * (1.0 - stripe);
   gloss = 0.16 * (1.0 - 0.6 * r4); thin = 0.15 + 0.5 * r4;
-  float rim = smoothstep(0.915, 0.975, uv.y), under = smoothstep(0.35, 1.0, uv.y);      // (by the way along the cap, as its side falls steeply)
+  // the edge is thin: faint furrows run in from it where the gills hang beneath, and their light soaks up into it
+  n = normalize(n + groove * fine * 0.34 * sin(turns * PI * 2.0) * normalize(cross(n, vec3(0.0, 1.0, 0.0)) + 1e-4));
+  float rim = 0.62 * smoothstep(0.945, 0.985, uv.y) + 0.30 * exp((uv.y - 1.0) * 14.0), under = smoothstep(0.35, 1.0, uv.y);      // (by the way along the cap, as its side falls steeply)
   float body = live / (1.0 + 1.6 * live);                                     // just played, the rim and gills blaze and the cap stays dark
   float amber = sat(vCol.r - vCol.b) * sat(vCol.g * 2.5);                      // dark amber is brown, so a yellow or orange cap keeps more light in it
-  emit = deep * (0.04 + 0.95 * under * under * under * (0.85 + 0.30 * stripe) * (0.7 + 0.6 * silk)) * body;
-  emit += vCol * amber * (0.38 + 0.70 * under) * (0.8 + 0.4 * silk) * body;
+  emit = deep * (0.04 + 0.95 * under * under * under * (0.62 + 0.76 * stripe) * (0.7 + 0.6 * silk)) * body;
+  emit += vCol * amber * (0.20 + 0.95 * under * under) * (0.8 + 0.4 * silk) * body;
   emit += mix(vCol, vec3(1.0, 0.95, 0.9), 0.12) * rim * (2.3 + 0.5 * stripe) * live;
   vec3 wet = normalize(n + vec3(silk - 0.5, 0.0, blot - 0.5) * 0.16), h = normalize(v + uMoonDir + vec3(0.0, 0.9, 0.0));
   float sheen = sq(sq(sat(dot(n, h)))), glint = sat(dot(wet, h)); glint = sq(sq(sq(glint))); glint = sq(sq(glint));
