@@ -106,6 +106,7 @@ uniform float uDim;
 SURFACE
 void main() {
   vec3 v = normalize(uEye - vP), n = normalize(vN);
+  float fine = exp(-2.2 * length(fwidth(n)));             // near 0 on a thing so thin that one pixel holds its whole roundness
   bool back = dot(n, v) < 0.0;
   if (back) n = -n;
   vec3 alb = vec3(0.0), emit = vec3(0.0); float thin = vM.z, gloss = 0.25;
@@ -125,7 +126,7 @@ void main() {
   vec3 c = alb * MOONLIGHT * (moon * 1.25 + through * 1.9) * shade * occ;
   c += alb * vec3(0.10, 0.17, 0.32) * (0.50 + 0.50 * n.y) * occ;
   c += (alb + 0.02) * g.rgb * 1.5 * exp(-max(vP.y, 0.0) * 1.7) * (0.55 - 0.45 * n.y);        // light coming up off the grass
-  c += MOONLIGHT * (spec * 0.55 + rim * 0.95 * (0.30 + gloss)) * shade * occ;
+  c += MOONLIGHT * min(spec * 0.55 + rim * 0.95 * (0.30 + gloss), 0.6) * fine * shade * occ;
   c += emit;
   c += uWaveCol * washAt(vP) * 0.16 * (alb * 2.0 + 0.12);
   o = vec4(haze(c * uDim, vP), 1.0);
