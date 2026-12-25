@@ -19,14 +19,14 @@
 // mode 'grid': cols × rows pads, pad 0 bottom-left, rising to the right then up.
 // mode 'xy': a held surface; x and y shape the sound while you hold.
 export const INSTRUMENTS = [
-  { id: 'bells', name: 'Bells', emoji: '🔔', mode: 'grid', cols: 3, rows: 4, plant: 'bellflowers', tip: 'FM glass bells' },
-  { id: 'pads', name: 'Pads', emoji: '☁️', mode: 'xy', plant: 'vines', tip: 'hold · ↑ higher · → brighter' },
-  { id: 'drums', name: 'Drums', emoji: '🥁', mode: 'grid', cols: 3, rows: 3, plant: 'mushrooms & grass', tip: 'locked to the groove',
+  { id: 'bells', name: 'Bells', emoji: '🔔', mode: 'grid', cols: 3, rows: 4, plant: 'bellflowers', tip: 'tap or slide' },
+  { id: 'pads', name: 'Pads', emoji: '☁️', mode: 'xy', plant: 'vines', tip: 'hold and move' },
+  { id: 'drums', name: 'Drums', emoji: '🥁', mode: 'grid', cols: 3, rows: 3, plant: 'puffballs, stars & grass', tip: 'tap or slide',
     labels: ['Kick', 'Snare', 'Clap', 'Hat', 'Open hat', 'Shaker', 'Low tom', 'High tom', 'Rim'] },
-  { id: 'pluck', name: 'Pluck', emoji: '🌼', mode: 'grid', cols: 3, rows: 4, plant: 'daisies', tip: 'filtered plucks' },
-  { id: 'bass', name: 'Bass', emoji: '🍄', mode: 'grid', cols: 2, rows: 4, plant: 'mushrooms', tip: 'follows the chords' },
-  { id: 'choir', name: 'Choir', emoji: '🌙', mode: 'xy', plant: 'lantern lilies', tip: 'hold · ↑ higher · ← oo … ee →' },
-  { id: 'arp', name: 'Arp', emoji: '✨', mode: 'xy', plant: 'ferns', tip: 'hold · ↑ higher · → faster' },
+  { id: 'pluck', name: 'Pluck', emoji: '🌼', mode: 'grid', cols: 3, rows: 4, plant: 'daisies', tip: 'tap or slide' },
+  { id: 'bass', name: 'Bass', emoji: '🍄', mode: 'grid', cols: 2, rows: 4, plant: 'mushrooms', tip: 'tap or slide' },
+  { id: 'choir', name: 'Choir', emoji: '🌙', mode: 'xy', plant: 'lantern lilies', tip: 'hold and move' },
+  { id: 'arp', name: 'Arp', emoji: '✨', mode: 'xy', plant: 'ferns', tip: 'hold and move' },
 ];
 
 export const INST = Object.fromEntries(INSTRUMENTS.map(i => [i.id, i]));

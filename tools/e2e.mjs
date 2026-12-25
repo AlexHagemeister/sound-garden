@@ -78,6 +78,17 @@ console.log('phone0 chord bar:', chord);
   if (seq.pattern.filter(Boolean).length !== 8 || lit !== 8) errs.push('the sequencer pattern did not reach the screen and back');
   if (!(seq.drums > 0)) errs.push('the sequencer pattern never played');
   await ph.screenshot({ path: `${OUT}/sg-seq.png` });
+  // Clear empties the loop on the screen, and the same button then puts it back
+  const played = () => frame.evaluate(id => JSON.stringify(window.__sg.band.pattern(id)), id);
+  await pf.click('.clear');
+  await screen.waitForTimeout(700);
+  const cleared = await played();
+  await pf.click('.clear');
+  await screen.waitForTimeout(1200);
+  const back = await played(), relit = await pf.$$eval('.cell.on', cs => cs.length);
+  console.log('clear then undo:', cleared, back, 'cells lit on phone', relit);
+  if (/[1-9]/.test(cleared)) errs.push('Clear left some of the loop playing');
+  if (back !== JSON.stringify(seq.pattern) || relit !== lit) errs.push('Undo did not bring the loop back');
   // the screen reloads: its players start fresh with no loops, and the phone must show that
   await screen.reload();
   await screen.waitForTimeout(3000);

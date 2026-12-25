@@ -22,7 +22,8 @@ import { createPost } from './post.js';
 // pixels: the most the scene is drawn at (a bigger window is scaled up). fps: how often at most, where the processor draws it.
 const QUALITY = {
   high: { pixels: 1920 * 1080 * 1.5, samples: 4, mist: true, bloom: 6, aurora: 3, steps: 28, grass: 1, land: [250, 260], trees: 2600, light: [512, 352] },
-  low: { pixels: 480 * 270, fps: 12, samples: 0, mist: false, bloom: 3, aurora: 6, steps: 6, grass: 0.035, land: [90, 80], trees: 200, light: [128, 88] },
+  // no graphics card: the processor draws, on the machine that has the music to keep, so it is a sketch of the scene
+  low: { pixels: 480 * 270, fps: 12, samples: 0, mist: false, bloom: 3, aurora: 6, steps: 6, grass: 0.012, land: [90, 80], trees: 200, light: [128, 88] },
 };
 const WIDEST = 2.1;                                    // width over height
 const SOFTWARE = /swiftshader|llvmpipe|software|basic render/i;
@@ -477,11 +478,23 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
   canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); lost = true; console.warn('the 3D picture was lost'); });
   canvas.addEventListener('webglcontextrestored', () => { lost = false; prepare(); });      // everything has to be made again, a piece at a time
 
+  // Where the processor draws, a frame can take every core it has, and the music needs one. So the next waits until the
+  // last is really finished, and then as long again as it took: half the time is always free.
+  let fence = null, restTo = 0;
+  function resting(now) {
+    if (fence) {
+      if (gl.getSyncParameter(fence, gl.SYNC_STATUS) !== gl.SIGNALED) return now - last < 3;      // (one that never says so doesn't stop the picture)
+      gl.deleteSync(fence); fence = null;
+      restTo = now + Math.min(1, now - last);
+    }
+    return now < restTo;
+  }
+
   return {
     burst, seed, blown, mode, card, renderer, scene, camera, post, shared, plants, grass, sky,
     draw(s, now) {
       if (lost || !innerWidth || !innerHeight) return;
-      if (mode === 'low') { if (ready && now - last < 1 / Q.fps - 0.002) return; }
+      if (mode === 'low') { if (ready && (resting(now) || now - last < 1 / Q.fps - 0.002)) return; }
       else {      // a fast display needn't make the card work for frames nobody can tell apart: 120 a second draws every other one
         every += (Math.min(0.05, now - called) - every) * 0.02; called = now;
         if (ready && ++passed < Math.floor(0.0175 / every)) return;
@@ -494,6 +507,7 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
       update(s, now);
       render();
       frames++;
+      if (mode === 'low') { fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); }
       if (mode === 'high' && quality !== 'high') scale = steady(now);      // asked for by name, it stays at its full size
     },
     get ready() { return ready; },

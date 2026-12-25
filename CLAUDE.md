@@ -115,6 +115,7 @@ first two on every PR and every push to main.
   On 2026-12-24, 1920x1080, Apple M1 Pro: 60 a second, least time in hand 84 ms, 7 ms a frame drawn
   flat out. Go by that last one: the card slows its clock when it can, so its time over a single frame reads up to 16 ms.
 - **Looking, `node tools/shots.mjs`**: takes pictures of the screen at given moments, or close up on one kind of plant.
+  `node tools/phone-shots.mjs <folder> [name]` does the same for the phone, with a pretend notch and no big screen running.
 
 Rules for writing and using tests here:
 
@@ -136,7 +137,7 @@ Rules for writing and using tests here:
 ```
 server.js            static files, one WebSocket hub at /ws, QR at /qr.svg, /info
 public/screen.html   big screen: hosts the game in an iframe, QR overlay, click-to-start-sound
-public/play.html     phone: hosts the controller in an iframe, name bar, joins the hub
+public/play.html     phone: draws the night meadow, hosts the see-through controller in an iframe over it, name bar, joins the hub
 public/clock.js      server-clock sync (NTP-style pings) used by screen and phone
 public/game/         the game (from vibenight, nearly unchanged)
   main.js            wires the SDK to band and garden
@@ -156,7 +157,7 @@ public/game/         the game (from vibenight, nearly unchanged)
     steady.js        draws smaller when the machine can't keep up
     lightmap.js      what glows and what is shaded, seen from above; grass, ground and mist read it
     post.js          mist, bloom, and the final grade
-  controller.html    the phone interface (instrument picker, pads, XY surfaces)
+  controller.html    the phone interface (picker, pads, sequencer, XY surfaces); plants are SVG, light under fingers is one canvas (`fx`)
   demo.js            ?demo pretend band
 public/vendor/three/ three.js, unmodified, with its MIT licence (VERSION.txt says which)
 public/sdk/          vibenight SDK files the game imports from /sdk/ (vendored from 2fcd3da, unchanged)
@@ -166,6 +167,7 @@ tools/e2e.mjs        headless smoke test
 tools/beat-timing.mjs  phone beat dots vs the sound, in ms (SKEW= and JITTER= for hard cases)
 tools/frame-timing.mjs frame times and whether sounds are scheduled in time, under a full room
 tools/shots.mjs      pictures of the big screen, for judging how it looks
+tools/phone-shots.mjs  the same for the phone: every instrument and mode, touched, joining, resting, on its side
 ```
 
 How the pieces connect: the game and controller still speak the vibenight
@@ -193,6 +195,9 @@ clock covers delay added by the speakers past what the browser reports
 
 ## Gotchas already hit
 
+- On the phone, `play.html` owns the safe area (`--t --r --b --l`) and the controller reads it from there, because `env()` can't
+  be relied on inside a frame. The controller also sets `data-view` (`up` or `down`) on the page around it to tilt the scene.
+  Neither goes through `postMessage`, whose protocol is unchanged.
 - The host pages must attach their `message` listener before the iframe loads.
   If they don't, the controller's `hello` is lost, it never gets its player, and
   every phone shows the default blue. `play.html` sets `pad.src` only after the
