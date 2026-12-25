@@ -88,7 +88,7 @@ void form(inout Pt q) {
   vec3 o_ = vec3(cos(a), 0.0, sin(a)), sd = vec3(-o_.z, 0.0, o_.x), b = thread(t, L, wind, o_, sd);
   vec3 along = nz(thread(t + 0.01, L, wind, o_, sd) - b), x_ = nz(cross(along, nz(o_ + vec3(0.0, 0.4, 0.0)) + 0.01 * sd));
   q.n = x_ * position.x + cross(x_, along) * position.z;
-  q.p = c + b + q.n * max(0.0020 * (1.0 - 0.60 * t), 0.5 * px()); vM = vec4(5.0, 0.0, 0.0, 1.0); return;
+  q.p = c + b + q.n * max(0.0020 * (1.0 - 0.60 * t), 0.5 * px()); vM = vec4(5.0, 0.4 + 0.6 * t, 0.0, 1.0); return;
   }
   if (PART(1)) {      // heart-shaped, hung from a short stalk with its face to the light: folded shut at first, then it opens and droops
   float s = max((position.y * ${LEAF}.0 - 1.0) / ${LEAF - 1}.0, 0.0), x = position.x, ax = abs(x), L = (0.088 + 0.050 * rnd(5.0 + aP.z)) * g * mix(1.0, 0.45, tip);
@@ -134,7 +134,7 @@ in float vHeld;
 void surface(inout vec3 alb, inout vec3 emit, inout float thin, inout float gloss, inout vec3 n, vec3 v, bool back) {
   vec3 deep = shadeOf(vCol);
   float beat = (0.75 + 0.7 * uBeat) * mix(1.0, 0.68 / max(vLit.x, 0.2), vHeld);      // a held note never dims, however long it is held
-  if (vM.x < 0.5) { alb = green(0.55); gloss = 0.12; emit = deep * vM.y * vM.y * 0.35 * beat; return; }       // only the growing tip takes a little light
+  if (vM.x < 0.5) { alb = green(0.55); gloss = 0.05; n = normalize(n + v * 0.4); emit = deep * vM.y * vM.y * 0.35 * beat; return; }       // only the growing tip takes a little light
   if (vM.x < 1.5) {
   // the leaf: a pale rib and veins that sweep forward from it, the skin a little swollen between them; dull and dark beneath
   float x = abs(vUv.x * 2.0 - 1.0), s = sat((vUv.y * ${LEAF}.0 - 1.0) / ${LEAF - 1}.0), ph = s * 6.0 - x * 0.7, l = abs(fract(ph) - 0.5) * 2.0;
@@ -145,7 +145,7 @@ void surface(inout vec3 alb, inout vec3 emit, inout float thin, inout float glos
   if (back) { alb *= 0.55; thin = 0.20; gloss = 0.0; n = normalize(n + v * 0.9); }
   return;
   }
-  if (vM.x > 4.5) { alb = green(0.8); gloss = 0.1; return; }
+  if (vM.x > 4.5) { alb = green(0.9) * 1.3; emit = mix(green(1.0) * 2.0, deep, 0.3) * 0.5 * vM.y; gloss = 0.1; return; }       // threads are young growth, pale enough to see
   if (vM.x > 3.5) { float f = sat(dot(n, v)); alb = deep * 0.2; emit = vCol * (0.35 + 3.4 * f * f * f) * beat * vM.y; return; }
   // the trumpet: light deep in the tube, darker walls where it widens, and a thin face with a star of five pale folds in it
   float u = vUv.x * 5.0, t = vUv.y, soft = fwidth(vUv.x) * 5.0, face_ = abs(dot(n, v));
@@ -153,15 +153,15 @@ void surface(inout vec3 alb, inout vec3 emit, inout float thin, inout float glos
   float star = smoothstep(reach_ + 0.045 + soft, reach_ * 0.35, d) * (1.0 - 0.75 * sq(far_)), rib = smoothstep(0.022 + soft, 0.0, d);
   float veins = smoothstep(0.55, 1.0, cos((d * 9.0 - t * 1.4) * 2.0 * PI)) * sat(1.2 - soft * 9.0) * smoothstep(0.45, 0.75, t);
   float grain = texture(uNoise, vec2(vUv.x * 7.0, t * 0.45) + vCol.gb).g;
-  float limb = smoothstep(0.50, 0.80, t), throat = exp(-sq(t / 0.25)), far = smoothstep(0.76, 1.0, t);
+  float limb = smoothstep(0.50, 0.80, t), throat = exp(-sq(t / 0.25)), far = smoothstep(0.70, 1.0, t);
   vec3 rich = mix(deep, vCol * vCol / max(vCol.r, max(vCol.g, vCol.b)), 0.55);       // thin petals pass only their own colour, so it deepens
-  alb = rich * mix(0.05, 0.30, limb) * (0.75 + 0.5 * grain) * (1.0 - 0.25 * veins);
+  alb = rich * mix(0.04, 0.19, limb) * (0.75 + 0.5 * grain) * (1.0 - 0.25 * veins);
   alb = mix(green(0.7), alb, smoothstep(0.02, 0.10, t));
   float fresh = sat(vM.z);
   thin = 0.75; gloss = 0.14;
   if (!gl_FrontFacing) {
-  float skin = (0.035 + limb * mix(1.15, 0.36, far)) * (0.55 + 0.90 * grain) * (1.0 - 0.22 * veins) * (0.35 + 0.65 * face_) * (0.80 + 0.50 * n.y);
-  emit = mix(rich, vCol, 0.45 * limb * (1.0 - far)) * skin + mix(vCol, vec3(1.0, 0.95, 0.88), 0.10) * (star * (0.25 + 2.3 * limb) + 0.35 * rib * limb)
+  float skin = (0.035 + limb * mix(2.1, 0.17, far)) * (0.55 + 0.90 * grain) * (1.0 - 0.22 * veins) * (0.35 + 0.65 * face_) * (0.80 + 0.50 * n.y);
+  emit = mix(rich, vCol, 0.65 * limb * (1.0 - far)) * skin + mix(vCol, vec3(1.0, 0.95, 0.88), 0.10) * (star * (0.25 + 2.3 * limb) + 0.35 * rib * limb)
     + mix(vCol, vec3(1.0, 0.88, 0.62), 0.55 * throat) * 7.0 * throat;
   } else {
   // from outside, the tube is a small lantern and the folds are drawn in shadow
