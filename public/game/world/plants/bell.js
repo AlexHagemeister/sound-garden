@@ -64,8 +64,8 @@ void form(inout Pt q) {
   vIn = sat(open);
   vec3 c = arch(at * g);
   float side = mod(k, 2.0) * 2.0 - 1.0;
-  float ring = sin(age * 12.0 - k * 1.3) * exp(-max(age - t0, 0.0) * 1.8) * 0.34 * step(t0, age) + sin(uTime * 13.0 + k) * iA.w * 0.22;
-  float swing = sin(uTime * (1.2 + 0.5 * rnd(20.0 + k)) + k * 2.1 + seed * 30.0) * 0.07 + ring;
+  float ring = sin(age * 6.0 - k * 1.3) * exp(-max(age - t0, 0.0) * 1.3) * 0.24 * step(t0, age) + sin(uTime * 6.0 + k) * iA.w * 0.14;
+  float swing = sin(uTime * (0.55 + 0.25 * rnd(20.0 + k)) + k * 2.1 + seed * 30.0) * 0.07 + ring;
   float size = (0.090 + 0.052 * min(H, 1.5)) * mix(0.70, 1.10, low) * (0.90 + 0.2 * rnd(24.0 + k)) * swell;
   // each hangs from a thin stalk that leaves the stem outwards and droops
   vec3 away = vec3(-0.20 - 0.35 * low, 0.0, side * 1.0);

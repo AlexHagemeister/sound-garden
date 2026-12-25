@@ -30,11 +30,11 @@ export function createBirds(shared, { rng, many = 11 }) {
 in vec4 iAt; in float aWing; uniform vec4 uFrom; out vec3 vP;      // where the first bird is, and which way they fly
 void main() {
   vec3 p = position; float w = aWing;
-  float t = uTime * 7.2 + iAt.w * 6.0 - iAt.x * 0.4, beat = sin(t), lag = sin(t - 1.0);
+  float t = uTime * 5.0 + iAt.w * 6.0 - iAt.x * 0.4, beat = sin(t), lag = sin(t - 1.0);
   p.y += w * 0.55 * beat * (0.75 + 0.25 * w) + w * w * 0.22 * lag;
   p.z *= 1.0 - 0.14 * w * abs(beat);
   p.y += -0.03 * beat;
-  p += iAt.xyz + vec3(0.0, 0.18 * sin(uTime * 0.8 + iAt.w * 9.0), 0.0);
+  p += iAt.xyz + vec3(0.0, 0.18 * sin(uTime * 0.5 + iAt.w * 9.0), 0.0);
   p.x *= uFrom.w;
   vP = uFrom.xyz + p;
   gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0);
@@ -46,7 +46,7 @@ void main() { vec3 d = normalize(vP - uEye); o = vec4(air(d) * 0.30 + vec3(0.004
   const mesh = new THREE.Mesh(g, m);
   mesh.frustumCulled = false; mesh.renderOrder = 12;
   let began = -1e3, way = 1, high = 17, next = 14 + rng() * 10;
-  const TIME = 34, FAR = 62;
+  const TIME = 52, FAR = 62;
   return {
     mesh,
     /** Where they are now; a new skein sets out every minute or two. */

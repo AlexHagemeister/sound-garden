@@ -107,7 +107,7 @@ in vec3 vP; out vec4 o; uniform sampler2D uAurora; uniform vec2 uSize; uniform f
 void main() {
   vec3 v = normalize(vP - uEye);
   vec2 q = vP.xz * vec2(0.055, 0.16);
-  float a = texture(uNoise, q + vec2(uTime * 0.012, uTime * 0.021)).g - 0.5, b = texture(uNoise, q * 2.7 - vec2(uTime * 0.018, uTime * 0.03)).a - 0.5;
+  float a = texture(uNoise, q + vec2(uTime * 0.006, uTime * 0.0105)).g - 0.5, b = texture(uNoise, q * 2.7 - vec2(uTime * 0.009, uTime * 0.015)).a - 0.5;
   float calm = smoothstep(0.35, 0.65, texture(uNoise, vP.xz * vec2(0.006, 0.018) + uTime * 0.0013).r);      // cat's paws: here ruffled, there glassy
   vec3 n = normalize(vec3((a + b) * 0.05, 1.0, (a - b) * 0.10) * vec3(0.4 + calm, 1.0, 0.4 + calm));
   vec3 r = reflect(v, n); r.y = abs(r.y);
@@ -196,7 +196,7 @@ export function createBanks(shared) {
     fragmentShader: GLSL + /* glsl */`in vec3 vP; in vec2 vQ; out vec4 o;
 void main() {
   float s = 1.0 / -vP.z;
-  vec2 q = vec2(vP.x * s * 0.45 + uTime * 0.0011 * (1.0 + 60.0 * s) + vP.z * 0.13, vP.y * s * 1.9);
+  vec2 q = vec2(vP.x * s * 0.45 + uTime * 0.0006 * (1.0 + 60.0 * s) + vP.z * 0.13, vP.y * s * 1.9);
   float n = texture(uNoise, q).r * 0.62 + texture(uNoise, q * vec2(2.7, 2.2) + 0.3).g * 0.38;
   float torn = texture(uNoise, vec2(q.x * 0.8 + 0.6, vP.z * 0.031)).b * 1.5 + texture(uNoise, vec2(q.x * 3.1, 0.2 + vP.z * 0.017)).r * 0.55;      // how high it reaches here
   float hi = vQ.y + 1.35 - torn;
@@ -252,7 +252,7 @@ export function createOldTree(shared, { rng, leaves = 8000 }) {
   g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(nn), 3));
   g.setIndex(ix);
   const uFoot = { value: foot };
-  const sway = /* glsl */`vec3 lean(vec3 p) { vec2 w = windAt(uFoot + p * 0.3); float k = p.y * p.y; p.xz += w * k * 0.0050 + vec2(sin(uTime * 0.7 + p.x), cos(uTime * 0.6 + p.z)) * k * 0.0006; return p; }`;
+  const sway = /* glsl */`vec3 lean(vec3 p) { vec2 w = windAt(uFoot + p * 0.3); float k = p.y * p.y; p.xz += w * k * 0.0050 + vec2(sin(uTime * 0.38 + p.x), cos(uTime * 0.31 + p.z)) * k * 0.0006; return p; }`;
   const bark = new THREE.ShaderMaterial({
     glslVersion: THREE.GLSL3, side: THREE.DoubleSide, uniforms: { ...shared, uFoot },
     vertexShader: GLSL + `uniform vec3 uFoot; out vec3 vP, vN, vL; ${sway} void main() { vL = position; vP = uFoot + lean(position); vN = normal; gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0); }`,
@@ -296,7 +296,7 @@ void main() {
 uniform vec4 uEmber[${EMBERS}]; uniform float uKeep; ${sway}
 void main() {
   vec3 p0 = lean(iAt.xyz); vec2 w = windAt(uFoot + iAt.xyz);
-  float a = iWay.x, b = iWay.y + sin(uTime * (2.0 + 3.0 * iWay.z) + iWay.w * 40.0) * (0.12 + 0.6 * length(w));
+  float a = iWay.x, b = iWay.y + sin(uTime * (0.7 + 0.8 * iWay.z) + iWay.w * 40.0) * (0.09 + 0.35 * length(w));
   vec3 up = vec3(cos(a) * cos(b), sin(b), sin(a) * cos(b)), sd = normalize(vec3(-sin(a), 0.0, cos(a)) + 1e-4), n = cross(sd, up);
   vP = uFoot + p0 + (sd * position.x + up * position.y + n * position.z) * iAt.w; vN = n; vK = vec3(iWay.zw, position.y);
   // a note that flew here lights a clump of leaves in its colour; they keep some of it for the rest of the song

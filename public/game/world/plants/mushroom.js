@@ -45,7 +45,7 @@ void form(inout Pt q) {
   float rise = pop(a / 0.62) * on;
   float t = sat((a - 0.26) / 1.1), swing = 1.0 - exp(-6.0 * t) * cos(t * 11.0) * (1.0 - t);
   float o = swing * (1.0 - young * 0.42 * rnd(23.0 + k));
-  o += 0.10 * iA.w * sin(uTime * 15.0);                                    // played again, it bounces
+  o += 0.10 * iA.w * sin(uTime * 7.0);                                    // played again, it bounces
   cP = mix(2.4, cP, sat(o)); cH = mix(1.55, cH, o); cUmbo *= o; cLip *= o;
   float R = iB.y * big * wide * rise * mix(0.36, 1.0, o), S = H * (0.50 + 0.62 * big) * tallness * rise;
   // where it stands, and the bow of its stem

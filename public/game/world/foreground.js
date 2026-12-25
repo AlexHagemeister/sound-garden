@@ -29,7 +29,7 @@ void main() {
   float far = iAt.y, y = position.y;
   vec3 foot = vec3(iAt.x * uTan.x * far - uDrift.x, -uTan.y * far * 1.12 - uDrift.y, -far);
   vec2 w = windAt(vec3(foot.x * 3.0, 0.0, 2.0 + iB.z * 4.0));
-  float bend = iAt.w + w.x * 0.10 + 0.012 * sin(uTime * (0.9 + iB.z) + iB.z * 40.0);
+  float bend = iAt.w + w.x * 0.10 + 0.010 * sin(uTime * (0.42 + 0.4 * iB.z) + iB.z * 40.0);
   vec3 c = foot + vec3(bend * y * y, iAt.z * far * (y - 0.18 * abs(bend) * y * y), 0.0);
   vec2 d = normalize(vec2(2.0 * bend * y, iAt.z * far));
   float blur = 0.0036 * (2.6 - far);                       // the closer, the softer

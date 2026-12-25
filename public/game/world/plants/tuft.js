@@ -26,7 +26,7 @@ export default {
 vec3 stalk(float k, float t, float g) {
   float a = (k + 0.7 * rnd(30.0 + k)) * 1.0472 + rnd(1.0) * 6.0, o = 0.26 + 0.42 * rnd(3.0 + k), h = 0.98 + 0.42 * rnd(6.0 + k), t2 = t * t;
   float nod = (0.30 + 0.16 * rnd(12.0 + k)) * g * g;                             // bows as the plume fills
-  nod += 0.025 * sin(uTime * (1.3 + 0.5 * rnd(15.0 + k)) + k * 2.0) + 0.05 * iA.w * sin(uTime * 14.0 + k);
+  nod += 0.025 * sin(uTime * (0.6 + 0.25 * rnd(15.0 + k)) + k * 2.0) + 0.05 * iA.w * sin(uTime * 6.5 + k);
   return vec3(cos(a) * o * t2, h * (t - nod * t2 * t2), sin(a) * o * t2) * H * g;
 }
 void form(inout Pt q) {

@@ -38,7 +38,7 @@ void form(inout Pt q) {
   float U = mix(0.22, full, sat(iB.x * (1.0 + late) - late * (1.0 - iB.x))) * ease((age + 0.05 - late) / 0.7);
   U = clamp(U, 0.02, 0.999);
   float L = H * (lead > 0.5 ? 1.16 : 0.66 + 0.40 * rnd(3.0 + k)) * (0.45 + 0.55 * smoothstep(0.1, 0.8, U)) * ease((age + 0.08 - late) / 0.8);
-  L *= 1.0 + 0.05 * iA.w * sin(uTime * 13.0 + k);
+  L *= 1.0 + 0.05 * iA.w * sin(uTime * 6.0 + k);
   float lift = 1.50 - (lead > 0.5 ? 0.08 : 0.16 + 0.42 * rnd(10.0 + k)), drop = 1.25 + 0.85 * rnd(50.0 + k);
   float phi = lead > 0.5 ? (rnd(1.0) < 0.5 ? 0.25 : PI - 0.25) : (k + 0.55 * rnd(60.0 + k)) * 1.0472 + rnd(20.0) * 6.0;
   mat3 R = rotY(-phi);

@@ -102,7 +102,7 @@ void surface(inout vec3 alb, inout vec3 emit, inout float thin, inout float glos
   float beat = (0.75 + 0.7 * uBeat) * mix(1.0, 0.68 / max(vLit.x, 0.2), vHeld);      // a held note never dims, however long it is held
   if (vM.x < 0.5) {
   // sap: light wells up the stem in slow pulses, brightest down its middle, winding round it
-  float f = abs(dot(n, v)), wave = 0.5 + 0.5 * cos(vI * 0.42 - uTime * 4.5), wind = 0.5 + 0.5 * cos(vUv.x * 2.0 * PI + vI * 0.8);
+  float f = abs(dot(n, v)), wave = 0.5 + 0.5 * cos(vI * 0.42 - uTime * 1.8), wind = 0.5 + 0.5 * cos(vUv.x * 2.0 * PI + vI * 0.8);
   alb = mix(green(0.5), deep * 0.25, 0.35); gloss = 0.30;
   emit = mix(deep, vCol, wave) * vM.y * (0.12 + f * f * (0.7 + 0.8 * wind) + 2.4 * f * f * wave * wave * wave * wave) * beat; return;
   }
