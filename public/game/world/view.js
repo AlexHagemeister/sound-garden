@@ -182,9 +182,12 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
   const arrivals = [];                              // lights on their way: { when, go }
   const spot = new THREE.Vector3(), from_ = new THREE.Vector3();
   const toldTree = new Map();                       // colour → when it last sent a light to the tree
+  const flewAt = new Map();                         // colour → when it last sent any light up
   let playing = 0;
   const mote = (p, bright) => {
     const s = standing(p), c = col(p.color), top = s.y + topOf(p) * 0.92, toTree = clock - (toldTree.get(p.color) ?? -9) > 1.6, chance = rng();
+    if (clock - (flewAt.get(p.color) ?? -9) < 0.55) return;            // fast playing sends one light for a handful of notes
+    flewAt.set(p.color, clock);
     if (p.ambient) { if (playing >= 1) return; bright *= 0.45; }      // the meadow's own lights leave the sky to the players'
     let life = 4.0, slot = 0;
     if (toTree) { toldTree.set(p.color, clock); slot = oldTree.bough(spot); life = 3.2 + 0.045 * Math.hypot(spot.x - s.x, spot.z - s.z); }
@@ -290,7 +293,7 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
       epoch = now;
       sparks.shift(by); comets.shift(by);
       for (const a of arrivals) a.when -= by;
-      toldTree.clear(); heat.clear();
+      toldTree.clear(); heat.clear(); flewAt.clear();
       for (const e of oldTree.uniforms.uEmber.value) e.w -= by;
     }
     const t = clock = now - epoch;
