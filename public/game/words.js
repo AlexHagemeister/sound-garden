@@ -74,8 +74,8 @@ export function createWords(ctx) {
     for (const pl of list) {
       const t = pl.tag ? now - pl.tag.at : 99, spot = t < 3.6 && where?.(pl.tag.p);
       if (!spot) continue;
-      const a = Math.min(1, t / 0.5) * Math.min(1, (3.6 - t) / 1.4);
-      say(pl.name.slice(0, 16), Math.min(Wd * 0.95, Math.max(Wd * 0.05, spot[0] * Wd)), Math.max(190 * u, spot[1] * Hd - (10 + 8 * a) * u), `400 italic ${px(30)} ${SERIF}`, '#ffffff', 0.92 * a, soft);
+      const a = Math.min(1, Math.max(0, t - 0.25) / 0.5) * Math.min(1, (3.6 - t) / 1.4);
+      say(pl.name.slice(0, 16), Math.min(Wd * 0.95, Math.max(Wd * 0.05, spot[0] * Wd)), Math.max(190 * u, spot[1] * Hd - (16 + 8 * a) * u), `400 italic ${px(30)} ${SERIF}`, '#ffffff', 0.92 * a, soft);
     }
     ctx.globalAlpha = 1; ctx.letterSpacing = '0px';
   };

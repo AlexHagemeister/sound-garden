@@ -169,7 +169,7 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
     const far = Math.max(1, (camera.position.z - s.z) / 4.2);          // further off it is made larger, so it is seen as well
     const big = (0.9 + 1.0 * Math.min(1, tall / 1.4)) * far, wide = 0.20 + 0.12 * big;
     sparks.throw_(FLARE, s.x, s.y + 0.04, s.z + 0.05, 0, tall * 0.9, 0, 1.5 + 0.6 * much, c, 0.85 * much, big * 0.26 * (0.5 + 0.5 * Math.min(1, much)), clock);      // a smaller one in a full room, so it costs little
-    for (let i = Math.round(44 * much); i > 0; i--) {
+    for (let i = Math.round(30 * much); i > 0; i--) {
       sparks.throw_(SPROUT, s.x, s.y + 0.03, s.z, wide * (0.6 + 0.9 * rng()), tall * (0.7 + 0.6 * rng()) + 0.35 * rng() * far, 0, 2.2 + 2.6 * rng(), c, 2.8, (0.030 + 0.045 * rng() * rng()) * far, clock + rng() * 0.9);
     }
   };
@@ -276,7 +276,7 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
     const up = p.type === 'vine' && !p.growing ? 1 : Math.min(1, age / 0.5);     // (letting go of a vine counts as its birth)
     light.pool(w.x, w.z, r * (0.8 + 0.2 * up), c, (glow * ember * (p.ambient ? 1 : 1.15) + 0.30 * S * ember + 0.35 * fresh) * left * up, 0.30 * left * up);
     // a player's plant comes up in light that runs out through the grass from its foot
-    if (!p.ambient && age < ARRIVING) light.pool(w.x, w.z, 0.35 + 2.5 * (1 - Math.exp(-age * 1.8)), c, 2.6 * (p.much ?? 0) * (1 - age / ARRIVING) ** 2 * Math.min(1, age * 6) * left);
+    if (!p.ambient && age < ARRIVING) light.pool(w.x, w.z, 0.35 + 2.9 * (1 - Math.exp(-age * 1.6)), c, 2.8 * (p.much ?? 0) * (1 - age / ARRIVING) ** 2 * Math.min(1, age * 6) * left);
     light.shade(w.x, w.z, tall * up, wide * 1.5, 0.55 * left);
   }
 
@@ -532,7 +532,7 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
     /** Where the top of a plant is in the picture: across and down, 0 to 1. Null if it is out of it. */
     where(p) {
       const s = standing(p);
-      spot.set(s.x, s.y + topOf(p) + 0.10, s.z).project(camera);
+      spot.set(s.x, s.y + topOf(p) + (p.type === 'star' ? 0.36 : 0.16), s.z).project(camera);
       return Math.abs(spot.x) < 0.97 && spot.z < 1 ? [spot.x * 0.5 + 0.5, 0.5 - spot.y * 0.5] : null;
     },
     /** Hold the camera at `eye` looking at `to` (arrays), or let it go with null. */

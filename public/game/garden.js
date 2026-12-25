@@ -75,7 +75,7 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, wind = 1,
     if (type === 'bell') { p.h = 0.1 + 0.24 * pitch; p.bells = 1 + Math.floor(rng() * 3); p.grow = 1.3; }
     else if (type === 'daisy') { p.h = 0.07 + 0.2 * pitch; p.petals = 7 + Math.floor(rng() * 5); p.size = 0.6 + rng() * 0.6; }
     else if (type === 'mushroom') {
-      p.h = 0.025 + 0.04 * (1 - pitch); p.capW = 0.03 + 0.045 * (1 - pitch); p.grow = 0.9;
+      p.h = 0.045 + 0.06 * (1 - pitch); p.capW = 0.045 + 0.055 * (1 - pitch); p.grow = 0.9;
       p.cluster = Array.from({ length: 1 + Math.floor(rng() * 3) }, (_, i) => ({ dx: i ? (rng() - 0.5) * 0.05 : 0, k: i ? 0.45 + rng() * 0.35 : 1 }));
     } else if (type === 'puff') { p.h = 0.008 + rng() * 0.018; p.r = 0.005 + rng() * 0.006; p.grow = 0.5; }
     else if (type === 'star') { p.h = 0.02 + rng() * 0.035; p.r = 0.007 + rng() * 0.005; p.grow = 0.6; }
@@ -386,7 +386,7 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, wind = 1,
   function growVine(v, dt, now) {
     if (v.letGo && v.pts.length >= VINE_LEAST) return finishVine(v, now);
     if (v.len > 0.48) return;
-    v.acc = (v.acc ?? 0) + v.speed * dt;
+    v.acc = (v.acc ?? 0) + (v.pts.length < VINE_LEAST ? Math.max(v.speed, 0.26) : v.speed) * dt;      // up at once to a height that shows, then as the finger says
     if (v.acc < 0.008) return;
     const last = v.pts[v.pts.length - 1];
     const age = now - v.born;

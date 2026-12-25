@@ -1,7 +1,7 @@
 // Vines: two thin green stems wound round each other climb the air while a pad is held, and nod over at the top. Behind
 // the lit tip heart-shaped leaves unfold, curling threads feel for a hold, and furled buds unwind into glowing trumpets.
 // The light is the flowers': deep funnels, bright down the throat, turned every way. A little of it runs through the stem and leaves.
-// Let go, and the rest open but for the youngest, with a full one at the very tip, so even a short touch leaves a flower. Where it has been is written to a small texture, one row for each vine.
+// The tip carries an open one from the first moment, so a player sees at once where their finger is. Let go, and the rest open but for the youngest. Where it has been is written to a small texture, one row for each vine.
 import { Shape, LEAFY } from './kit.js';
 import { VINE_POINTS } from '../limits.js';
 
@@ -111,8 +111,8 @@ void form(inout Pt q) {
   // blossom: each opens as the tip climbs on past it; let go, and any still shut open too, with the tip's own the largest
   // (the few nearest the tip stay furled, fewer on a short vine)
   float young = clamp(iB.x * 0.32, 3.0, 14.0);
-  float open = last ? pop(iB.z * 1.35) : max(pop((iB.x - i - 3.0) / 7.0), pop(iB.z * 1.35 - 0.12 - aP.z * 0.07) * g) * mix(0.14, 1.0, smoothstep(0.5 * young, young, iB.x - i));
-  float bud = last ? sat(iB.z * 6.0) : g * 0.5 * smoothstep(0.0, 8.0, iB.x - i) + 0.5 * sat(open);
+  float open = last ? max(pop(iB.z * 1.35), 0.88 * (iB.z > 0.0 ? iB.y : pop((age - 0.12) / 0.55))) : max(pop((iB.x - i - 3.0) / 7.0), pop(iB.z * 1.35 - 0.12 - aP.z * 0.07) * g) * mix(0.14, 1.0, smoothstep(0.5 * young, young, iB.x - i));
+  float bud = last ? max(sat(iB.z * 6.0), iB.z > 0.0 ? 1.0 : sat(age * 6.0)) : g * 0.5 * smoothstep(0.0, 8.0, iB.x - i) + 0.5 * sat(open);
   // three sizes of them, and they turn away from us by more or less, to one side and then the other: we look down some throats and along other tubes
   float kind = mod(aP.z + floor(rnd(91.0) * 3.0), 3.0), size = (last ? 0.180 : kind < 0.5 ? 0.190 : kind < 1.5 ? 0.130 : 0.094) * (0.92 + 0.16 * rnd(40.0 + aP.z)) * bud;
   float side = mod(aP.z, 2.0) * 2.0 - 1.0;
@@ -131,7 +131,7 @@ void form(inout Pt q) {
   vec3 N = nz(cross(trumpet(an, v + dv, open) * sign(dv) - P * sign(dv), trumpet(an + 0.06, v, open) - trumpet(an - 0.06, v, open)));
   if (v < 0.01) N = vec3(0.0, -1.0, 0.0);
   q.p = foot + R * P * size; q.n = R * N; // it flares as it opens, and settles as the tip climbs on, or in a few seconds once the vine is as long as it gets
-  float fresh = last ? 0.0 : iB.y * sat(open) * exp(-max(iB.x - i - 6.0, 0.0) * 0.09 - max(age - 4.0, 0.0) * 0.6);
+  float fresh = last ? iB.y * 0.6 : iB.y * sat(open) * exp(-max(iB.x - i - 6.0, 0.0) * 0.09 - max(age - 4.0, 0.0) * 0.6);
   vM = vec4(2.0, (0.45 + 0.55 * sat(open)) * (0.82 + 0.36 * rnd(150.0 + aP.z)), fresh, 1.0);
 }`,
   frag: LEAFY + /* glsl */`
