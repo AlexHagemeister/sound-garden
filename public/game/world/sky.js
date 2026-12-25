@@ -142,7 +142,7 @@ void main() {
     vec2 q = p - uMeteor.xy; float along = dot(q, uMeteorWay), off = abs(dot(q, vec2(-uMeteorWay.y, uMeteorWay.x)));
     float head = uMeteor.z * (1.0 - sq(1.0 - uMeteor.w)), tail = head - along;
     float life = smoothstep(0.0, 0.1, uMeteor.w) * smoothstep(1.0, 0.55, uMeteor.w);
-    c += vec3(0.85, 0.95, 1.2) * life * step(0.0, along) * step(0.0, tail) * exp(-tail * 9.0) * exp(-sq(off / (uPx * 1.5))) * 5.0;
+    c += vec3(0.85, 0.95, 1.2) * life * step(0.0, along) * step(0.0, tail) * exp(-tail * 5.5 / uMeteor.z) * exp(-sq(off / (uPx * mix(1.6, 0.6, sat(tail / uMeteor.z))))) * smoothstep(0.0, uMeteor.z * 0.35, along) * smoothstep(0.0, uPx * 3.0, tail) * 3.2;
   }
   // aurora
   vec3 au = texture(uAurora, vUv).rgb;

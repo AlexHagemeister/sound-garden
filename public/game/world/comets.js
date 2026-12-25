@@ -31,7 +31,7 @@ vec3 way(float k) {
   return p + (vec3(cos(turn), 0.25 * sin(turn * 0.7), sin(turn)) - vec3(cos(aCol.a * 6.28), 0.25 * sin(aCol.a * 4.4), sin(aCol.a * 6.28))) * 0.62 * k * (1.0 - k * k);
 }
 void main() {
-  float k = (uTime - aFrom.w) / aTo.w, tail = 0.095 * smoothstep(0.0, 0.35, k);
+  float k = (uTime - aFrom.w) / aTo.w, tail = 0.150 * smoothstep(0.0, 0.35, k);
   if (k <= 0.0 || k >= 1.10) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vC = vec3(0.0); vAt_ = vec2(0.0); vSeed = 0.0; return; }
   float here = clamp(k - position.x * tail, 0.0, 1.0);
   vec3 p = way(here), d = way(min(here + 0.004, 1.004)) - way(here - 0.004);
@@ -39,13 +39,13 @@ void main() {
   vec3 dir = (viewMatrix * vec4(d, 0.0)).xyz;
   vec2 side = normalize(vec2(-dir.y, dir.x) + 1e-6);
   float pix = max(-v.z, 0.4) / (uPxH * projectionMatrix[1][1]);           // how big a pixel is out there
-  float wide = 0.030 * (1.0 - 0.75 * position.x), least = pix * 2.2;
+  float wide = 0.046 * (1.0 - 0.75 * position.x), least = pix * 2.2;
   v.xy += side * position.y * max(wide, least);
   if (position.x == 0.0) v.xyz += normalize(dir + 1e-6) * max(wide, least); // a round nose
   gl_Position = projectionMatrix * v;
   float fade = smoothstep(0.0, 0.04, k) * (1.0 - smoothstep(0.90, 1.0, here)) * (1.0 - smoothstep(1.0, 1.10, k));
   float thin = 1.0 - position.x;
-  fade *= aTo.y > 6.0 ? 1.0 - 0.75 * smoothstep(2.6, 6.0, p.y) : 1.0;            // it thins out as it nears the ridge; the aurora takes over
+  fade *= aTo.y > 6.0 ? 1.0 - 0.70 * smoothstep(4.0, 8.5, p.y) : 1.0;            // it thins out as it nears the ridge; the aurora takes over
   vC = aCol.rgb * fade * thin * thin * min(1.0, wide / least + 0.25);
   vAt_ = vec2(position.x, position.y); vSeed = aCol.a * 57.0 + here * 34.0;
 }`,

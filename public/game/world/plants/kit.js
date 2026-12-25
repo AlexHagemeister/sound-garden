@@ -39,7 +39,7 @@ in vec4 iPos;     // foot, turn
 in vec4 iCol;     // colour, seed
 in vec4 iA;       // height, age in seconds, how much of it is left (1 to 0), flash
 in vec4 iB;       // the kind's own numbers
-out vec3 vP, vN, vCol; out vec2 vUv; out vec4 vM; out vec2 vLit;   // vLit: how alight it is, how pale; vM: material, glow, how thin it is, shade
+centroid out vec3 vP, vN; out vec3 vCol; centroid out vec2 vUv; out vec4 vM; out vec2 vLit;   // vLit: how alight it is, how pale; vM: material, glow, how thin it is, shade
 #define PART(n) (abs(aP.x - float(n)) < 0.5)
 uniform float uPxAt;
 float seed, H, age;
@@ -101,7 +101,7 @@ void main() {
   gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0);
 }`;
 export const FRAG = GLSL + /* glsl */`
-in vec3 vP, vN, vCol; in vec2 vUv; in vec4 vM; in vec2 vLit; out vec4 o;
+centroid in vec3 vP, vN; in vec3 vCol; centroid in vec2 vUv; in vec4 vM; in vec2 vLit; out vec4 o;
 uniform float uDim;
 SURFACE
 void main() {

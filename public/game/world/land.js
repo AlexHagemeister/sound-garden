@@ -50,19 +50,23 @@ export function createLand(shared, { rows = 230, cols = 240 } = {}) {
     vertexShader: /* glsl */`out vec3 vP, vN; void main() { vP = position; vN = normal; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`,
     fragmentShader: GLSL + /* glsl */`
 in vec3 vP, vN; out vec4 o;
-// how high the rock stands out at a place on a far slope: ribs and gullies running down it, broken up small
+// how high the rock stands out at a place on a far slope: great ribs, broken into smaller ones
 float crag(vec2 q) {
-  float a = texture(uNoise, q * vec2(0.0052, 0.0040)).r, b = texture(uNoise, q * vec2(0.0170, 0.0105) + a * 0.12).g, c = texture(uNoise, q * vec2(0.058, 0.037) + b * 0.10).b;
-  return (1.0 - abs(2.0 * a - 1.0)) * 1.0 + (1.0 - abs(2.0 * b - 1.0)) * 0.50 + (1.0 - abs(2.0 * c - 1.0)) * 0.22;
+  vec2 w = (texture(uNoise, q * 0.0043 + 0.37).rg - 0.5) * 26.0;            // bends the ribs, so none runs straight
+  float a = texture(uNoise, (q + w) * vec2(0.0070, 0.0021)).r, b = texture(uNoise, (q + w * 0.6) * vec2(0.0170, 0.0062)).g, c = texture(uNoise, (q + w * 0.4) * vec2(0.047, 0.021)).b;
+  float ra = 1.0 - abs(2.0 * a - 1.0), rb = 1.0 - abs(2.0 * b - 1.0), rc = 1.0 - abs(2.0 * c - 1.0);
+  return ra * ra * 1.3 + ra * rb * 0.55 + rb * rc * 0.13;
 }
 void main() {
   float d = length(vP - uEye);
   vec3 n = normalize(vN);
   float far = smoothstep(205.0, 260.0, d), rock = 0.0;
   if (far > 0.0) {
-    vec2 q = vec2(vP.x, vP.z + vP.y * 1.3); float e = 0.9;
+    vec2 q = vec2(vP.x + vP.y * 0.35, vP.y * 1.25 - vP.z * 0.55);          // along the slope and up it: these faces all look our way
+    float e = 1.8;
     rock = crag(q);
-    n = normalize(n + far * vec3(rock - crag(q + vec2(e, 0.0)), 0.0, rock - crag(q + vec2(0.0, e))) * 3.4);
+    float gx = (crag(q + vec2(e, 0.0)) - rock) / e, gy = (crag(q + vec2(0.0, e)) - rock) / e;
+    n = normalize(n - far * 9.0 * (gx * vec3(1.0, 0.0, 0.0) + gy * vec3(0.0, 0.75, -0.45)));
   }
   float a = texture(uNoise, vP.xz * 0.035).r, b = texture(uNoise, vP.xz * 0.37).g, c2 = texture(uNoise, vP.xz * 0.0071 + 0.3).b;
   n = normalize(n + vec3(b - 0.5, 0.0, a - 0.5) * 0.5);
@@ -71,8 +75,8 @@ void main() {
   float wood = smoothstep(46.0, 80.0, d) * (1.0 - far);            // treetops, too far off to be trees
   float tops = texture(uNoise, vec2(vP.x * 0.33, vP.z * 0.19)).r * 0.6 + texture(uNoise, vec2(vP.x * 0.83, vP.z * 0.47)).b * 0.4;
   alb *= mix(1.0, 0.25 + 1.7 * smoothstep(0.35, 0.75, tops), wood);
-  float snow = smoothstep(0.50, 0.80, n.y + 0.35 * (rock - 0.9)) * smoothstep(16.0, 52.0, vP.y + 14.0 * a);
-  alb = mix(alb, mix(vec3(0.016, 0.021, 0.030), vec3(0.105, 0.126, 0.160), snow), far);      // bare rock, and snow where it can lie
+  float snow = smoothstep(0.42, 0.86, n.y + 0.30 * (rock - 0.8)) * smoothstep(16.0, 52.0, vP.y + 14.0 * a);
+  alb = mix(alb, mix(vec3(0.024, 0.031, 0.044), vec3(0.082, 0.100, 0.130), snow), far);      // bare rock, and snow where it can lie
   vec4 glow = glowAt(vP);
   float moon = pow(sat(dot(n, uMoonDir) * 0.6 + 0.4), 2.0);
   float graze = pow(1.0 - sat(dot(n, normalize(uEye - vP))), 3.0);
