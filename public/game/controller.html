@@ -210,7 +210,7 @@ $('#art').innerHTML = `<defs>${grad('ce', '0 lo .92,.5 lo .72,.8 me .55,1 hi .85
 // One canvas, drawn only while something is alive. Callers send their message first, then ask for light.
 const fx = (() => {
   const cv = $('#fx'), g = cv.getContext('2d');
-  const LIFE = 1300, sprites = {};
+  const LIFE = 1800, sprites = {};
   const taps = [], holds = new Map(), trail = [];
   let W, H, raf = 0, rgb, hi;
   const size = () => { const d = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight; cv.width = Math.round(W * d); cv.height = Math.round(H * d); g.setTransform(d, 0, 0, d, 0, 0); wake(); };
@@ -260,7 +260,7 @@ const fx = (() => {
       for (const side of arp ? [-1, 1] : [i % 2 ? 1 : -1]) blade(x + wavy(u), y, Math.atan2(y2 - y, x2 - x) + side * (arp || pads ? 1.05 : .5), l, l * (pads ? .42 : .15));
     }
   // across changes the flower, up makes it smaller
-    const beat = arp && !CALM ? Math.abs(Math.sin(age * (3 + h.u * 9))) : .5 + .5 * Math.sin(age * 3);
+    const beat = arp && !CALM ? Math.abs(Math.sin(age * (1.8 + h.u * 4.4))) : .5 + .5 * Math.sin(age * 3);
     const r = (74 - h.v * 26) * k * (1 + gone * .5), wide = arp ? .5 : pads ? .8 : .45 + h.u * .75, petals = arp ? 11 : pads ? 5 : 6;
     stamp('glow', h.x, h.y, r * (1.7 + beat * .25 + (pads ? h.u * .8 : 0)), a * (.55 + .45 * h.u));
     for (let i = 0; i < petals; i++) {
@@ -282,7 +282,7 @@ const fx = (() => {
       if (h.kind) growing(h, now);
       else if (h.end) holds.delete(id);
       else stamp('glow', h.x, h.y, 74 + (CALM ? 0 : Math.sin((now - h.t0) / 190) * 7), Math.min(1, (now - h.t0) / 120) * .8);
-      const every = h.kind === 'arp' ? 480 - h.u * 330 : 620; // a hold keeps sending seeds up
+      const every = h.kind === 'arp' ? 620 - h.u * 320 : 760; // a hold keeps sending seeds up
       if (!h.end && now - h.fed > every) { h.fed = now; taps.push({ x: h.x, y: h.y, t0: now, lean: Math.sin(now), big: .75, only: true }); }
     }
     while (taps[0]?.t0 < now - LIFE) taps.shift();
@@ -453,7 +453,7 @@ function buildSeq(inst) {
     pattern = p.map(v => Number(v) | 0);
     render();
   };
-  onPattern = (p, force) => { const was = pattern; if (force) quietUntil = 0; show(p); return was; };
+  onPattern = (p, force) => { const was = pattern; if (force) { quietUntil = 0; back = []; } show(p); return was; };
   let lit = -1;
   onStep = s => {
     if (lit >= 0) for (const d of SEQ_ROWS) cells[lit][d].classList.remove('now');
@@ -480,7 +480,10 @@ function buildSeq(inst) {
     clearTimeout(echoTimer);
     echoTimer = setTimeout(() => { if (pendingEcho) show(pendingEcho); }, 450);
   };
-  onUndo = old => { hush(); for (let s = 0; s < 16; s++) for (const d of SEQ_ROWS) if (old[s] & (1 << d)) set(cells[s][d], true); };
+  // a loop comes back a step at a time: all at once, every note of it would flash on the screen together
+  let back = [], backTimer = null;
+  const nextBack = all => { do { const [s, bits] = back.shift() ?? []; for (const d of SEQ_ROWS) if (bits & (1 << d)) set(cells[s][d], true); } while (all && back.length); hush(); backTimer = back.length ? setTimeout(nextBack, 60) : null; };
+  onUndo = old => { back = old.map((bits, s) => [s, bits]).filter(b => b[1]); clearTimeout(backTimer); if (back.length) nextBack(); };
   // tap a cell to flip it; drag to paint the rest the same way
   const fingers = new Map();
   const cellAt = (x, y) => document.elementFromPoint(x, y)?.closest?.('.cell');
@@ -501,7 +504,7 @@ function buildSeq(inst) {
     if (!fingers.size) hush();
   });
   vnc.send({ k: 'seq', i: 'drums' });   // ask the screen for this player's pattern
-  return () => { clearTimeout(echoTimer); onUndo = onPattern = onStep = () => {}; };
+  return () => { clearTimeout(echoTimer); clearTimeout(backTimer); if (back.length) nextBack(true); clearTimeout(echoTimer); onUndo = onPattern = onStep = () => {}; };
 }
 
 // ---- grid pads: tap, or slide a finger across for a run
