@@ -65,15 +65,23 @@ const band = createBand({
 
 // ---- players --------------------------------------------------------------------
 const STARTERS = ['bells', 'pads', 'drums', 'pluck', 'bass', 'choir', 'arp'];
+const KEEP = 20 * 60;           // seconds a drum loop waits for its player: a locked phone leaves, and comes back when it wakes
+const loops = new Map();        // player id → { pattern, at }, for those who have left
 vn.onJoin(p => {
   const inst = STARTERS[(p.index ?? 0) % STARTERS.length];
   band.addPlayer(p, inst);
   garden.addPlayer(p, inst);
   vn.toPhone(p.id, { k: 'hi', i: inst });
-  // a fresh player has no drum loop: tell the phone, which may still show one from before (screen reload, a rejoin)
+  const was = loops.get(p.id);
+  loops.delete(p.id);
+  if (was && clock.now() - was.at < KEEP) was.pattern.forEach((bits, s) => { for (let d = 0; bits >> d; d++) if (bits >> d & 1) band.seqSet(p.id, s, d, true); });
+  // tell the phone what its loop is now: it may still show one from before this screen was reloaded
   vn.toPhone(p.id, { k: 'pat', p: band.pattern(p.id) });
 });
 vn.onLeave(p => {
+  const now = clock.now(), pattern = band.pattern(p.id);
+  for (const [id, l] of loops) if (now - l.at > KEEP) loops.delete(id);
+  if (pattern.some(Boolean)) loops.set(p.id, { pattern, at: now });
   band.removePlayer(p.id);
   garden.removePlayer(p.id);
 });

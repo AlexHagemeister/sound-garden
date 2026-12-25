@@ -288,9 +288,18 @@ const DEBUG = new URLSearchParams(location.search).has('debug');
 $('conn').classList.toggle('debug', DEBUG);
 let dbg = { recv: 0, sent: 0, due: null };
 const showDbg = () => { if (DEBUG) $('conn').textContent = `in ${dbg.recv} out ${dbg.sent} hold ${dbg.due == null ? '-' : Math.round(dbg.due)} off ${clock.offset == null ? '-' : Math.round(clock.offset)}`; };
+// The beat comes from the big screen, so a few seconds without one mean it is closed or asleep: say so, or
+// everyone would think their own phone had gone quiet.
+const NO_SCREEN = 'waiting for the big screen';
+let quiet = null;
+function listen() {
+  if ($('conn').textContent === NO_SCREEN) $('conn').textContent = '';
+  clearTimeout(quiet);
+  quiet = setTimeout(() => { if (ws?.readyState === 1 && !DEBUG && !document.hidden) $('conn').textContent = NO_SCREEN; }, 5000);
+}
 function fromPiece(d) {
   const due = d?.k === 'beat' && typeof d.st === 'number' && clock.offset != null ? d.st - clock.offset - Date.now() : 0;
-  if (d?.k === 'beat') { dbg.recv++; dbg.due = due; showDbg(); }
+  if (d?.k === 'beat') { dbg.recv++; dbg.due = due; showDbg(); listen(); }
   const go = () => { toPad({ t: 'msg', d }); if (d?.k === 'hi') stir(); if (d?.k === 'beat') { dbg.sent++; showDbg(); } };
   if (due > 0 && due < 2000) setTimeout(go, due);
   else go();
@@ -309,7 +318,7 @@ function connect() {
   ws?.close();
   retry = setTimeout(connect, 6000);  // stuck connecting: try afresh
   const sock = ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?role=phone`);
-  sock.onopen = () => { if (sock !== ws) return; clearTimeout(retry); $('conn').textContent = ''; net({ t: 'hello', id: myId, name: myName, page, n }); clock.start(); };
+  sock.onopen = () => { if (sock !== ws) return; clearTimeout(retry); $('conn').textContent = ''; net({ t: 'hello', id: myId, name: myName, page, n }); clock.start(); listen(); };
   sock.onclose = ev => {
     if (sock !== ws) return;
     clearTimeout(retry);
@@ -336,6 +345,7 @@ pad.src = `/game/controller.html?play=1${asked.has('pulse') ? '&pulse' : ''}${as
 // looks open may be dead, so ping it: no answer reconnects too.
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) return;
+  listen();
   if (ws.readyState > 1) connect();
   else if (ws.readyState === 1) clock.start();
 });

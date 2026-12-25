@@ -26,6 +26,7 @@ body {position:relative;padding:calc(var(--t) + 44px) var(--r) 0 var(--l);text-s
 .inst .f {fill:currentColor;fill-opacity:.16}
 .inst::before {left:50%;top:50%;width:92px;height:92px;margin:-53px 0 0 -46px;border-radius:50%;opacity:0;transition:opacity .35s;background:var(--glow)}
 .inst::after {bottom:-1px;left:50%;width:20px;height:3px;margin-left:-10px;border-radius:3px;background:var(--hi);transform:scaleX(0);transition:transform .35s}
+.inst.looping > span::after {content:'';position:absolute;left:calc(50% + 15px);top:-31px;width:7px;height:7px;border-radius:50%;background:var(--hi);box-shadow:0 0 7px 1px var(--me)}  /* your drum loop is playing, whatever you play now */
 .inst.on {color:#fff}
 .inst.on svg {color:var(--hi);transform:scale(1.14)}
 .inst.on .f {fill:var(--me);fill-opacity:.55}
@@ -401,6 +402,15 @@ function tipText(inst, txt) {
   txt.textContent = restLeft ? `${inst.id === 'drums' ? '' : 'new song · '}drums back in ${restLeft}` : known.has(surface()) ? '' : seq ? 'tap to sow a loop' : inst.id === 'drums' ? inst.tip : `${inst.mode === 'xy' ? '' : `${inst.tip} · `}grows ${inst.plant}`;
   txt.classList.toggle('rest', restLeft > 0);
 }
+// a word in the hint's place, for a moment
+let sayTimer = null;
+function sayBriefly(text) {
+  const txt = $('#tip .txt');
+  txt.textContent = text;
+  txt.classList.add('rest');
+  clearTimeout(sayTimer);
+  sayTimer = setTimeout(() => tipText(INST[current], $('#tip .txt')), 1800);
+}
 function showTip(inst) {
   const txt = document.createElement('span');
   txt.className = 'txt';
@@ -512,7 +522,7 @@ function buildSeq(inst) {
     const s = Number(c.dataset.s), d = Number(c.dataset.d);
     if (!!(pattern[s] & (1 << d)) === on) return false;
     // three drums a step at most (the screen keeps the same cap)
-    if (on) { let n = 0; for (let b = pattern[s]; b; b &= b - 1) n++; if (n >= 3) return false; }
+    if (on) { let n = 0; for (let b = pattern[s]; b; b &= b - 1) n++; if (n >= 3) { sayBriefly('three at a time'); return false; } }
     pattern[s] = on ? pattern[s] | (1 << d) : pattern[s] & ~(1 << d);
     vnc.send({ k: 'seq', i: 'drums', s, d, on: on ? 1 : 0 });
     c.classList.toggle('on', on);
@@ -732,7 +742,10 @@ function showChord(name, next) {
 let stepTimer = null;
 vnc.onMessage(d => {
   if (!d || typeof d !== 'object') return;
-  if (d.k === 'hi' && !picked && INST[d.i] && d.i !== current) select(d.i, false);
+  if (d.k === 'hi' && INST[d.i] && d.i !== current) {
+    if (picked) vnc.send({ k: 'inst', i: current });   // back after a while away: the screen starts us afresh, but we chose this one
+    else select(d.i, false);
+  }
   else if (d.k === 'beat') {
     const dots = document.querySelectorAll('#dots span');
     dots.forEach((s, i) => s.classList.toggle('on', i === d.b));
@@ -749,7 +762,10 @@ vnc.onMessage(d => {
       clearTimeout(stepTimer);
       if (Number(d.bpm) > 0) stepTimer = setTimeout(() => onStep(s + 1), 30000 / d.bpm);
     }
-  } else if (d.k === 'pat') onPattern(d.p);
+  } else if (d.k === 'pat') {
+    $('.inst[data-id=drums]').classList.toggle('looping', Array.isArray(d.p) && d.p.some(Boolean));
+    onPattern(d.p);
+  }
 });
   </script>
 </body>

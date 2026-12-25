@@ -9,7 +9,7 @@
 import { chromium } from 'playwright';
 import { startServer } from './test-server.mjs';
 // URL= points it at a running server; otherwise it starts its own on a spare port (never the live 8370)
-const own = process.env.URL ? null : await startServer();
+const own = process.env.URL ? null : await startServer({ SG_LEAVE_GRACE_MS: '1500' });
 const B = process.env.URL ?? own.url;
 const OUT = process.env.OUT ?? '/tmp';
 const browser = await chromium.launch({ channel: 'chrome', args: ['--autoplay-policy=no-user-gesture-required', ...(process.env.ARGS?.split(' ') ?? [])] });
@@ -89,10 +89,22 @@ console.log('phone0 chord bar:', chord);
   console.log('clear then undo:', cleared, back, 'cells lit on phone', relit);
   if (/[1-9]/.test(cleared)) errs.push('Clear left some of the loop playing');
   if (back !== JSON.stringify(seq.pattern) || relit !== lit) errs.push('Undo did not bring the loop back');
+  // a phone locks for longer than the server holds its place, then wakes: its loop and its instrument are as it left them
+  await ph.goto('about:blank');
+  await frame.waitForFunction(id => !window.__sg.band.players.has(id), id, { timeout: 15000 });
+  await ph.goto(B + '/play');
+  await screen.waitForTimeout(2000);
+  const woke = await frame.evaluate(id => ({ pattern: JSON.stringify(window.__sg.band.pattern(id)), inst: window.__sg.band.players.get(id)?.inst }), id);
+  const wf = ph.frames().find(f => f.url().includes('controller.html'));
+  const wokeLit = await wf.$$eval('.cell.on', cs => cs.length), dot = await wf.$$eval('.inst.looping', b => b.map(x => x.dataset.id).join());
+  console.log('after a locked phone wakes:', JSON.stringify(woke), 'cells lit on phone', wokeLit, 'loop marked on', dot);
+  if (woke.pattern !== back || wokeLit !== lit) errs.push('a phone that locked for a while lost its loop');
+  if (woke.inst !== 'drums') errs.push('the screen and a phone that came back disagree about the instrument');
+  if (dot !== 'drums') errs.push('the phone does not show that its loop is playing');
   // the screen reloads: its players start fresh with no loops, and the phone must show that
   await screen.reload();
   await screen.waitForTimeout(3000);
-  const stale = await pf.$$eval('.cell.on', cs => cs.length);
+  const stale = await wf.$$eval('.cell.on', cs => cs.length);
   console.log('after a screen reload, cells lit on phone', stale);
   if (stale !== 0) errs.push('the phone still shows a loop the screen forgot');
 }
