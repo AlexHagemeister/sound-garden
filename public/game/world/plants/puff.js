@@ -9,6 +9,10 @@ vec3 eyeAt;              // the eye as the plant sees it, before it is turned
 void look() { eyeAt = (uEye - iPos.xyz) * rotY(iPos.w); }
 vec3 beside(vec3 p, vec3 along) { vec3 c = cross(along, eyeAt - p); return c / max(length(c), 1e-5); }
 `;
+// Light that has come through more of a plant comes out deeper: yellow goes to amber, never to olive or mustard. d: how much more.
+export const STEEPED = /* glsl */`
+vec3 steeped(vec3 c, float d) { return c * pow(max(c / max(c.r, max(c.g, c.b)), vec3(0.02)), vec3(d)); }
+`;
 const SEEDS = 104, HAIRS = 9;
 
 export default {
