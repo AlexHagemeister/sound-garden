@@ -9,7 +9,7 @@ void main() {
   vec2 q = gl_PointCoord * 2.0 - 1.0; float r = dot(q, q);
   if (r > 1.0) discard;
   float core = exp(-r * 22.0), halo = (1.0 - r) * (1.0 - r);
-  o = vec4(vC.rgb * (core * 2.6 + halo * vSoft) * vC.a, 1.0);
+  o = vec4(vC.rgb * (core * 3.6 + halo * vSoft * 1.45) * vC.a, 1.0);
 }`;
 const additive = { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor };
 

@@ -14,7 +14,7 @@ export function createWords(ctx) {
     ctx.shadowBlur = 0;
     return w;
   }
-  return function words(Wd, Hd, now, { chord, about, beat, pulse, players }) {
+  return function words(Wd, Hd, now, { chord, about, beat, pulse, players, where }) {
     const u = Hd / 1080, px = n => `${Math.round(n * u * 10) / 10}px`;
     ctx.textBaseline = 'alphabetic';
     const soft = 14 * u * (ctx.getTransform().a || 1);
@@ -33,14 +33,14 @@ export function createWords(ctx) {
       for (const p of parts) { say(p.t, x + p.back + (p.sign ? 1.5 * u : 0), (p.sign ? 62 : 72) * u, p.font, '#f4f6ff', 0.95, soft); x += p.w; }
       ctx.textAlign = 'center';
     }
-    say(about, Wd / 2, 108 * u, `500 ${px(20)} ${SANS}`, '#d5defa', 0.74, soft, px(0.5));
+    say(about, Wd / 2, 108 * u, `500 ${px(21)} ${SANS}`, '#dde5fc', 0.86, soft, px(0.5));
     // the four beats: a thread of light with the sounding one on it
     for (let i = 0; i < 4; i++) {
       const on = i === beat, x = Wd / 2 + (i - 1.5) * 30 * u;
-      ctx.globalAlpha = on ? 0.45 + 0.55 * pulse : 0.30;
+      ctx.globalAlpha = on ? 0.60 + 0.40 * pulse : 0.42;
       ctx.fillStyle = on ? '#ffffff' : '#c3cff5';
       ctx.beginPath();
-      ctx.arc(x, 134 * u, (on ? 3.4 + 2.2 * pulse : 2.2) * u, 0, Math.PI * 2);
+      ctx.arc(x, 134 * u, (on ? 4.2 + 2.2 * pulse : 2.8) * u, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.textAlign = 'left';
@@ -68,6 +68,14 @@ export function createWords(ctx) {
       y += 34 * u;
     }
     if (list.length > MOST) say(`and ${list.length - MOST} more`, 72 * u, y, `400 italic ${px(20)} ${SERIF}`, '#d5defa', 0.62, soft);
+    // whose plant is this? the name stands over it while it opens, then lets go
+    ctx.textAlign = 'center';
+    for (const pl of list) {
+      const t = pl.tag ? now - pl.tag.at : 99, spot = t < 3.6 && where?.(pl.tag.p);
+      if (!spot) continue;
+      const a = Math.min(1, t / 0.5) * Math.min(1, (3.6 - t) / 1.4);
+      say(pl.name.slice(0, 16), Math.min(Wd * 0.95, Math.max(Wd * 0.05, spot[0] * Wd)), Math.max(190 * u, spot[1] * Hd - (10 + 8 * a) * u), `400 italic ${px(30)} ${SERIF}`, '#ffffff', 0.92 * a, soft);
+    }
     ctx.globalAlpha = 1; ctx.letterSpacing = '0px';
   };
 }

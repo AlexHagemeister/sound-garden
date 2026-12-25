@@ -46,7 +46,7 @@ void main() {
   float fade = smoothstep(0.0, 0.04, k) * (1.0 - smoothstep(0.90, 1.0, here)) * (1.0 - smoothstep(1.0, 1.10, k));
   float thin = 1.0 - position.x;
   fade *= aTo.y > 6.0 ? 1.0 - 0.70 * smoothstep(4.0, 8.5, p.y) : 1.0;            // it thins out as it nears the ridge; the aurora takes over
-  vC = aCol.rgb * fade * thin * thin * min(1.0, wide / least + 0.25);
+  vC = aCol.rgb * 1.35 * fade * thin * thin * min(1.0, wide / least + 0.25);
   vAt_ = vec2(position.x, position.y); vSeed = aCol.a * 57.0 + here * 34.0;
 }`,
     fragmentShader: /* glsl */`precision highp float;

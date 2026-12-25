@@ -50,5 +50,10 @@ who plays a note has to be told which plant was theirs. The music never stumbles
 > like the plants toe maybe give a bit more drama when they grow, like more glow and sparkle or something. So you
 > can more clearly see what your interactions on the phone are producing
 
-So: a still summer night, never weather. Motion is slow enough to miss. The one thing allowed to be bright and
+**17:16, after the calmer version:**
+
+> I think we could dim all the lighting so the flowers and key interactions stand out a bit more. The meadow feels
+> a bit too bright for a moonlit night anyway.
+
+So: a still summer night, never weather, and a dark one: the land is quiet and low, and light belongs to what people play. Motion is slow enough to miss. The one thing allowed to be bright and
 quick is a player's own plant arriving.

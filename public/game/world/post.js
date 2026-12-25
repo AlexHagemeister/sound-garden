@@ -78,7 +78,7 @@ void main() {
 }`);
   const final = make({
     uScene: { value: main.texture }, uFog: { value: fog.texture }, uBloom: { value: null }, uFogPx: { value: new THREE.Vector2() }, uDepth: { value: main.depthTexture }, uClip: mistMat.uniforms.uClip, uMist: { value: mist ? 1 : 0 },
-    uBloomK: { value: bloom ? 0.13 : 0 }, uExposure: { value: 1.55 }, uShow: { value: 1 }, uTime: shared.uTime, uAspect: { value: 1.78 },
+    uBloomK: { value: bloom ? 0.13 : 0 }, uExposure: { value: 1.02 }, uShow: { value: 1 }, uTime: shared.uTime, uAspect: { value: 1.78 },
   }, /* glsl */`
 in vec2 vUv; out vec4 o;
 uniform sampler2D uScene, uFog, uBloom, uDepth; uniform vec2 uFogPx, uClip;

@@ -196,7 +196,7 @@ vec2 windAt(vec3 p) {
 // ---- light lying on the ground, painted each frame by lightmap.js -------------------------------
 vec2 mapUv(vec3 p) { return vec2((p.x + ${MAP.x.toFixed(1)}) / ${(2 * MAP.x).toFixed(1)}, (p.z - ${MAP.z0.toFixed(1)}) / ${(MAP.z1 - MAP.z0).toFixed(1)}); }
 float mapEdge(vec2 u) { vec2 e = smoothstep(vec2(0.0), vec2(0.03), u) * smoothstep(vec2(0.0), vec2(0.03), 1.0 - u); return e.x * e.y; }
-vec4 glowAt(vec3 p) { vec2 u = mapUv(p); return textureLod(uLight, u, 0.0) * mapEdge(u); }
+vec4 glowAt(vec3 p) { vec2 u = mapUv(p); return textureLod(uLight, u, 0.0) * vec4(1.35, 1.35, 1.35, 1.0) * mapEdge(u); }
 vec2 pushAt(vec3 p) { vec2 u = mapUv(p); return textureLod(uPush, u, 0.0).rg * mapEdge(u); }
 // A chord change washes over the land from the hills towards us.
 float washAt(vec3 p) {
