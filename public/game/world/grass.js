@@ -61,30 +61,31 @@ void main() {
     fragmentShader: GLSL + /* glsl */`
 in float vT; in vec3 vP; in vec3 vN; in vec4 vGlow; in float vSide; in float vTone; out vec4 o;
 void main() {
+  float up = sat(vT); vec4 lit = vec4(max(vGlow.rgb, 0.0), sat(vGlow.a));      // on a blade thinner than a pixel these come from outside its edges
   vec3 n = normalize(vN), v = normalize(uEye - vP);
   float patch_ = texture(uNoise, vP.xz * 0.045 + 0.2).r;
   vec3 root = vec3(0.004, 0.014, 0.012), tip = mix(vec3(0.030, 0.085, 0.050), vec3(0.070, 0.105, 0.060), vTone);
   tip = mix(tip, vec3(0.040, 0.075, 0.075), patch_ * 0.7);
-  vec3 alb = mix(root, tip, smoothstep(0.0, 1.0, vT * (0.8 + 0.4 * patch_)));
+  vec3 alb = mix(root, tip, smoothstep(0.0, 1.0, up * (0.8 + 0.4 * patch_)));
   alb *= 1.0 - 0.22 * smoothstep(0.25, 0.0, abs(vSide));                 // the crease down the middle
-  float shade = 1.0 - 0.80 * vGlow.a * (1.0 - 0.5 * vT);
+  float shade = 1.0 - 0.80 * lit.a * (1.0 - 0.5 * up);
   float moon = sat(dot(n, uMoonDir) * 0.5 + 0.5);
-  float through = pow(sat(dot(-v, uMoonDir)), 3.0) * vT;                 // moonlight coming through the blade
-  float occ = 0.07 + 0.93 * vT * vT;
+  float through = pow(sat(dot(-v, uMoonDir)), 3.0) * up;                 // moonlight coming through the blade
+  float occ = 0.07 + 0.93 * up * up;
   // a road of moonlight runs over the grass towards the moon
   float off = (-v.x / max(v.z, 0.05)) - uMoonDir.x / -uMoonDir.z;
   float road = exp(-off * off * 26.0) * (0.45 + 0.9 * patch_);
   vec3 h = normalize(v + uMoonDir);
-  float glint = pow(sat(abs(dot(n, h))), 18.0) * vT * vT;
+  float glint = pow(sat(abs(dot(n, h))), 18.0) * up * up;
   vec3 col = alb * MOONLIGHT * (moon * moon * 1.0 + through * (2.0 + 4.5 * road)) * occ * shade;
   col += alb * vec3(0.16, 0.27, 0.46) * occ * (0.55 + 0.45 * n.y) * (1.45 - 0.45 * uCrowd);      // with nobody's plants to light it, a little more of the sky does
   col += vec3(0.10, 0.14, 0.20) * glint * shade * (0.35 + 3.0 * road);
-  col += vec3(0.030, 0.046, 0.066) * road * pow(vT, 3.0) * shade * (0.3 + vTone);
-  float tipped = vT * vT * vT;
-  float most = max(vGlow.r, max(vGlow.g, vGlow.b));
-  vec3 petalLight = vGlow.rgb / (1.0 + 0.55 * most) * most / (most + 0.32);      // strong at a plant's foot, soon gone: the night stays between them
+  col += vec3(0.030, 0.046, 0.066) * road * pow(up, 3.0) * shade * (0.3 + vTone);
+  float tipped = up * up * up;
+  float most = max(lit.r, max(lit.g, lit.b));
+  vec3 petalLight = lit.rgb / (1.0 + 0.55 * most) * most / (most + 0.32);      // strong at a plant's foot, soon gone: the night stays between them
   col += (alb * (0.45 + 3.9 * tipped) + 0.050 * tipped) * petalLight;      // lit by the flowers
-  col += uWaveCol * washAt(vP) * (0.03 + 0.30 * vT * vT) * (0.4 + patch_);
+  col += uWaveCol * washAt(vP) * (0.03 + 0.30 * up * up) * (0.4 + patch_);
   o = vec4(haze(col, vP), 1.0);
 }`,
   });

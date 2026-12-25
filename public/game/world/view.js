@@ -117,12 +117,13 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
   const aim = new THREE.Vector3();
   // Each song is watched from a slightly different place. As one ends the camera lifts and looks up after the
   // rising lights; while the drums rest it comes down again to where it will watch the next one from.
-  const lift = { v: 0, to: 0 }, stand = { x: 0, z: 0, yaw: 0 }, next = { x: 0, z: 0, yaw: 0 };
+  const lift = { v: 0, to: 0, at: -99 }, stand = { x: 0, z: 0, yaw: 0 }, next = { x: 0, z: 0, yaw: 0 };
   const PLACES = [[0, 0, 0], [0.70, 0.25, -0.060], [-0.70, 0.10, 0.060], [0.15, -0.20, -0.030], [-0.4, 0.35, 0.010]];
   let placed = -1;
   function moveCamera(t, s, dt) {
     if (placed !== song) { [next.x, next.z, next.yaw] = PLACES[song % PLACES.length]; if (placed < 0) Object.assign(stand, next); placed = song; }
-    lift.to = s.fading ? (t - leaving > 1.4 ? 1 : 0) :      // the camera waits to see the lights leave, then looks up after them
+    if (leaving) lift.at = leaving + 1.4;                   // the camera waits to see the lights leave, then looks up after them
+    lift.to = t > lift.at && t < lift.at + 3 ? 1 : s.fading ? 0 :
       s.rest && t < s.rest.to ? 0.55 * (1 - clamp01((t - s.rest.from) / (s.rest.to - s.rest.from))) : 0;
     lift.v += (lift.to - lift.v) * (1 - Math.exp(-dt * 0.75));
     const ease = 1 - Math.exp(-dt * 0.22);
@@ -178,22 +179,23 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
   };
   /**
    * A note's light leaves its plant and flies: most climb into the sky and brighten the aurora there in the
-   * player's colour, and now and then one goes to the old tree and lights some of its leaves: as often for a
+   * player's colour, and now and then one goes to the old tree and opens some of its flowers: as often for a
    * player of a few long notes as for one of many, so the tree is everyone's.
    */
   const sky_ = new Map();                           // colour → { at: where across the sky, v: how strongly it glows }
   const arrivals = [];                              // lights on their way: { when, go }
   const spot = new THREE.Vector3(), from_ = new THREE.Vector3();
+  let treeAt = -9;                                 // when anyone last did: its 48 places must last till their flowers shut
   const toldTree = new Map();                       // colour → when it last sent a light to the tree
   const flewAt = new Map();                         // colour → when it last sent any light up
   let playing = 0;
   const mote = (p, bright) => {
-    const s = standing(p), c = col(p.color), top = s.y + topOf(p) * 0.92, toTree = clock - (toldTree.get(p.color) ?? -9) > 4, chance = rng();
+    const s = standing(p), c = col(p.color), top = s.y + topOf(p) * 0.92, toTree = clock - (toldTree.get(p.color) ?? -9) > 4 && clock - treeAt > 0.55, chance = rng();
     if (clock - (flewAt.get(p.color) ?? -9) < 1.1 || (arrivals.length >= 6 && !toTree)) return;      // fast playing sends one light for a handful of notes, and a few in the sky are enough
     flewAt.set(p.color, clock);
     if (p.ambient) { if (playing >= 1) return; bright *= 0.45; }      // the meadow's own lights leave the sky to the players'
     let life = 4.0, slot = 0;
-    if (toTree) { toldTree.set(p.color, clock); slot = oldTree.bough(spot); life = 3.2 + 0.045 * Math.hypot(spot.x - s.x, spot.z - s.z); }
+    if (toTree) { toldTree.set(p.color, treeAt = clock); slot = oldTree.bough(spot); life = 3.2 + 0.045 * Math.hypot(spot.x - s.x, spot.z - s.z); }
     else spot.set(s.x * 1.7 + (rng() - 0.5) * 3, 9 + rng() * 2, s.z - 13 - rng() * 6);
     from_.set(s.x, top, s.z);
     comets.send(from_, spot, life, c, bright * 1.5 / (1 + (arrivals.length / 6) ** 1.5), clock, chance);   // a busy sky stays a quiet one
@@ -303,7 +305,7 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
       epoch = now;
       sparks.shift(by); comets.shift(by);
       for (const a of arrivals) a.when -= by;
-      toldTree.clear(); heat.clear(); flewAt.clear();
+      toldTree.clear(); treeAt = -9; heat.clear(); flewAt.clear();
       for (const e of oldTree.uniforms.uEmber.value) e.w -= by;
     }
     const t = clock = now - epoch;
@@ -402,7 +404,8 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
     const theirs = s.plants.filter(p => !p.ambient && p.alpha > 0.5);
     for (const p of s.plants) if (p.ambient) {
       const to = playing && p.z > 0.76 || theirs.some(q => ((q.x - p.x) * 5) ** 2 + ((q.z - p.z) * 1.6) ** 2 < 0.15) ? 1 : 0;
-      p.aside = (p.aside ?? 0) + (to - (p.aside ?? 0)) * (1 - Math.exp(-dt * 1.1));
+      p.aside ??= to;                               // one that comes up folded never shows
+      p.aside += (to - p.aside) * (1 - Math.exp(-dt * 1.1));
     }
     for (let i = s.plants.length - 1; i >= 0; i--) plantInto(s.plants[i], now, s, show);      // near ones first, for the same reason
     for (let i = 0; i < rows.length; i++) if (rows[i] && rows[i].kept !== now) rows[i] = null;

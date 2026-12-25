@@ -589,7 +589,8 @@ void main() {
   float turn = 0.78 + 0.44 * abs(dot(normalize(vN), normalize(vec3(0.5, 0.5, 0.7))));      // leaves differ a little; the clump is what is lit
   vec3 alb = mix(vec3(0.026, 0.046, 0.050), vec3(0.050, 0.070, 0.082), vK);
   vec3 c = crown(alb, vS, vLit, vP) * turn;
-  c += vF.rgb * (0.55 + 4.5 * vF.w * vF.w) + dot(vF.rgb, vec3(0.33)) * 2.6 * vF.w * vF.w * vF.w;            // a flower is palest at its heart
+  vec3 petal = max(vF.rgb, 0.0); float heart = sat(vF.w);      // on a petal smaller than a pixel these come from outside its edges
+  c += petal * (0.55 + 4.5 * heart * heart) + dot(petal, vec3(0.33)) * 2.6 * heart * heart * heart;            // a flower is palest at its heart
   o = vec4(haze(c, vP), 1.0);
 }`,
   });
@@ -597,7 +598,7 @@ void main() {
   for (const m of [new THREE.Mesh(wood, bark), new THREE.Mesh(hg, inside), new THREE.Mesh(lg, leaf)]) { m.frustumCulled = false; m.renderOrder = 4; group.add(m); }
   // where its leaves are, for things that fly to them or fall from them
   let turn = 0;
-  /** A bough for a light to fly to: where it lands goes in `out`, and its number (the uEmber that lights it) is returned. The clumps take turns, so a colour has long gone before its place is needed again. */
+  /** A bough for a light to fly to: where it lands goes in `out`, and its number (the uEmber that lights it) is returned. The clumps take turns, and view.js sends lights seldom enough that a place's flowers have shut before it is needed again. */
   const bough = out => { const i = turn * 5 % CLUMPS.length, slot = i * SLOTS + Math.floor(turn / CLUMPS.length) % SLOTS; turn++; out.copy(spots[slot]).add(foot); return slot; };
   const somewhere = out => out.copy(tips[Math.floor(rng() * tips.length)]).add(foot);
   return { group, bough, somewhere, uniforms };

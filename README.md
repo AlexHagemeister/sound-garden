@@ -192,7 +192,7 @@ Changes from the original:
   `public/vendor/three/`, MIT licence): the flat 2D ground, grass, hills, sky, aurora and plants described
   above are replaced by a lit scene of the same things. `game/main.js` adds the canvas it draws on and
   `?quality=high|low`, and `game/index.html` says where three.js is. A note's light flies on from its plant to
-  the aurora or the old tree, a chord change rolls over the land, and a song ends with the meadow going up as
+  the aurora or the old tree, where it opens a few small flowers of light, a chord change rolls over the land, and a song ends with the meadow going up as
   light. A new plant takes the roomiest of a few places near its player's patch, and a lane of open grass is left
   down to the lake; the meadow's own plants fold away where a player's stand. It arrives in light that climbs its stem
   and runs out through the grass, with motes of its colour winding up round it. A tall flower comes now and then with smaller ones between, and someone's first
