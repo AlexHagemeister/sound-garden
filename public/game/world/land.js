@@ -190,11 +190,11 @@ function createRange(shared, fine) {
     const s = 1 / Math.sqrt(nx * nx + 1 + nz * nz);
     pos[i * 3] = u * d; pos[i * 3 + 1] = h[i]; pos[i * 3 + 2] = EYE.z - d;
     nor[i * 3] = nx * s; nor[i * 3 + 1] = s; nor[i * 3 + 2] = nz * s;
-    seen[i] = -nx * u + nz - h[i] / d > -0.12 ? 1 : 0;               // which slopes look our way at all
+    seen[i] = -nx * u + nz - h[i] / d > -0.6 ? 1 : 0;                // leave out the slopes that look well away from us
     // is there a ridge between here and the light, and is this a hollow or a crest?
     let block = -1;
     for (let q = 1; q < 11; q++) { const go = q * (q + 3) * 0.75, x = Math.round(k + go / wide), y = Math.max(0, Math.round(j - go * 0.14 / deep)); if (x >= w) break; block = Math.max(block, (h[y * w + x] - h[i]) / go); }
-    lit[i * 2] = 1 - smooth(0.44, 0.62, block);
+    lit[i * 2] = 1 - smooth(0.47, 0.60, block);
     const o = Math.max(1, Math.round(9 / wide)), v = Math.max(1, Math.round(9 / deep));
     lit[i * 2 + 1] = h[i] - (h[j * w + Math.max(0, k - o)] + h[j * w + Math.min(w - 1, k + o)] + h[Math.max(0, j - v) * w + k] + h[Math.min(n - 1, j + v) * w + k]) / 4;
   }
@@ -223,11 +223,11 @@ void main() {
   vec3 n = normalize(vN), v = normalize(vP - uEye);
   float a = texture(uNoise, vec2(vP.x + vP.z * 0.3, vP.y * 1.3 - vP.z * 0.4) * 0.023).a - 0.5;       // a little roughness, no more: the shape does the talking
   n = normalize(n + vec3(a, 0.0, 0.0) * 0.22);
-  float lit = sat(dot(n, uKey) * 1.15) * vL.x, crest = smoothstep(-2.5, 3.5, vL.y);
+  float lit = smoothstep(0.08, 0.86, dot(n, uKey)) * vL.x, crest = smoothstep(-2.5, 3.5, vL.y);
   // snow lies high up, where it isn't too steep, and deepest in the hollows; the rest is bare rock
-  float snow = smoothstep(0.42, 0.60, n.y + a * 0.09 - vL.y * 0.016) * smoothstep(8.0, 36.0, vP.y + a * 8.0);
+  float snow = smoothstep(0.42, 0.60, n.y + a * 0.09 - vL.y * 0.014) * smoothstep(8.0, 36.0, vP.y + a * 8.0);
   vec3 alb = mix(vec3(0.022, 0.029, 0.042), vec3(0.135, 0.160, 0.200), snow);
-  vec3 c = alb * (MOONLIGHT * 3.0 * lit * (0.65 + 0.5 * crest) + vec3(0.12, 0.20, 0.36) * (0.15 + 0.35 * n.y) * (0.45 + 0.55 * crest));
+  vec3 c = alb * (MOONLIGHT * 2.3 * lit * (0.65 + 0.5 * crest) + vec3(0.12, 0.20, 0.36) * (0.15 + 0.35 * n.y) * (0.45 + 0.55 * crest));
   c += uWaveCol * washAt(vP) * 0.03;
   c = haze(c, vP);
   // the feet stand in mist, and so does all of the far range
@@ -370,15 +370,17 @@ export function createOldTree(shared, { rng, leaves = 8000 }) {
   const foot = new THREE.Vector3(-7.6, 0, EYE.z - 21); foot.y = landAt(foot.x, foot.z) - 0.15;
   const V = (x, y, z) => new THREE.Vector3(x, y, z);
   // ---- the wood: each limb is one bend that sets off the way its parent was going, so none crosses another ----
-  const p = [], nn = [], ix = [];
+  const p = [], nn = [], ix = []; let line = [];
   function limb(from, way, to, r0, r1, segs, sides, flare = 0) {
     const reach_ = from.distanceTo(to), bend = from.clone().addScaledVector(way, reach_ * 0.5), at = V(0, 0, 0), d = V(0, 0, 0), start = p.length / 3, twist = rng() * 6;
+    line = [];
     for (let i = 0; i <= segs; i++) {
       const t = i / segs, a = (1 - t) * (1 - t), b = 2 * t * (1 - t), c = t * t;
       at.set(a * from.x + b * bend.x + c * to.x, a * from.y + b * bend.y + c * to.y, a * from.z + b * bend.z + c * to.z);
       d.copy(bend).sub(from).multiplyScalar(1 - t).addScaledVector(V(0, 0, 0).copy(to).sub(bend), t).normalize();
       const gnarl = reach_ * 0.035 * Math.sin(Math.PI * t);
       at.x += gnarl * Math.sin(t * 9 + twist); at.z += gnarl * Math.cos(t * 7 + twist);
+      line.push(at.clone());
       const side = Math.abs(d.z) > 0.9 ? V(1, 0, 0) : V(d.y, -d.x, 0).normalize(), up = V(0, 0, 0).crossVectors(d, side).normalize();
       const w = (r0 + (r1 - r0) * t ** 0.8) * (1 + flare * Math.exp(-t * 7));
       for (let k = 0; k <= sides; k++) {
@@ -391,11 +393,11 @@ export function createOldTree(shared, { rng, leaves = 8000 }) {
     return d.clone();                                   // the way it was going when it ended
   }
   const middle = CLUMPS.map(([x, y, z]) => V(x, y, z)), under = i => middle[i].clone().add(V(0, -CLUMPS[i][3] * 0.42, 0));
-  const fork = V(0.17, 0.98, 0.02), high = V(0.34, 1.42, 0.00);          // the first limb goes off to the left, and the rest of the trunk parts higher up
-  const up0 = limb(V(0, 0, 0), V(-0.05, 1, 0).normalize(), fork, 0.235, 0.150, 16, 14, 1.0), up1 = limb(fork.clone().addScaledVector(up0, -0.22), up0, high, 0.166, 0.125, 9, 14);
-  for (const [root, up, knee, r, holds] of [[fork, up0, V(-0.50, 1.62, 0.02), 0.118, [0, 1, 6]], [high, up1, V(0.24, 2.05, 0.10), 0.085, [2, 5]], [high, up1, V(0.92, 1.86, -0.02), 0.100, [4, 3, 7]]]) {
-    const out = V(knee.x - root.x, 0, 0).multiplyScalar(1.1).add(up).normalize();
-    const way = limb(root.clone().addScaledVector(up, -0.09), out, knee, r * 1.12, r * 0.78, 9, 9);
+  const high = V(0.34, 1.42, 0), trunk = limb(V(0, 0, 0), V(-0.05, 1, 0).normalize(), high, 0.235, 0.125, 22, 14, 1.0);
+  const fork = line[14], up = line[15].clone().sub(line[13]).normalize();         // the first limb goes off to the left, and the trunk parts again higher up
+  for (const [root, going, knee, r, holds] of [[fork, up, V(-0.50, 1.62, 0.02), 0.112, [0, 1, 6]], [high, trunk, V(0.24, 2.05, 0.10), 0.085, [2, 5]], [high, trunk, V(0.92, 1.86, -0.02), 0.100, [4, 3, 7]]]) {
+    const out = V(knee.x - root.x, 0, 0).multiplyScalar(1.1).add(going).normalize();
+    const way = limb(root.clone().addScaledVector(going, -0.09), out, knee, r * 1.12, r * 0.78, 9, 9);
     for (const i of holds) {
       const end = under(i), on = limb(knee.clone().addScaledVector(way, -0.05), way, end, r * 0.70, r * 0.32, 9, 7);
       for (let k = 0; k < 6; k++) {                     // and inside the clump it breaks up into twigs
@@ -483,11 +485,11 @@ vec3 embers(vec3 p, float clump) {
     vec4 e = uEmber[i];
     float far = length(p - uSpot[i]), t = uTime - e.w - far * 1.1;
     if (t <= 0.0 || t > 400.0) continue;
-    float w = smoothstep(0.0, 1.4, t) * (exp(-t / 4.0) * exp(-far * far * 2.0) + 0.05 * exp(-t / 70.0) * uKeep);
+    float w = smoothstep(0.0, 1.4, t) * (exp(-t / 3.4) * exp(-far * far * 2.8) + 0.045 * exp(-t / 70.0) * uKeep);
     sum += e.rgb * w * w; all += w * w;
   }
   float w = sqrt(all);
-  return sum / (all + 1e-5) * w / (1.0 + 0.5 * w);
+  return sum / (all + 1e-5) * w / (1.0 + 0.5 * w) * (0.42 + 0.55 * uCrowd);      // with nobody here, the meadow's own notes light it only faintly
 }
 // How a clump takes the moon: its upper right edge is lit, and it is dark below and where it faces the rest of the crown.
 vec2 shape(vec3 n, vec3 p) {
