@@ -65,7 +65,7 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, wind = 1,
   const gauss = () => (rng() + rng() + rng() - 1.5) / 1.5;
 
   // ---- plants -------------------------------------------------------------------------
-  const drifts = Array.from({ length: 6 }, (_, i) => ({ x: (i + 0.2 + 0.6 * rng()) / 6, z: 0.15 + 0.75 * rng(), wide: 0.05 + 0.06 * rng(), deep: 0.10 + 0.16 * rng() }));
+  const drifts = Array.from({ length: 6 }, (_, i) => ({ x: (i + 0.2 + 0.6 * rng()) / 6, z: 0.12 + 0.58 * rng(), wide: 0.05 + 0.06 * rng(), deep: 0.10 + 0.16 * rng() }));
   function addPlant(type, { pid = null, color, x, z, pitch = 0.5, preGrown = false, loop = false, at }) {
     const now = at ?? performance.now() / 1000;
     const p = {
@@ -90,8 +90,8 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, wind = 1,
     // someone's first plant, or the first after a pause, carries their name for a moment
     const pl = pid != null ? players.get(pid) : null;
     if (pl && (type === 'bell' || type === 'daisy' || type === 'lily')) {     // a tall one now and then with smaller ones round it, so a bed has a shape and isn't a heap
-      if (now - (pl.tallAt ?? -99) > TALL_EVERY) { pl.tallAt = now; if (p.hT) p.hT *= 1.15; else p.h = Math.max(p.h, 0.20) * 1.35; if (p.size) p.size = Math.max(p.size, 0.9) * 1.5; }
-      else { const k = 0.45 + 0.35 * rng(); if (p.hT) p.hT *= k; else p.h *= k; if (p.size) p.size *= 0.65 + 0.35 * k; }
+      if (now - (pl.tallAt ?? -99) > TALL_EVERY) { pl.tallAt = now; if (p.hT) p.hT *= p.scale = 1.15; else p.h = Math.max(p.h, 0.20) * 1.35; if (p.size) p.size = Math.max(p.size, 0.9) * 1.5; }
+      else { const k = 0.45 + 0.35 * rng(); if (p.hT) p.hT *= p.scale = k; else p.h *= k; if (p.size) p.size *= 0.65 + 0.35 * k; }
     }
     if (pl && !loop) { if (now - (pl.grewAt ?? -99) > NAMED) pl.tag = { p, at: now }; pl.grewAt = now; }
     // keep the list sorted far → near
@@ -213,7 +213,7 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, wind = 1,
         pl.lily = addPlant('lily', { ...s, pid: pl.id, pitch: ev.y, at: now });
         pl.lily.held = true;
       } else if (ev.ph === 'm' && pl.lily) {
-        pl.lily.hT = 0.15 + 0.3 * ev.y;
+        pl.lily.hT = (0.15 + 0.3 * ev.y) * pl.lily.scale;
       } else if (ev.ph === 'e' && pl.lily) { pl.lily.held = false; pl.lily = null; }
     } else if (ev.inst === 'arp') {
       if (ev.ph === 's') {
@@ -339,7 +339,7 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, wind = 1,
     const held = [...players.values()].map(pl => ({
       pl,
       vine: pl.vine?.growing ? { tx: pl.vine.tx, speed: pl.vine.speed } : null,
-      lily: pl.lily?.held ? { hT: pl.lily.hT } : null,
+      lily: pl.lily?.held ? { hT: pl.lily.hT, scale: pl.lily.scale } : null,
     }));
     plants.length = 0;
     ripples.length = 0;

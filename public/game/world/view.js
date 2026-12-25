@@ -11,7 +11,7 @@ import { createLand, createLake, createTrees, createBanks, createOldTree, EMBERS
 import { createGrass, createFlorets } from './grass.js';
 import { createLightMap } from './lightmap.js';
 import { createPlants } from './plants.js';
-import { VINES, VINE_POINTS } from './limits.js';
+import { VINES, VINE_POINTS, ARRIVING } from './limits.js';
 import { createSparks, POLLEN, SEED, RISE, SPROUT, FLARE } from './sparks.js';
 import { createComets } from './comets.js';
 import { createBirds } from './birds.js';
@@ -149,6 +149,7 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
     }
   };
   const seed = p => {
+    if (p.aside > 0.5) return;                      // it is folded away
     const s = standing(p), c = col(p.color);
     sparks.throw_(SEED, s.x + (rng() - 0.5) * 0.12, s.y + lilyTall(p) + 0.16, s.z, (rng() - 0.5) * 0.10, 0.16 + rng() * 0.20, (rng() - 0.5) * 0.08, 3.5 + rng() * 3, c, 1.5, 0.030 + rng() * 0.030, clock);
   };
@@ -162,7 +163,7 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
   const arrive = (p, much) => {
     const h = heat.get(p.color) ?? { v: 0, at: clock };
     h.v *= Math.exp(-Math.max(0, clock - h.at) / 2.5); h.at = clock;
-    much /= 1 + 0.75 * h.v; h.v += much; heat.set(p.color, h);
+    much /= 1 + 0.75 * h.v; h.v += much; heat.set(p.color, h); p.much = Math.max(p.much ?? 0, much);
     const s = standing(p), c = col(p.color), tall = p.type === 'lily' ? p.hT * TALL * 1.12 + 0.3 : p.type === 'vine' ? 0.8 : topOf(p);
     const far = Math.max(1, (camera.position.z - s.z) / 4.2);          // further off it is made larger, so it is seen as well
     const big = (0.9 + 1.0 * Math.min(1, tall / 1.4)) * far, wide = 0.20 + 0.12 * big;
@@ -273,7 +274,7 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
     const up = p.type === 'vine' && !p.growing ? 1 : Math.min(1, age / 0.5);     // (letting go of a vine counts as its birth)
     light.pool(w.x, w.z, r * (0.8 + 0.2 * up), c, (glow * ember * (p.ambient ? 1 : 1.15) + 0.30 * S * ember + 0.35 * fresh) * left * up, 0.30 * left * up);
     // a player's plant comes up in light that runs out through the grass from its foot
-    if (!p.ambient && age < 3.2) light.pool(w.x, w.z, 0.35 + 2.5 * (1 - Math.exp(-age * 1.8)), c, 2.6 * (1 - age / 3.2) ** 2 * Math.min(1, age * 6) * left);
+    if (!p.ambient && age < ARRIVING) light.pool(w.x, w.z, 0.35 + 2.5 * (1 - Math.exp(-age * 1.8)), c, 2.6 * (p.much ?? 0) * (1 - age / ARRIVING) ** 2 * Math.min(1, age * 6) * left);
     light.shade(w.x, w.z, tall * up, wide * 1.5, 0.55 * left);
   }
 
@@ -345,7 +346,7 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
       if (!leaving) { leaving = now; song++; meteor(now); }
       const k = (now - leaving) / 2.6;
       for (const p of s.plants) {
-        if (p.type === 'tuft' || p.gone === song || k < p.seed) continue;
+        if (p.type === 'tuft' || p.gone === song || p.aside > 0.5 || k < p.seed) continue;
         p.gone = song;
         const w = standing(p), c = col(p.color), tall = topOf(p);
         const n = Math.min(34, Math.ceil(2600 / s.plants.length));

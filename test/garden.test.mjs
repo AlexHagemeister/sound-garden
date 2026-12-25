@@ -284,3 +284,21 @@ test("a player's name shows over their first plant and again after a pause, but 
   run(9); hit(false);
   assert.notEqual(shown, first, 'one after a pause does');
 });
+
+test('a held lily follows the finger and keeps its own size as it does', () => {
+  let lilies = [];
+  const view = { burst() {}, seed() {}, blown() {}, draw(s) { lilies = s.plants.filter(p => p.pid === 'p1'); } };
+  const garden = createGarden({ ctx: fakeCtx(), width: 1920, height: 1080, dpr: 1, canvas: fakeCanvas() }, { rng: seeded(), clearEvery: 0, view });
+  garden.addPlayer({ id: 'p1', name: 'Ada', color: '#ff8899', index: 0 }, 'choir');
+  let now = 0;
+  const hold = (ph, y) => { garden.event({ kind: 'hold', pid: 'p1', inst: 'choir', ph, x: 0.5, y, at: now }); now += 1 / 30; garden.update(now, 1 / 30); garden.draw(now); };
+  for (let i = 0; i < 4; i++) {
+    hold('s', 0.5);
+    const lily = lilies.reduce((a, b) => (b.born > a.born ? b : a)), tall = lily.hT;
+    hold('m', 0.5);
+    assert.ok(Math.abs(lily.hT - tall) < 1e-9, 'a finger that stays at its height changes nothing');
+    hold('m', 0.9);
+    assert.ok(lily.hT > tall, 'higher up, it grows taller');
+    hold('e', 0.9);
+  }
+});
