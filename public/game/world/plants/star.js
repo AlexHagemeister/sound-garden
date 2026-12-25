@@ -56,7 +56,7 @@ void form(inout Pt q) {
   float phi = aP.w * 1.2566 + (rnd(20.0 + k * 5.0 + aP.w) - 0.5) * 0.14;
   if (PART(4)) {      // a stamen between each pair of petals, tipped with light
   float a = phi + 0.628; vec3 o_ = vec3(cos(a), 0.0, sin(a)), sd = vec3(-o_.z, 0.0, o_.x);
-  q.p = c + R * ((o_ * (0.07 + 0.22 * position.y) + vec3(0.0, 0.08 + 0.22 * position.y, 0.0)) * size * sat(open) + sd * position.x * max(0.012 * size, 0.5 * px()) * (0.4 + position.y));
+  q.p = c + R * ((o_ * (0.07 + 0.22 * position.y) + vec3(0.0, 0.08 + 0.22 * position.y, 0.0)) * size * sat(open) + sd * position.x * max(0.011 * size, 0.5 * px()) * (0.25 + position.y));
   q.n = R * vec3(0.0, 1.0, 0.0); vM = vec4(4.0, 1.0 - bud, 0.0, 1.0); return;
   }
   // petals: a narrow foot, a full waist and a long point, folded to a keel down the middle and arched back
@@ -74,8 +74,8 @@ void surface(inout vec3 alb, inout vec3 emit, inout float thin, inout float glos
   float beat = 0.80 + 0.6 * uBeat, live = beat * vM.y, calm = live / (0.72 + 0.30 * live), own = step(vLit.y, 0.8);          // calm: as it arrives the hearts blaze, and the petals keep their colour. own: the meadow's are paler and dimmer, so they need more
   if (vM.x < 0.5) { alb = green(0.5); emit = ember(vCol, (0.04 + 0.85 * vM.z * vM.z * vM.z) * (0.3 + 0.7 * sat(dot(n, v))) * calm); gloss = 0.1; return; }      // the stem takes a little of its flowers' light
   if (vM.x < 1.5) { leafSurface(alb, thin, gloss, n); float x = abs(vUv.x * 2.0 - 1.0); alb *= 0.7; emit = ember(vCol, (0.015 + 0.05 * vUv.y + 0.18 * smoothstep(0.16, 0.0, x)) * calm); gloss = 0.1; return; }
-  if (vM.x > 3.5) { alb = vCol * 0.4; emit = mix(vCol, vec3(1.0, 0.80, 0.45), 0.6) * (0.3 + 2.6 * vUv.y * vUv.y) * beat * vM.y; return; }
-  if (vM.x > 2.5) { alb = vCol * 0.05; gloss = 0.0; float f = sat(dot(n, v)); emit = mix(vCol, vec3(1.0, 0.80, 0.42), 0.3 + 0.6 * f * f) * (0.7 + 3.6 * f * f * f) * beat * vM.y; return; }
+  if (vM.x > 3.5) { float t = sat(vUv.y); alb = vCol * 0.1; gloss = 0.0; emit = mix(vCol, vec3(1.0, 0.84, 0.55), 0.25 + 0.4 * t) * (1.5 + 2.6 * t * t) * live; return; }
+  if (vM.x > 2.5) { alb = vCol * 0.05; gloss = 0.0; float f = sat(dot(n, v)); emit = mix(vCol, vec3(1.0, 0.84, 0.55), 0.10 + 0.65 * f * f) * (2.2 + 2.8 * f * f) * live; return; }
   float x = abs(vUv.x * 2.0 - 1.0), t = vUv.y, tone = hash1(vWhich + 3.3);
   float soft = sat(1.4 - fwidth(vUv.x) * 8.0);
   float rib = smoothstep(0.13, 0.0, x), veins = smoothstep(0.6, 1.0, cos((x * 2.2 - t * 2.6) * 2.0 * PI)) * soft;
@@ -84,7 +84,7 @@ void surface(inout vec3 alb, inout vec3 emit, inout float thin, inout float glos
   // light wells up round the heart and runs out along the keel to the point; the two sides of the fold take it unequally,
   // so even from far off a star has five crisp rays
   float fold = smoothstep(0.30, 0.98, dot(n, normalize(vec3(-0.60, 0.55, 0.58)))), point_ = smoothstep(0.62, 1.0, t);
-  emit = ember(vCol, ((0.10 + 0.34 * fold + 0.30 * veins * (1.0 - t) + 1.8 * point_ * point_ * (1.0 - x) + 0.5 * smoothstep(0.86, 1.0, x)) * calm + (7.5 * exp(-t * 4.6) + 1.5 * rib * (1.0 - 0.4 * t)) * mix(calm, live, 0.5)) * (0.75 + 0.25 * tone) * (back ? 0.45 : 1.0));
+  emit = ember(vCol, ((0.10 + 0.34 * fold + 0.30 * veins * (1.0 - t) + 1.8 * point_ * point_ * (1.0 - x) + 0.5 * smoothstep(0.86, 1.0, x)) * calm + (7.5 * exp(-t * 4.6) + 1.5 * rib * (1.0 - 0.4 * t)) * mix(calm, live, 0.5)) * (0.90 + 0.30 * tone) * (back ? 0.45 : 1.0));
   alb *= 1.0 + 1.3 * own; emit *= 1.0 + 0.9 * own;
   emit /= 1.0 + 0.20 * max(emit.r, max(emit.g, emit.b));            // at its brightest it keeps its colour
 }`,

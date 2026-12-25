@@ -91,7 +91,7 @@ void surface(inout vec3 alb, inout vec3 emit, inout float thin, inout float glos
   // a drop: deep colour round its edge, and the light gathered low in it, as in dew with the moon behind
   float f = sat(1.0 - x * x - sq((t - 0.62) * 2.1));
   alb = vCol * 0.08; gloss = 0.0;
-  emit = ember(mix(vCol, vec3(1.0, 0.96, 0.88), 0.30 * f * f), (0.25 + 6.4 * f * f) * (0.75 + 0.4 * mz) * mix(calm, live, 0.5 * f));
+  emit = ember(mix(vCol, vec3(1.0, 0.96, 0.88), 0.30 * f * f), (0.85 + 5.8 * f * f) * (0.75 + 0.4 * mz) * mix(calm, live, 0.5 * f));
   emit /= 1.0 + 0.14 * max(emit.r, max(emit.g, emit.b));            // at its brightest it keeps its colour
 }`,
 };
