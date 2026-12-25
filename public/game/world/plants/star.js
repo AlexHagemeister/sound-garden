@@ -51,7 +51,7 @@ void form(inout Pt q) {
   mat3 R = stand(normalize(T + us * (0.75 + 0.55 * rnd(14.0 + k)) + (c - stem(g)) * 1.3 / H)) * rotY(rnd(16.0 + k) * 6.0);
   float bud = k > ${STARS}.0 - 1.5 ? 1.0 : 0.0;
   float t0 = 0.14 + 0.055 * k, open = pop((age - t0) / 0.42) * mix(1.0, 0.20, bud);
-  float size = iB.x * (k < 0.5 ? 1.12 : 0.74 + 0.26 * rnd(18.0 + k)) * mix(1.0, 0.62, bud) * ease((age - t0 + 0.15) / 0.3) * (1.0 + 0.05 * uPulse);
+  float size = iB.x * (k < 0.5 ? 1.12 : 0.74 + 0.26 * rnd(18.0 + k)) * mix(1.0, 0.62, bud) * ease((age - t0 + 0.24) / 0.3) * (1.0 + 0.05 * uPulse);
   if (PART(3)) { q.p = c + R * ((position * vec3(0.125, 0.085, 0.125) + vec3(0.0, 0.06, 0.0)) * size); q.n = R * position; vM = vec4(3.0, 1.0 - 0.6 * bud, 0.0, 1.0); return; }
   float phi = aP.w * 1.2566 + (rnd(20.0 + k * 5.0 + aP.w) - 0.5) * 0.14;
   if (PART(4)) {      // a stamen between each pair of petals, tipped with light

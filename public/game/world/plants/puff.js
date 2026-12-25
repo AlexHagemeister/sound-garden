@@ -104,13 +104,13 @@ void surface(inout vec3 alb, inout vec3 emit, inout float thin, inout float glos
   if (vM.x < 0.5) { alb = green(0.5 - 0.3 * mz); emit = ember(vCol, (0.04 + 0.95 * mz * mz * mz) * (0.25 + 0.75 * sat(dot(n, v))) * calm); gloss = 0.3; return; }      // a hollow stem lets the light run down it
   if (vM.x > 4.5) {
   vec2 e = clamp(vUv * vec2(2.0, 1.0) - vec2(1.0, 0.0), -1.0, 1.0); float f = sat(1.0 - 1.15 * dot(e, e));
-  alb = vCol * 0.1; gloss = 0.0; emit = ember(mix(vCol, vec3(1.0, 0.96, 0.88), 0.32 * f * f), (0.90 + 6.4 * f * f) * live); emit /= 1.0 + 0.14 * max(emit.r, max(emit.g, emit.b)); return;
+  alb = vCol * 0.1; gloss = 0.0; emit = ember(mix(vCol, vec3(1.0, 0.96, 0.88), 0.32 * f * f), (0.55 + 6.8 * f * f) * live); emit /= 1.0 + 0.14 * max(emit.r, max(emit.g, emit.b)); return;
   }
   if (vM.x > 3.5) { alb = green(0.3); emit = ember(vCol, (0.03 + 0.25 * uv.y * uv.y) * calm); thin = 0.8; return; }
   if (vM.x > 2.5) { alb = vCol * 0.05; gloss = 0.0; float f = sat(dot(n, v)); emit = ember(mix(vCol, vec3(1.0, 0.9, 0.7), 0.25 * f), (0.45 + 3.2 * f * f * f) * live); return; }
   alb = mix(vCol, vec3(1.0), 0.2) * 0.16; gloss = 0.03; thin = 0.8;
   float t = uv.y;
-  if (vM.x < 1.5) { emit = ember(vCol, (0.06 + 1.3 * exp(-t * 5.0) + 0.9 * t * t * t * t) * calm * mw); return; }      // threads, brighter at the heart and towards the light they carry
+  if (vM.x < 1.5) { emit = ember(vCol, (0.15 + 1.3 * exp(-t * 5.0) + 0.9 * t * t * t * t) * calm * mw); return; }      // threads, brighter at the heart and towards the light they carry
   emit = ember(vCol, (0.12 + 1.9 * (1.0 - t) * (1.0 - t)) * calm * mw);
 }`,
 };
