@@ -28,6 +28,7 @@ html.away[data-view="down"] #land {transform:translateY(var(--shore))}
 html.away[data-view="down"] #sky {transform:translateY(var(--tilt))}
 .aurora {left:-30%;width:160%;top:8%;height:58%;animation:drift 90s ease-in-out infinite alternate}
 .aurora + .aurora {animation-duration:70s;animation-direction:alternate-reverse}
+.aurora i {position:absolute;inset:0;opacity:.62;background:currentColor;-webkit-mask:var(--sheet) 0 0/100% 100%;mask:var(--sheet) 0 0/100% 100%}
 .mist {left:-40%;width:180%;height:22vmax;top:-10vmax;animation:drift 110s ease-in-out infinite alternate;
   background:radial-gradient(32% 42% at 30% 50%, rgba(120,155,205,.3), transparent), radial-gradient(38% 34% at 72% 56%, rgba(130,168,215,.36), transparent)}
 .sway {left:0;right:0;bottom:0;height:170px;transform-origin:50% 100%;animation:sway 18s ease-in-out infinite alternate}
@@ -45,18 +46,19 @@ html.away[data-view="down"] #sky {transform:translateY(var(--tilt))}
 html.away #pad, html.away #name {opacity:1}
 
 #top {position:absolute;top:var(--t);left:calc(var(--l) + 8px);right:calc(var(--r) + 14px);height:44px;display:flex;align-items:center;pointer-events:none}
-#name {opacity:0;transition:opacity .8s .1s;pointer-events:auto;display:flex;align-items:center;height:44px;max-width:62vw;padding:0 10px 0 30px;border:0;background:
+#name {opacity:0;transition:opacity .8s .1s;pointer-events:auto;display:flex;align-items:center;height:44px;max-width:46vw;padding:0 4px 0 30px;border:0;background:
     radial-gradient(circle at 16px 50%,#fff 0 2px,var(--me) 3px 5px, transparent 6px);color:inherit;font:650 16px/1 ui-rounded, system-ui, sans-serif;letter-spacing:.01em;
   white-space:nowrap;text-shadow:0 1px 6px rgba(4,10,30,.8);touch-action:manipulation}
 #name span {overflow:hidden;text-overflow:ellipsis;line-height:1.4}
 /* a pencil: this button renames you */
 #name::after {content:'';flex:none;width:14px;height:14px;margin-left:8px;opacity:.7;background: center/contain no-repeat
   url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23dfe8ff' stroke-width='1.5' stroke-linejoin='round'%3E%3Cpath d='M2.5 13.5l.8-3.300 7.700-7.700 2.5 2.5-7.700 7.700zM9.5 4l2.5 2.5'/%3E%3C/svg%3E") }
-#conn {margin-left:auto;font-size:13px;font-weight:600;color:#dfe8ff;text-align:right}
-#conn:not(:empty) {padding:5px 11px;border-radius:99px;background:rgba(8,18,44,.72)}
+/* trouble shows where people are looking: over the instrument, clear of the words along the top */
+#conn {position:absolute;top:190px;left:50%;transform:translateX(-50%);white-space:nowrap;font-size:14px;font-weight:600;color:#dfe8ff}
+#conn:not(:empty) {padding:8px 15px;border-radius:99px;background:rgba(8,18,44,.9)}
 @media (orientation: landscape) and (max-height: 520px) {
   #name {max-width:146px;margin-left:66px;padding-right:4px}
-  #conn {position:absolute;right:0;top:48px}
+  #conn {top:52px}
   .sway {height:110px}
 }
 
@@ -107,8 +109,8 @@ html.gone #hello {display:none}
     if (`${W}x${H}` === drawn || !W) return;
     drawn = `${W}x${H}`;
     root.style.setProperty('--H', `${H}px`);
-    root.style.setProperty('--tilt', `${H * (W > H ? -.56 : -.42)}px`);
-    root.style.setProperty('--shore', `${H * (W > H ? .24 : .285)}px`);  // looking down, it is just under the controls
+    root.style.setProperty('--tilt', `${H * (W > H ? -.56 : -.52)}px`);
+    root.style.setProperty('--shore', W > H ? `${H * .24}px` : 'calc(var(--t) + 146px)');  // looking down, it is just under the controls
     let seed = 7;
     const rnd = () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
     const f = n => Math.round(n * 10) / 10, svg = (w, h, body) => `<svg width="${f(w)}" height="${f(h)}">${body}</svg>`;
@@ -121,19 +123,28 @@ html.gone #hello {display:none}
       const x = rnd() * W, y = rnd() * H * .92, r = .35 + rnd() ** 4 * 1.25;
       stars += `<circle cx="${f(x)}" cy="${f(y)}" r="${f(r)}" opacity="${f(.3 + rnd() * .7)}"/>`;
     }
-    // aurora: curtains of light rising from a folded edge
-    const curtain = (id, n, c, at) => {
-      const w = W * 1.6, h = H * .58;
-      let out = `<defs>${grad(id, `0 ${c} 0,.55 ${c} .14,.9 ${c} .55,1 ${c} 0`)}</defs>`;
-      for (let i = 0; i < n; i++) {
-        const u = i / n, x = w * (at + u * .44), y = h * (.72 + .10 * Math.sin(u * 9) + .05 * Math.sin(u * 23)), l = h * (.35 + .34 * rnd());
-        out += `<rect x="${f(x)}" y="${f(y - l)}" width="${f(w * .44 / n * (1.6 + rnd() * 3))}" height="${f(l)}" fill="url(#${id})" opacity="${f((.1 + .34 * rnd()) * Math.sin(Math.PI * (u * .9 + .05)))}"/>`;
+    // aurora: a hanging sheet of light that folds over itself, brightest along its hem. Painted once, very small, and
+    // stretched, which is what makes it silky; used as a mask, so the second one always has the player's colour.
+    const curtain = (from, to, k, color) => {
+      const w = 260, h = 150, sum = new Float32Array(w * h), cv = Object.assign(document.createElement('canvas'), { width: w, height: h }), g = cv.getContext('2d');
+      for (let i = 0; i < 2600; i++) {
+        const u = i / 2600, wave = (f, more = 0) => Math.sin(u * f + k * f + more);
+        const x = w * (from + (to - from) * u + .04 * wave(15) + .016 * wave(37)), hem = h * (.8 + .09 * wave(6.5) + .035 * wave(17)), len = h * (.5 + .16 * wave(9) + .07 * wave(43));
+        const o = Math.sin(Math.PI * u) * (.35 + .65 * (.5 + .5 * wave(11, 2)) ** 2) * (.8 + .2 * wave(97));
+        for (let y = -9; y < len; y++) {
+          const t = y / len, at = x + y * .16, col = Math.floor(at), row = Math.round(hem - y), v = o * (y < 0 ? (1 + y / 9) ** 2 : Math.exp(-2.6 * t) * (1 - t));
+          if (row < 0 || row >= h || col < 1 || col > w - 3) continue;
+          for (const [d, k] of [[-1, .25], [0, .5], [1, .25]]) { sum[row * w + col + d] += v * k * (1 - at + col); sum[row * w + col + d + 1] += v * k * (at - col); }
+        }
       }
-      return `<div class="aurora">${svg(w, h, out)}</div>`;
+      const px = g.createImageData(w, h);
+      sum.forEach((v, i) => { px.data[i * 4 + 3] = 255 * (1 - Math.exp(-v * .1)); });
+      g.putImageData(px, 0, 0);
+      return `<div class="aurora"><i style="color:${color};--sheet:url(${cv.toDataURL()})"></i></div>`;
     };
     const maria = [[-.34, -.32, .46, .36], [.2, -.36, .42, .28], [-.5, .06, .4, .5], [.46, -.06, .3, .4], [-.16, .3, .36, .24], [.1, -.1, .5, .2]];
     $('#sky').innerHTML = svg(W, H, `<g fill="#e6eeff">${stars}</g>`)
-      + curtain('a1', 46, '#3fe0a6', .12) + curtain('a2', 34, 'var(--me)', .5)
+      + curtain(.08, .66, 1, '#2fcf96') + curtain(.5, .94, 2.3, 'var(--me)')
       + svg(W, H, `<defs>${glow('mg', '0 #dfeaff .8,.24 #b4cdff .36,.55 #7fa6ea .1,1 #7fa6ea 0')}${glow('md', '0 #fffef8,.8 #eef0ee,1 #d5deec')}${glow('mm', '.1 #93a3c0 .42,1 #93a3c0 0')}</defs>
           <g transform="translate(${f(W * .8)} ${f(H * .4)}) scale(${f(R)})"><circle r="4.6" fill="url(#mg)"/><circle r="1" fill="url(#md)"/>${maria.map(([x, y, a, b]) => `<ellipse cx="${x}" cy="${y}" rx="${a}" ry="${b}" fill="url(#mm)"/>`).join('')}</g>`);
 
@@ -142,7 +153,7 @@ html.gone #hello {display:none}
       let p = Array.from({ length: 6 }, (_, i) => (i % 2 ? .55 + rnd() * .45 : .2 + rnd() * .3)), r = .3;
       for (let k = 0; k < 5; k++, r *= .5) p = p.flatMap((v, i) => (i ? [(v + p[i - 1]) / 2 + (rnd() - .5) * r, v] : [v]));
       const line = `M${p.map((v, i) => `${f(-20 + (i / (p.length - 1)) * (W + 40))} ${f(base - h * v)}`).join('L')}`;
-      return `<path d="${line}V${base}H-20Z" fill="url(#${id})"/><path d="${line}V${base}H-20Z" fill="#060d26" opacity=".2" transform="translate(${f(h * .16)} ${f(base * .3)}) scale(1 .7)"/><g fill="none" stroke="url(#rim)"><path d="${line}" stroke-width="9" opacity=".1"/><path d="${line}" stroke-width=".9" opacity=".6"/></g>`;
+      return `<path d="${line}V${base}H-20Z" fill="url(#${id})"/><path d="${line}V${base}H-20Z" fill="#060d26" opacity=".2" transform="translate(${f(h * .16)} ${f(base * .3)}) scale(1 .7)"/><path d="${line}" fill="none" stroke="url(#rim)" stroke-width=".8" opacity=".16"/>`;
     };
     const m = Math.max(W, H);
     let firs = '';
@@ -168,7 +179,7 @@ html.gone #hello {display:none}
       rows += `<defs>${grad(`r${i}`, '0 currentColor .8,.6 currentColor .22,1 currentColor 0', `x2="0" y2="1" color="${tip}"`)}</defs><path fill="url(#r${i})" d="${blades(y, Math.round(W / (1.3 + 4 * t)), h, .8 + 2.4 * t, .24)}"/>`;
     }
     const top = m * .022;
-    $('#land').innerHTML = svg(W, H, `<defs><path id="fir" d="M0-100L7-76 4-77 13-52 8-54 18-28 11-30 23-4 3-6V0H-3V-6L-23-4-11-30-18-28-8-54-13-52-4-77-7-76Z"/>${grad('m1', '0 #1c2c58,.5 #263b6c,1 #4a6698')}${grad('m2', '0 #101c40,.4 #182850,1 #3d5887')}${grad('rim', '0 #a9c6ff .1,.75 #c9dcff .75,1 #a9c6ff .4', 'x2="1" y2="0"')}${grad('lk', '0 #4a679a 0,.45 #6f90c2,1 #95b2dc', 'x2="1" y2="0"')}${grad('gr', '0 #3c5685 0,.02 #344e78,.08 #17364d,.2 #0a232d,.5 #04131a')}</defs>
+    $('#land').innerHTML = svg(W, H, `<defs><path id="fir" d="M0-100L7-76 4-77 13-52 8-54 18-28 11-30 23-4 3-6V0H-3V-6L-23-4-11-30-18-28-8-54-13-52-4-77-7-76Z"/>${grad('m1', '0 #18264e,.5 #1f3160,1 #3a5383')}${grad('m2', '0 #0f1a3c,.4 #15244a,1 #2f4874')}${grad('rim', '0 #a9c6ff .1,.75 #c9dcff .75,1 #a9c6ff .4', 'x2="1" y2="0"')}${grad('lk', '0 #2f4775 0,.45 #45629a,1 #6985b6', 'x2="1" y2="0"')}${grad('gr', '0 #2a3f69 0,.02 #253a60,.08 #122c42,.2 #0a232d,.5 #04131a')}</defs>
         ${ridge(m * .15, 6, 'm1')}${ridge(m * .075, 8, 'm2')}<g fill="#0b1834">${firs}</g><path d="M${f(W * .3)} 5H${W + 20}V${f(top * 2)}H${f(W * .2)}Z" fill="url(#lk)"/><path d="${glints}" stroke="#f6faff" stroke-width="1" stroke-linecap="round" opacity=".7"/>
         <rect x="-20" y="${f(top * .7)}" width="${W + 40}" height="${f(H * 1.5)}" fill="url(#gr)"/><g transform="translate(0 ${f(top * 1.5)})">${rows}</g>`)
       + `<div class="mist"></div><div class="mist" style="animation-duration:80s;opacity:.6;top:${f(-m * .06)}px"></div>`;
@@ -242,6 +253,7 @@ function stir() {
 addEventListener('resize', () => setTimeout(stir, 200));  // the night was drawn again
 function tellPad() {
   if (!padHello || !me) return;
+  pad.contentDocument?.documentElement.style.setProperty('--who', `${$('name').offsetWidth}px`);  // the music line keeps clear of the name
   if (!sentInit) { sentInit = true; toPad({ t: 'init', player: me, phase: 'playing', piece }); }
   else toPad({ t: 'player', player: me });
 }
