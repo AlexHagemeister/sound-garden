@@ -95,9 +95,9 @@ uniform float uBeat;
 void surface(inout vec3 alb, inout vec3 emit, inout float thin, inout float gloss, inout vec3 n, vec3 v, bool back) {
   // on a sliver smaller than a pixel these can come out far past their ends, and would blaze: hold them in range
   vec2 uv = clamp(vUv, 0.0, 1.0); float my = clamp(vM.y, 0.0, 3.0), mz = sat(vM.z), mw = sat(vM.w);
-  float live = my * (0.80 + 0.6 * uBeat);
+  float live = my * (0.80 + 0.6 * uBeat), calm = live / (0.72 + 0.30 * live);       // as it arrives the lights blaze, and the rest keeps its colour
   vec3 deep = shadeOf(vCol);
-  if (vM.x < 0.5) { alb = mix(green(0.9), deep * 0.30, 0.8 * mz); emit = mix(green(1.0) * 2.0, deep, 0.35 + 0.65 * mz) * (0.09 + 0.36 * mz * mz) * (0.45 + 0.55 * sat(dot(n, v))) * live; gloss = 0.3; return; }      // a hollow stem lets the light run down it
+  if (vM.x < 0.5) { alb = mix(green(0.9), deep * 0.30, 0.8 * mz); emit = mix(green(1.0) * 2.0, deep, 0.35 + 0.65 * mz) * (0.09 + 0.36 * mz * mz) * (0.45 + 0.55 * sat(dot(n, v))) * calm; gloss = 0.3; return; }      // a hollow stem lets the light run down it
   if (vM.x > 4.5) {
   float f = sat(1.0 - dot(vUv * vec2(2.0, 1.0) - vec2(1.0, 0.0), vUv * vec2(2.0, 1.0) - vec2(1.0, 0.0)));
   alb = vCol * 0.1; gloss = 0.0; emit = mix(vCol, vec3(1.0, 0.96, 0.88), 0.30 * f * f) * (0.80 + 4.6 * f * f) * live; emit /= 1.0 + 0.14 * max(emit.r, max(emit.g, emit.b)); return;
@@ -106,7 +106,7 @@ void surface(inout vec3 alb, inout vec3 emit, inout float thin, inout float glos
   if (vM.x > 2.5) { alb = deep * 0.25; float f = sat(dot(n, v)); emit = mix(deep, vec3(1.0, 0.9, 0.7), 0.25 * f) * (0.15 + 0.9 * f * f) * live; return; }
   alb = mix(vCol, vec3(1.0), 0.35) * 0.30; gloss = 0.03; thin = 0.8;
   float t = uv.y;
-  if (vM.x < 1.5) { emit = deep * (0.10 + 0.55 * t * t * t) * live * mw; return; }              // threads, brighter towards the light they carry
-  emit = mix(vCol, vec3(1.0), 0.25) * (0.26 + 1.0 * (1.0 - t) * (1.0 - t) + 0.26 * t * t) * live * mw;
+  if (vM.x < 1.5) { emit = deep * (0.10 + 0.55 * t * t * t) * calm * mw; return; }              // threads, brighter towards the light they carry
+  emit = mix(vCol, vec3(1.0), 0.16) * (0.26 + 1.0 * (1.0 - t) * (1.0 - t) + 0.26 * t * t) * calm * mw;
 }`,
 };

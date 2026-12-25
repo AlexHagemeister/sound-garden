@@ -13,7 +13,7 @@ export default {
     const s = new Shape();
     // a trumpet in three pieces that overlap, each with only as many sides as it needs: a slim tube, a funnel, and a wide thin mouth
     const piece = (n, rows, t, k, last) => s.sheet(n, rows.length - 1, (u, v) => [0, 0, 0, 2, t, k, last, u, rows[Math.round(v * (rows.length - 1))]]);
-    const trumpet = (t, k, last) => { piece(10, [0, 0.16, 0.36], t, k, last); piece(20, [0.28, 0.48, 0.66], t, k, last); piece(34, [0.64, 0.76, 0.87, 0.95, 1], t, k, last); };
+    const trumpet = (t, k, last) => { piece(10, [0, 0.16, 0.36], t, k, last); piece(20, [0.28, 0.48, 0.66], t, k, last); piece(45, [0.64, 0.80, 0.93, 1], t, k, last); };
     s.tube(5, 62, 0);
     s.tube(3, 44, 0, 1);                 // the thinner one, wound round it
     for (let k = 0; k < LEAVES; k++) s.blade(4, LEAF, 1, (k * 3.1 + 2.6) / 80, k, 0);
@@ -115,6 +115,7 @@ void form(inout Pt q) {
   // three sizes of them, and they turn away from us by more or less, to one side and then the other: we look down some throats and along other tubes
   float kind = mod(aP.z + floor(rnd(91.0) * 3.0), 3.0), size = (last ? 0.150 : kind < 0.5 ? 0.158 : kind < 1.5 ? 0.108 : 0.078) * (0.92 + 0.16 * rnd(40.0 + aP.z)) * bud;
   float side = mod(aP.z, 2.0) * 2.0 - 1.0;
+  size = mix(max(size, 0.115 * bud), size, sat(open));               // even the smallest starts as a bud that can be seen
   float off = last ? 0.45 : 0.36 + 0.86 * rnd(41.0 + aP.z), way = 1.1 * rnd(60.0 + aP.z) - 0.35;
   if (last) side = rnd(90.0) < 0.5 ? -1.0 : 1.0;
   vec3 look = rotY(-iPos.w) * vec3(side * cos(way) * sin(off), sin(way) * sin(off), cos(off));
@@ -130,7 +131,7 @@ void form(inout Pt q) {
   if (v < 0.01) N = vec3(0.0, -1.0, 0.0);
   q.p = foot + R * P * size; q.n = R * N; // it flares as it opens, and settles as the tip climbs on, or in a few seconds once the vine is as long as it gets
   float fresh = last ? 0.0 : iB.y * sat(open) * exp(-max(iB.x - i - 6.0, 0.0) * 0.09 - max(age - 4.0, 0.0) * 0.6);
-  vM = vec4(2.0, (0.25 + 0.75 * sat(open)) * (0.82 + 0.36 * rnd(150.0 + aP.z)), fresh, 1.0);
+  vM = vec4(2.0, (0.45 + 0.55 * sat(open)) * (0.82 + 0.36 * rnd(150.0 + aP.z)), fresh, 1.0);
 }`,
   frag: LEAFY + /* glsl */`
 uniform float uBeat;
@@ -138,7 +139,7 @@ in float vHeld;
 void surface(inout vec3 alb, inout vec3 emit, inout float thin, inout float gloss, inout vec3 n, vec3 v, bool back) {
   vec3 deep = shadeOf(vCol);
   float beat = (0.75 + 0.7 * uBeat) * mix(1.0, 1.05 / max(vLit.x, 0.2), vHeld);      // a held note never dims, however long it is held
-  if (vM.x < 0.5) { alb = green(0.65); gloss = 0.05; emit = mix(green(1.0) * 2.0, deep, 0.7) * (0.17 + 0.40 * vM.z * vM.z) * (0.4 + 0.6 * sat(dot(n, v))) * beat * vM.y; n = normalize(n + v * 0.4); return; }       // brightest at the growing tip
+  if (vM.x < 0.5) { alb = green(0.65); gloss = 0.05; emit = mix(green(1.0) * 2.0, deep, 0.85) * (0.17 + 0.40 * vM.z * vM.z) * (0.4 + 0.6 * sat(dot(n, v))) * beat * vM.y; n = normalize(n + v * 0.4); return; }       // brightest at the growing tip
   if (vM.x < 1.5) {
   // the leaf: a pale rib and veins that sweep forward from it, the skin a little swollen between them; dull and dark beneath
   float x = abs(vUv.x * 2.0 - 1.0), s = sat((vUv.y * ${LEAF}.0 - 1.0) / ${LEAF - 1}.0), ph = s * 6.0 - x * 0.7, l = abs(fract(ph) - 0.5) * 2.0;
@@ -146,7 +147,7 @@ void surface(inout vec3 alb, inout vec3 emit, inout float thin, inout float glos
   float skin = texture(uNoise, vec2(vUv.x * 0.9, s) + vCol.rg).g;
   alb = green(0.40 + 0.45 * s) * (0.80 + 0.55 * skin) * (1.0 + 1.1 * rib + 0.55 * vein - 0.25 * l * l * seen) * (1.0 - 0.25 * smoothstep(0.85, 1.0, x));
   thin = 0.85; gloss = 0.08;
-  emit = mix(green(1.0) * 2.0, deep, 0.65) * (0.07 + 0.22 * max(rib, 0.6 * vein)) * (back ? 0.6 : 1.0) * beat * vM.y;      // the flowers' light in its veins
+  emit = mix(green(1.0) * 2.0, deep, 0.8) * (0.07 + 0.22 * max(rib, 0.6 * vein)) * (back ? 0.6 : 1.0) * beat * vM.y;      // the flowers' light in its veins
   if (back) { alb *= 0.55; thin = 0.20; gloss = 0.0; }
   n = normalize(n + v * (back ? 1.2 : 0.7));                             // seen edge on, the moon's rim would whiten the whole leaf
   return;
@@ -159,15 +160,15 @@ void surface(inout vec3 alb, inout vec3 emit, inout float thin, inout float glos
   float star = smoothstep(reach_ + 0.045 + soft, reach_ * 0.35, d) * (1.0 - 0.75 * sq(far_)), rib = smoothstep(0.022 + soft, 0.0, d);
   float veins = smoothstep(0.55, 1.0, cos((d * 9.0 - t * 1.4) * 2.0 * PI)) * sat(1.2 - soft * 9.0) * smoothstep(0.45, 0.75, t);
   float grain = texture(uNoise, vec2(vUv.x * 7.0, t * 0.45) + vCol.gb).g;
-  float limb = smoothstep(0.50, 0.80, t), throat = exp(-sq(t / 0.42)), far = smoothstep(0.70, 1.0, t);
+  float limb = smoothstep(0.50, 0.80, t), throat = exp(-sq(t / 0.38)), far = smoothstep(0.70, 1.0, t);
   vec3 rich = mix(deep, vCol * vCol / max(vCol.r, max(vCol.g, vCol.b)), 0.55);       // thin petals pass only their own colour, so it deepens
   alb = rich * mix(0.04, 0.19, limb) * (0.75 + 0.5 * grain) * (1.0 - 0.25 * veins);
   alb = mix(green(0.7), alb, smoothstep(0.02, 0.10, t));
   float fresh = sat(vM.z);
   thin = 0.75; gloss = 0.14;
   if (!gl_FrontFacing) {
-  float skin = (0.26 + 0.34 * far) * (0.55 + 0.90 * grain) * (1.0 - 0.30 * veins) * (0.45 + 0.55 * face_);
-  emit = rich * skin + vCol * (star * 0.42 + 0.30 * rib * limb) + mix(vCol, vec3(1.0, 0.92, 0.72), 0.50 * throat * throat) * 5.0 * throat;
+  float skin = (0.10 + 0.24 * far) * (0.55 + 0.90 * grain) * (1.0 - 0.30 * veins) * (0.45 + 0.55 * face_);
+  emit = rich * skin + vCol * (star * 0.34 + 0.34 * rib * limb) + mix(vCol, vec3(1.0, 0.92, 0.72), 0.55 * throat * throat) * 6.0 * throat;
   } else {
   // from outside, the tube is a small lantern and the folds are drawn in shadow
   float lamp = exp(-sq((t - 0.40) * 4.2));
@@ -175,7 +176,8 @@ void surface(inout vec3 alb, inout vec3 emit, inout float thin, inout float glos
   }
   float own = step(vLit.y, 0.8);                                     // the meadow's own are paler and dimmer, so they need more
   alb *= 1.0 + 1.3 * own;
-  emit = (1.55 + 0.7 * own) * (emit + vCol * 0.85 * smoothstep(0.945, 0.985, t)) * beat * vM.y * (1.0 + 2.2 * fresh);
+  float live = beat * vM.y, calm = live / (0.72 + 0.30 * live);       // as it opens the throat blazes, and the walls keep their colour
+  emit = (1.55 + 0.7 * own) * (emit + vCol * 0.90 * smoothstep(0.965, 0.995, t)) * mix(calm, live, throat) * (1.0 + 2.2 * fresh * (0.35 + 0.65 * throat));
   emit /= 1.0 + 0.24 * max(emit.r, max(emit.g, emit.b));               // at its brightest it keeps its colour
 }`,
 };

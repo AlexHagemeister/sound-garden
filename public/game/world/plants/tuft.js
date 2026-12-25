@@ -33,9 +33,10 @@ void form(inout Pt q) {
   look();
   H = H * 0.92 + 0.16;
   float k = aP.z, t0 = age - 0.025 * k, g = pop(t0 / 0.45);
-  if (PART(1)) {      // the blades: long, arching over on every side
+  if (PART(1)) {      // the blades: long, arching over to either side
   float gl = ease((age - 0.02 * k) / 0.45);
-  q = leafAt(position.x, position.y, k * 2.4 + seed * 9.0, H * (0.85 + 0.45 * rnd(20.0 + k)) * gl, max(0.0085, px() * 1.0) * (0.3 + 0.7 * gl), 0.80 + 0.15 * rnd(26.0 + k), 0.4);
+  q = leafAt(position.x, position.y, mod(k, 2.0) * PI + 1.3 * (rnd(28.0 + k) - 0.5), H * (0.85 + 0.45 * rnd(20.0 + k)) * gl, max(0.0085, px() * 1.0) * (0.3 + 0.7 * gl), 0.45 + 0.50 * rnd(26.0 + k), 0.4);
+  mat3 us = rotY(-iPos.w); q.p = us * q.p; q.n = us * q.n;
   vM = vec4(1.0, 1.0, 0.0, 0.2 + 0.8 * position.y); return;
   }
   if (PART(0)) {
@@ -54,16 +55,16 @@ void form(inout Pt q) {
   float a = j * 2.39996 + k;
   vec3 r = M * vec3(cos(a), 0.0, sin(a)), base = c + r * body * 0.7;
   if (PART(2)) {
-  float swell = sat(t0 * 4.0) * (0.55 + 0.45 * sat(fluff)) * (0.80 + 0.35 * own), len = max(0.046 * S * (0.45 + 0.55 * full), 2.6 * px()) * swell;
+  float swell = sat(t0 * 4.0) * (0.55 + 0.45 * sat(fluff)) * (0.80 + 0.35 * own), len = max(0.043 * S * (0.45 + 0.55 * full), 2.6 * px()) * swell;
   vec3 dir = nz(T + r * (0.20 + 0.60 * fluff));
-  q.p = base + dir * len * position.y + beside(base, dir) * position.x * max(0.0125 * S * (0.55 + 0.45 * full), 1.1 * px()) * swell;
+  q.p = base + dir * len * position.y + beside(base, dir) * position.x * max(0.0108 * S * (0.55 + 0.45 * full), 1.05 * px()) * swell;
   q.n = r; vM = vec4(2.0, sat(fluff), own, 1.0); return;
   }
   // bristles: fine, and only a few of them once they can't be drawn any finer
   vec3 hair = nz(T + r * (0.10 + 0.55 * fluff * (0.6 + 0.6 * own)) - vec3(0.0, 0.10, 0.0));
-  float thick = max(0.0006, px() * 0.42), keep = step(own, max(0.0028 / px(), 0.30));
+  float thick = max(0.0009, px() * 0.45), keep = step(own, max(0.0032 / px(), 0.40));
   q.p = base + (hair * 0.185 * S * (0.45 + 0.55 * full) * (0.7 + 0.5 * hash1(j + k * 3.0)) * sat(0.3 + fluff) * position.y + beside(base, hair) * position.x * thick) * keep; q.n = nz(r + hair);
-  vM = vec4(3.0, sat(fluff), clamp(0.0006 / thick, 0.40, 1.0), 1.0);
+  vM = vec4(3.0, sat(fluff), clamp(0.0009 / thick, 0.45, 1.0), 1.0);
 }`,
   frag: LEAFY + /* glsl */`
 uniform float uBeat;
@@ -71,17 +72,18 @@ void surface(inout vec3 alb, inout vec3 emit, inout float thin, inout float glos
   // on a sliver smaller than a pixel these can come out far past their ends, and would blaze: hold them in range
   vec2 uv = clamp(vUv, 0.0, 1.0); float my = clamp(vM.y, 0.0, 3.0), mz = sat(vM.z);
   float live = my * (0.80 + 0.6 * uBeat) * mix(1.0, 1.5, step(vLit.y, 0.8)), t = uv.y, x = abs(uv.x * 2.0 - 1.0);
+  float calm = live / (0.72 + 0.30 * live);                          // as it arrives the grains' hearts blaze, and the rest keeps its colour
   vec3 deep = shadeOf(vCol);
-  if (vM.x < 0.5) { alb = green(0.8); gloss = 0.08; emit = mix(green(1.0) * 2.0, deep, mz) * (0.08 + 0.34 * mz * mz * mz) * live; return; }
-  if (vM.x < 1.5) { alb = green(0.25 + 0.75 * t) * (1.0 + 0.6 * smoothstep(0.25, 0.0, x)); thin = 0.9; gloss = 0.05; emit = deep * (0.03 + 0.13 * t * t) * live; return; }
-  if (vM.x > 3.5) { alb = deep * 0.08; gloss = 0.0; emit = deep * (0.20 + 0.45 * sat(dot(n, v))) * live; return; }      // the glow between the grains
+  if (vM.x < 0.5) { alb = green(0.8); gloss = 0.08; emit = mix(green(1.0) * 2.0, deep, mz) * (0.08 + 0.34 * mz * mz * mz) * calm; return; }
+  if (vM.x < 1.5) { alb = green(0.25 + 0.75 * t) * (1.0 + 0.6 * smoothstep(0.25, 0.0, x)); thin = 0.9; gloss = 0.05; emit = deep * (0.03 + 0.13 * t * t) * calm; return; }
+  if (vM.x > 3.5) { alb = deep * 0.08; gloss = 0.0; emit = deep * (0.12 + 0.30 * sat(dot(n, v))) * calm; return; }      // the glow between the grains
   if (vM.x < 2.5) {       // a grain: clear colour with its light at the heart, dark round the edge so each one shows
   float f = sat(1.0 - x * x - sq((t - 0.55) * 1.9));
   alb = deep * 0.12; gloss = 0.0; thin = 0.3;
-  emit = mix(deep, mix(vCol, vec3(1.0, 0.96, 0.88), 0.30 * f), sat(f * 2.0)) * (0.16 + 3.6 * f * f) * (0.55 + 0.80 * mz) * live;
+  emit = mix(deep, mix(vCol, vec3(1.0, 0.96, 0.88), 0.12 * f * f), sat(f * 2.0)) * (0.08 + 2.7 * f * f) * (0.45 + 0.85 * mz) * mix(calm, live, 0.4 * f);
   emit /= 1.0 + 0.20 * max(emit.r, max(emit.g, emit.b)); return;            // at its brightest it keeps its colour
   }
   alb = mix(vCol, vec3(1.0), 0.12) * 0.12; thin = 1.0; gloss = 0.03;
-  emit = mix(vCol, vec3(1.0), 0.10) * (0.25 + 0.80 * (1.0 - t) * (1.0 - t)) * live * mz;
+  emit = mix(vCol, vec3(1.0), 0.10) * (0.35 + 1.0 * (1.0 - t) * (1.0 - t)) * calm * mz;
 }`,
 };

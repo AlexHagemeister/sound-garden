@@ -36,13 +36,14 @@ void form(inout Pt q) {
   vec3 us = rotY(-iPos.w) * vec3(0.0, 0.0, 1.0);
   if (PART(1)) {      // a leaf under each fork, and two lower down
   float at = k > ${STARS}.0 - 0.5 ? 0.30 + 0.09 * (k - ${STARS}.0) : fork(k < 0.5 ? 1.0 : k) - 0.01 - 0.10 * step(k, 0.5), gl = pop((age - 0.10 - 0.25 * at) / 0.45) * step(at, g * 1.1);
-  q = leafAt(position.x, position.y, k * 1.2566 + rnd(2.0) * 6.0 + 0.4, (0.15 + 0.07 * rnd(30.0 + k)) * (0.5 + 0.7 * H) * gl, max(0.020 * (0.6 + 0.6 * H), 1.3 * px()) * gl, 0.42 + 0.3 * rnd(36.0 + k), 0.45);
+  q = leafAt(position.x, position.y, k * 1.2566 + rnd(2.0) * 6.0 + 0.4, (0.15 + 0.07 * rnd(30.0 + k)) * (0.5 + 0.7 * H) * gl, max(0.020 * (0.6 + 0.6 * H), 1.3 * px()) * gl, 0.18 + 0.3 * rnd(36.0 + k), 0.45);
   q.p += stem(at); vM = vec4(1.0, 1.0, 0.8, 0.5 + 0.5 * position.y); return;
   }
   if (PART(0)) {
-  vec3 b = spray(k, aP.y * g);
-  q.n = stand(nz(spray(k, aP.y * g + 0.02) - b + vec3(0.0, 1e-4, 0.0))) * vec3(position.x, 0.0, position.z); q.p = b + q.n * max(0.0062 - 0.0030 * aP.y, 0.95 * px());
-  vM = vec4(0.0, 1.0, aP.y, 0.35 + 0.65 * aP.y); return;
+  float t = k < 0.5 ? aP.y : mix(fork(k) / 0.98 - 0.06, 1.0, aP.y);             // a branch is only drawn from its fork
+  vec3 b = spray(k, t * g);
+  q.n = stand(nz(spray(k, t * g + 0.02) - b + vec3(0.0, 1e-4, 0.0))) * vec3(position.x, 0.0, position.z); q.p = b + q.n * max(0.0066 - 0.0036 * t, 0.95 * px());
+  vM = vec4(0.0, 1.0, t, 0.35 + 0.65 * t); return;
   }
   vec3 c = spray(k, g), T = nz(c - spray(k, g - 0.06) + vec3(0.0, 1e-4, 0.0));
   // they look up and out, and a little towards us
@@ -69,10 +70,10 @@ void form(inout Pt q) {
 uniform float uBeat;
 flat in float vWhich;
 void surface(inout vec3 alb, inout vec3 emit, inout float thin, inout float gloss, inout vec3 n, vec3 v, bool back) {
-  float beat = 0.80 + 0.6 * uBeat, own = step(vLit.y, 0.8);          // the meadow's own are paler and dimmer, so they need more
+  float beat = 0.80 + 0.6 * uBeat, live = beat * vM.y, calm = live / (0.72 + 0.30 * live), own = step(vLit.y, 0.8);          // calm: as it arrives the hearts blaze, and the petals keep their colour. own: the meadow's are paler and dimmer, so they need more
   vec3 deep = shadeOf(vCol);
-  if (vM.x < 0.5) { alb = green(0.9); emit = mix(green(1.0) * 2.0, deep, 0.25 + 0.75 * vM.z) * (0.08 + 0.26 * vM.z * vM.z) * (0.5 + 0.5 * sat(dot(n, v))) * beat * vM.y; gloss = 0.1; return; }      // the stem takes a little of its flowers' light
-  if (vM.x < 1.5) { leafSurface(alb, thin, gloss, n); float x = abs(vUv.x * 2.0 - 1.0); emit = mix(green(1.0) * 2.0, deep, 0.55) * (0.07 + 0.16 * smoothstep(0.16, 0.0, x)) * beat * vM.y; gloss = 0.1; return; }
+  if (vM.x < 0.5) { alb = green(0.9); emit = mix(green(1.0) * 2.0, deep, 0.25 + 0.75 * vM.z) * (0.08 + 0.26 * vM.z * vM.z) * (0.5 + 0.5 * sat(dot(n, v))) * calm; gloss = 0.1; return; }      // the stem takes a little of its flowers' light
+  if (vM.x < 1.5) { leafSurface(alb, thin, gloss, n); float x = abs(vUv.x * 2.0 - 1.0); emit = mix(green(1.0) * 2.0, deep, 0.55) * (0.07 + 0.16 * smoothstep(0.16, 0.0, x)) * calm; gloss = 0.1; return; }
   if (vM.x > 3.5) { alb = vCol * 0.4; emit = mix(vCol, vec3(1.0, 0.80, 0.45), 0.6) * (0.3 + 2.6 * vUv.y * vUv.y) * beat * vM.y; return; }
   if (vM.x > 2.5) { alb = vCol * 0.05; gloss = 0.0; float f = sat(dot(n, v)); emit = mix(vCol, vec3(1.0, 0.80, 0.42), 0.3 + 0.6 * f * f) * (0.7 + 3.6 * f * f * f) * beat * vM.y; return; }
   float x = abs(vUv.x * 2.0 - 1.0), t = vUv.y, tone = hash1(vWhich + 3.3);
@@ -83,7 +84,7 @@ void surface(inout vec3 alb, inout vec3 emit, inout float thin, inout float glos
   // light wells up round the heart and runs out along the keel to the point; the two sides of the fold take it unequally,
   // so even from far off a star has five crisp rays
   float fold = smoothstep(0.30, 0.98, dot(n, normalize(vec3(-0.60, 0.55, 0.58)))), point_ = smoothstep(0.62, 1.0, t);
-  emit = mix(deep, vCol, 0.35 * (1.0 - t)) * (0.10 + 4.4 * exp(-t * 6.0) + 0.62 * fold + (1.5 * rib + 0.12 * veins) * (1.0 - 0.5 * t) + 1.1 * point_ * point_ * (1.0 - x)) * (0.75 + 0.25 * tone) * (back ? 0.45 : 1.0) * beat * vM.y;
+  emit = mix(deep, vCol, 0.35 * (1.0 - t)) * ((0.07 + 0.55 * fold + 0.12 * veins + 1.1 * point_ * point_ * (1.0 - x)) * calm + (4.6 * exp(-t * 5.0) + 1.5 * rib * (1.0 - 0.5 * t)) * mix(calm, live, 0.5)) * (0.75 + 0.25 * tone) * (back ? 0.45 : 1.0);
   alb *= 1.0 + 1.3 * own; emit *= 1.0 + 0.9 * own;
   emit /= 1.0 + 0.20 * max(emit.r, max(emit.g, emit.b));            // at its brightest it keeps its colour
 }`,
