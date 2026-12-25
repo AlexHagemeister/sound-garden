@@ -336,7 +336,11 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
     before = now;
     for (let i = arrivals.length - 1; i >= 0; i--) if (arrivals[i].when <= clock) arrivals.splice(i, 1)[0].go();
     let k = 0;
-    const put = (c, v, x) => { if (k < CURTAINS) { cu.uCurtain.value[k].set(c.r, c.g, c.b, v); cu.uCurtainAt.value[k++] = x; } };
+    const put = (c, v, x) => {
+      if (k >= CURTAINS) return;
+      const warm = clamp01((c.r - c.g) / c.r) * clamp01(2 * (c.g - c.b) / c.r);      // faint orange light on a dark sky looks brown, so it leans to rose
+      cu.uCurtain.value[k].set(c.r, c.g * (1 - warm), c.b + 0.5 * warm * c.r, v); cu.uCurtainAt.value[k++] = x;
+    };
     const holding = [...s.players.values()].filter(p => (p.aur ?? 0) > 0.01).sort((a, b) => b.aur - a.aur);
     const share = Math.min(1, 1.7 / Math.sqrt(holding.length || 1));
     for (const p of holding) put(col(p.color), p.aur * share, p.home);
