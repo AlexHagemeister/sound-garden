@@ -111,7 +111,7 @@ void main() {
   c = film(c * uExposure * uShow);
   c = mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, 1.10);
   c = mix(c * 12.92, 1.055 * pow(max(c, 0.0), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
-  float n = grain(gl_FragCoord.xy + fract(uTime * 7.13) * 311.0) + grain(gl_FragCoord.xy + fract(uTime * 5.7) * 173.0 + 57.0) - 1.0;
+  float n = grain(gl_FragCoord.xy + fract(floor(uTime * 12.0) * 0.713) * 311.0) + grain(gl_FragCoord.xy + fract(floor(uTime * 12.0) * 0.57) * 173.0 + 57.0) - 1.0;
   o = vec4(c + n * (1.1 / 255.0 + 0.010 * (1.0 - c) * smoothstep(0.0, 0.2, c)), 1.0);
 }`);
   let W = 0, H = 0;

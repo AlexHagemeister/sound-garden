@@ -127,8 +127,8 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
     for (const k in stand) stand[k] += (next[k] - stand[k]) * ease;
     if (held) { camera.position.fromArray(held.eye); aim.fromArray(held.at); }
     else {
-      camera.position.set(EYE.x + stand.x + 0.85 * Math.sin(t * 0.045) + 0.08 * Math.sin(t * 0.11), EYE.y + 0.30 * lift.v + 0.09 * Math.sin(t * 0.037 + 1), EYE.z + stand.z + 0.40 * Math.sin(t * 0.036 + 2) - 0.25 * lift.v);
-      const yaw = stand.yaw + 0.030 * Math.sin(t * 0.045 + 3.4), pitch = PITCH + 0.075 * lift.v + 0.006 * Math.sin(t * 0.03);
+      camera.position.set(EYE.x + stand.x + 0.60 * Math.sin(t * 0.032), EYE.y + 0.30 * lift.v + 0.09 * Math.sin(t * 0.037 + 1), EYE.z + stand.z + 0.35 * Math.sin(t * 0.027 + 2) - 0.25 * lift.v);
+      const yaw = stand.yaw + 0.022 * Math.sin(t * 0.032 + 3.4), pitch = PITCH + 0.075 * lift.v + 0.006 * Math.sin(t * 0.03);
       aim.set(camera.position.x + Math.sin(yaw), camera.position.y + pitch, camera.position.z - Math.cos(yaw));
     }
     camera.lookAt(aim);
@@ -139,10 +139,11 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
   // ---- things thrown (called by the garden as they happen) --------------------------------------------
   let clock = 0, epoch = 0, skyClock = rng() * 3000;
   const burst = (x, z, hex, many) => {
-    const p = place(x, z, at), c = col(hex);
+    const p = place(x, z, at), c = col(hex), far = Math.max(1, (camera.position.z - p.z) / 4.2);
+    sparks.throw_(FLARE, p.x, p.y + 0.16, p.z, 0, 0, 0, 0.9, c, 0.10 + 0.018 * many, (0.5 + 0.03 * many) * far, clock);
     for (let i = 0; i < many; i++) {
       const a = rng() * Math.PI * 2, out = 0.20 + rng() * 0.50, up = 0.6 + rng() * 1.1;
-      sparks.throw_(POLLEN, p.x, p.y + 0.18, p.z, Math.cos(a) * out, up, Math.sin(a) * out, 1.4 + rng() * 1.4, c, 2.0, 0.030 + rng() * 0.030, clock);
+      sparks.throw_(POLLEN, p.x, p.y + 0.18, p.z, Math.cos(a) * out, up, Math.sin(a) * out, 1.4 + rng() * 1.4, c, 2.0, (0.030 + rng() * 0.030) * far, clock);
     }
   };
   const seed = p => {
@@ -152,9 +153,14 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
   /**
    * A player's plant arrives: a bloom of light where it stands, and motes of its colour winding up round it as it
    * grows. This is how someone finds the plant their finger made, so it is the brightest thing in the meadow.
-   * `much` is less for a plant that only sounds again.
+   * `much` is less for a plant that only sounds again. Someone playing fast gets a gentler light for each note, so a
+   * full room stays a calm one.
    */
+  const heat = new Map();                           // colour → { v: how much of its light is about already, at }
   const arrive = (p, much) => {
+    const h = heat.get(p.color) ?? { v: 0, at: clock };
+    h.v *= Math.exp(-Math.max(0, clock - h.at) / 2.5); h.at = clock;
+    much /= 1 + 0.75 * h.v; h.v += much; heat.set(p.color, h);
     const s = standing(p), c = col(p.color), tall = p.type === 'lily' ? p.hT * TALL * 1.12 + 0.3 : p.type === 'vine' ? 0.8 : topOf(p);
     const far = Math.max(1, (camera.position.z - s.z) / 4.2);          // further off it is made larger, so it is seen as well
     const big = (0.9 + 1.0 * Math.min(1, tall / 1.4)) * far, wide = 0.20 + 0.12 * big;
@@ -231,6 +237,7 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
     if (!p.ambient && !p.arrived) { p.arrived = true; if (age < 1.5 && !s.fading) arrive(p, 1); }
     const fresh = Math.max(flash, clamp01(1 - age / 2.2));
     const ember = p.ambient ? 0.42 : 0.40 + 0.60 * Math.exp(-age * 0.35);
+    const grand = p.ambient ? 1 : 1.45;               // the drums' plants are small ones: a player's stand out from the meadow's
     let glow = 0.30, r = 0.7, wide = 0.10, tall = topOf(p);
     const put = (h, a, b, e, d) => plants.put(p.type, w.x, w.y - 0.012, w.z, w.turn, petal(p.color), p.seed * 0.999 + (p.ambient ? 1 : 0), h, age, left, flash, a, b, e, d);
     switch (p.type) {
@@ -239,9 +246,9 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
       case 'mushroom': put(0.09 + p.h * TALL * 1.45, p.cluster.length + 1, p.capW * TALL * 0.98, 0, 0); r = 0.55 + p.capW * TALL * 1.6; glow = 0.62; wide = p.capW * TALL; break;
       case 'lily': put(lilyTall(p), p.sing, 0, 0, 0); r = 0.9 + 0.5 * p.sing; glow = 0.22 + 0.60 * p.sing; wide = 0.13; break;
       case 'fern': put(p.L * TALL * 1.12, p.count / p.max, 0, 0, 0); r = 0.7; glow = 0.10 + 0.25 * (p.active ? 1 : 0); wide = 0.26; break;
-      case 'puff': put(0.12 + p.h * TALL * 2.8, p.r * TALL * 3.3, 0, 0, 0); r = 0.42; glow = 0.26; wide = 0.05; break;
-      case 'star': put(0.10 + p.h * TALL * 1.5, p.r * TALL * 1.75, 0, 0, 0); r = 0.42; glow = 0.24; wide = 0.06; break;
-      case 'tuft': put(0.20 + p.h * TALL * 2.4, 0, 0, 0, 0); r = 0.4; glow = 0.10; wide = 0.12; break;
+      case 'puff': put((0.12 + p.h * TALL * 2.8) * grand, p.r * TALL * 3.3 * grand, 0, 0, 0); r = 0.42; glow = 0.26; wide = 0.05; break;
+      case 'star': put((0.10 + p.h * TALL * 1.5) * grand, p.r * TALL * 1.75 * grand, 0, 0, 0); r = 0.42; glow = 0.24; wide = 0.06; break;
+      case 'tuft': put((0.20 + p.h * TALL * 2.4) * grand, 0, 0, 0, 0); r = 0.4; glow = 0.10; wide = 0.12; break;
       case 'vine': {
         const row = vineRow(p, w, now);
         if (row < 0) return;
@@ -283,7 +290,7 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
       epoch = now;
       sparks.shift(by); comets.shift(by);
       for (const a of arrivals) a.when -= by;
-      toldTree.clear();
+      toldTree.clear(); heat.clear();
       for (const e of oldTree.uniforms.uEmber.value) e.w -= by;
     }
     const t = clock = now - epoch;

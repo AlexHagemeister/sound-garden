@@ -170,12 +170,15 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, wind = 1,
       if (grown) light(grown, pl ? 1 : 0.55);
     } else if (ev.kind === 'drum') {
       notes += 0.5;
-      const s = spot(ev.pid);
+      const s = spot(ev.pid, 0.55);
       const d = ev.drum;
-      if (d === 'kick') { ripple(s.x, 0.7 + rng() * 0.3, s.color, 1); kick = 1; if (rng() < 0.25) addPlant('puff', { ...s, pid: ev.pid, at: now }); }
-      else if (d === 'snare' || d === 'clap') { burst(s.x, s.z, s.color, 18); if (rng() < 0.3) addPlant('star', { ...s, pid: ev.pid, at: now }); }
-      else if (d === 'lowtom' || d === 'hightom') { ripple(s.x, s.z, s.color, 0.5); if (rng() < 0.55) addPlant('puff', { ...s, pid: ev.pid, at: now }); }
-      else { burst(s.x, s.z, s.color, 7); if (rng() < 0.35) addPlant('tuft', { ...s, pid: ev.pid, at: now }); }
+      // a hit after a pause always grows something, so a player sees what they did; in a stream of hits only some do
+      const fresh = pl && !ev.loop && now - (pl.sown ?? -9) > 0.8;
+      const grow = (type, chance) => { if (rng() < chance || fresh) { addPlant(type, { ...s, pid: ev.pid, at: now }); if (pl) pl.sown = now; } };
+      if (d === 'kick') { ripple(s.x, s.z, s.color, 1); kick = 1; burst(s.x, s.z, s.color, 8); grow('puff', 0.25); }
+      else if (d === 'snare' || d === 'clap') { burst(s.x, s.z, s.color, 18); grow('star', 0.3); }
+      else if (d === 'lowtom' || d === 'hightom') { ripple(s.x, s.z, s.color, 0.5); burst(s.x, s.z, s.color, 8); grow('puff', 0.55); }
+      else { burst(s.x, s.z, s.color, 6); grow('tuft', 0.35); }
     } else if (ev.kind === 'hold' && pl) {
       hold(pl, ev, now);
     }
