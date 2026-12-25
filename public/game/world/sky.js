@@ -102,7 +102,7 @@ void main() {
   sum *= 0.62;
   float el = smoothstep(0.015, 0.10, d.y);
   float moonward = 1.0 - 0.55 * smoothstep(0.90, 1.0, dot(d, uMoonDir));   // washed out round the moon
-  o = vec4(0.0); vec3 lit = sum * el * moonward * (uGlow + 0.40 * (1.0 - exp(-held * 1.2)));
+  o = vec4(0.0); vec3 lit = sum * el * moonward * (uGlow + 0.28 * (1.0 - exp(-held * 1.2)));
   o = vec4(lit / (1.0 + 0.55 * max(lit.r, max(lit.g, lit.b))), 1.0);      // never so bright that its colour is lost
 }`,
   });
