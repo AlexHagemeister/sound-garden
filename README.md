@@ -174,7 +174,7 @@ Changes from the original:
   of fixed values and keeps its grid in step across tempo changes; `game/audio.js`
   gained `setTempo()` for the delay and bass lengths; `game/shared.js` no longer
   holds the tempo or key; `game/main.js` builds the song from the URL. The
-  progression's name shows in the screen's header and, via the beat message
+  progression's name shows in the screen's corner and, via the beat message
   (`prog`), on each phone's chord bar (`game/controller.html`).
 - Breath, the transition between songs. For a new song's first 4 bars the drum loops
   rest, so its chords and tempo can settle, then they come back on beat 1; live drum
@@ -194,7 +194,8 @@ Changes from the original:
   `?quality=high|low`, and `game/index.html` says where three.js is. A note's light flies on from its plant to
   the aurora or the old tree, a chord change rolls over the land, and a song ends with the meadow going up as
   light. A new plant takes the roomiest of a few places near its player's patch, and a lane of open grass is left
-  down to the lake. It arrives in a bloom of light with motes of its colour winding up round it, and someone's first
+  down to the lake; the meadow's own plants fold away where a player's stand. It arrives in light that climbs its stem
+  and runs out through the grass, with motes of its colour winding up round it, and someone's first
   plant, or the first after a pause, carries their name for a moment. The words are drawn by the new `game/words.js`.
 - It runs until you stop it, with no 90-second timer. The sky still warms from
   night to pre-dawn over the first 90 seconds, then stays.
