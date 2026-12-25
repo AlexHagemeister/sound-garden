@@ -23,7 +23,7 @@ export function createComets(shared, { max = 640 }) {
     transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
     vertexShader: GLSL + /* glsl */`
 in vec4 aFrom, aTo, aCol;           // where and when it left; where it is going and how long it takes; colour, chance
-uniform float uPxH; out vec3 vC; out vec2 vAt_; out float vSeed;
+uniform float uPxH; out vec3 vC; out vec2 vAt_; out float vSeed, vTip;
 vec3 way(float k) {
   float e = k * k * (1.6 - 0.6 * k), turn = k * 8.0 + aCol.a * 6.28;
   vec3 p = mix(aFrom.xyz, aTo.xyz, vec3(e * e, e, e * e));
@@ -32,7 +32,7 @@ vec3 way(float k) {
 }
 void main() {
   float k = (uTime - aFrom.w) / aTo.w, tail = 0.150 * smoothstep(0.0, 0.35, k);
-  if (k <= 0.0 || k >= 1.10) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vC = vec3(0.0); vAt_ = vec2(0.0); vSeed = 0.0; return; }
+  if (k <= 0.0 || k >= 1.10) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vC = vec3(0.0); vAt_ = vec2(0.0); vSeed = vTip = 0.0; return; }
   float here = clamp(k - position.x * tail, 0.0, 1.0);
   vec3 p = way(here), d = way(min(here + 0.004, 1.004)) - way(here - 0.004);
   vec4 v = viewMatrix * vec4(p, 1.0);
@@ -41,7 +41,9 @@ void main() {
   float pix = max(-v.z, 0.4) / (uPxH * projectionMatrix[1][1]);           // how big a pixel is out there
   float wide = 0.060 * (1.0 - 0.75 * position.x), least = pix * 2.2;
   v.xy += side * position.y * max(wide, least);
-  if (position.x == 0.0) v.xyz += normalize(dir + 1e-6) * max(wide, least); // a round nose
+  // the head is round: the ribbon starts one half width ahead of it, and vTip says how far back from there a point is
+  if (position.x == 0.0) { v.xy += normalize(dir.xy + 1e-6) * max(wide, least); vTip = 0.0; }
+  else vTip = 1.0 + length((viewMatrix * vec4(way(clamp(k, 0.0, 1.0)), 1.0)).xy - (viewMatrix * vec4(p, 1.0)).xy) / max(0.060, least);
   gl_Position = projectionMatrix * v;
   float fade = smoothstep(0.0, 0.04, k) * (1.0 - smoothstep(0.90, 1.0, here)) * (1.0 - smoothstep(1.0, 1.10, k));
   float thin = 1.0 - position.x;
@@ -50,13 +52,13 @@ void main() {
   vAt_ = vec2(position.x, position.y); vSeed = aCol.a * 57.0 + here * 34.0;
 }`,
     fragmentShader: /* glsl */`precision highp float;
-in vec3 vC; in vec2 vAt_; in float vSeed; out vec4 o;
+in vec3 vC; in vec2 vAt_; in float vSeed, vTip; out vec4 o;
 void main() {
   vec2 vAt = clamp(vAt_, vec2(0.0, -1.0), vec2(1.0));       // a sliver thinner than a pixel reads far outside its own edges
-  float r = abs(vAt.y), core = exp(-r * r * 14.0), halo = (1.0 - r) * (1.0 - r), nose = smoothstep(0.0, 0.02, vAt.x);
+  float r = min(length(vec2(vAt.y, clamp(1.0 - vTip, 0.0, 1.0))), 1.0), core = exp(-r * r * 14.0), halo = (1.0 - r) * (1.0 - r);
   float head = exp(-vAt.x * 11.0);
   float broken = mix(1.0, 0.35 + 0.65 * smoothstep(-0.5, 0.7, sin(vSeed) + 0.6 * sin(vSeed * 2.7 + 1.0)), smoothstep(0.08, 0.5, vAt.x));   // the tail comes apart into embers
-  o = vec4(vC * (core * (0.9 + 3.2 * head) + halo * 0.28) * nose * broken + vec3(1.0) * dot(vC, vec3(0.33)) * core * head * 1.6 * nose, 1.0);
+  o = vec4(vC * (core * (0.9 + 3.2 * head) + halo * 0.28) * broken + vec3(1.0) * dot(vC, vec3(0.33)) * core * head * 1.6, 1.0);
 }`,
   });
   const mesh = new THREE.Mesh(g, m);
