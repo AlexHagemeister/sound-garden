@@ -263,9 +263,9 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
         const end_ = p.pts.length - 1.5, tip = Math.max(0, p.growing ? end_ - 1 + Math.min(1, (p.acc ?? 0) / 0.008) : end_);
         w.tip = p.growing || w.tip == null ? tip : w.tip + (tip - w.tip) * 0.12;
         put(1, w.tip, lit, p.growing || p.bloomAt == null ? 0 : (now - p.bloomAt) / 1.6, row);
-        r = 0.8; glow = 0.22 + 0.35 * lit; wide = 0.08;
+        r = 1.0; glow = 0.34 + 0.40 * lit; wide = 0.08;
         const end = p.pts[p.pts.length - 1];
-        light.pool(w.x + (end[0] - p.x) * w.wide, w.z, 0.9, c, 0.40 * lit * left * Math.max(0.15, 1 - end[1] * 1.4));
+        light.pool(w.x + (end[0] - p.x) * w.wide, w.z, 0.9, c, 0.40 * lit * left * Math.max(0.35, 1 - end[1] * 1.4));
         break;
       }
     }
