@@ -59,9 +59,11 @@ html.away #pad, html.away #name {opacity:1}
 /* trouble shows where people are looking: over the instrument, clear of the words along the top */
 #conn {position:absolute;top:190px;left:50%;transform:translateX(-50%);white-space:nowrap;font-size:14px;font-weight:600;color:#dfe8ff}
 #conn:not(:empty) {padding:8px 15px;border-radius:99px;background:rgba(8,18,44,.9)}
+#conn.debug:not(:empty) {top:31px;left:30px;transform:none;padding:0;background:none;font-size:10px}
 @media (orientation: landscape) and (max-height: 520px) {
   #name {max-width:146px;margin-left:66px;padding-right:4px}
   #conn {top:52px}
+  #conn.debug:not(:empty) {left:96px}
   .sway {height:110px}
   #dusk {--words:38px}
 }
@@ -107,7 +109,7 @@ html.gone #hello {display:none}
   const stops = list => list.split(',').map(v => v.split(' ')).map(([o, c, a = 1]) => `<stop offset="${o}" style="stop-color:${c};stop-opacity:${a}"/>`).join('');
   const grad = (id, list, more = 'x2="0" y2="1"') => `<linearGradient id="${id}" x1="0" y1="0" ${more}>${stops(list)}</linearGradient>`;
   const glow = (id, list, more = '') => `<radialGradient id="${id}" ${more}>${stops(list)}</radialGradient>`;
-  let drawn = '';
+  let drawn = '', aurora = '';
   function draw() {
     const W = innerWidth, H = innerHeight;
     if (`${W}x${H}` === drawn || !W) return;
@@ -148,7 +150,7 @@ html.gone #hello {display:none}
     };
     const maria = [[-.34, -.32, .46, .36], [.2, -.36, .42, .28], [-.5, .06, .4, .5], [.46, -.06, .3, .4], [-.16, .3, .36, .24], [.1, -.1, .5, .2]];
     $('#sky').innerHTML = svg(W, H, `<g fill="#e6eeff">${stars}</g>`)
-      + curtain(.08, .66, 1, '#2fcf96') + curtain(.46, .92, 2.6, 'var(--me)')
+      + (aurora ||= curtain(.08, .66, 1, '#2fcf96') + curtain(.46, .92, 2.6, 'var(--me)'))  // the same at any size
       + svg(W, H, `<defs>${glow('mg', '0 #dfeaff .8,.24 #b4cdff .36,.55 #7fa6ea .1,1 #7fa6ea 0')}${glow('md', '0 #fffef8,.8 #eef0ee,1 #d5deec')}${glow('mm', '.1 #93a3c0 .42,1 #93a3c0 0')}</defs>
           <g transform="translate(${f(W * .8)} ${f(H * .4)}) scale(${f(R)})"><circle r="4.6" fill="url(#mg)"/><circle r="1" fill="url(#md)"/>${maria.map(([x, y, a, b]) => `<ellipse cx="${x}" cy="${y}" rx="${a}" ry="${b}" fill="url(#mm)"/>`).join('')}</g>`);
 
@@ -255,9 +257,12 @@ function stir() {
   }, 6000);
 }
 addEventListener('resize', () => setTimeout(stir, 200));  // the night was drawn again
+// the music line keeps clear of the name, whose width changes as the phone turns
+const makeRoom = () => pad.contentDocument?.documentElement.style.setProperty('--who', `${$('name').offsetWidth}px`);
+addEventListener('resize', makeRoom);
 function tellPad() {
   if (!padHello || !me) return;
-  pad.contentDocument?.documentElement.style.setProperty('--who', `${$('name').offsetWidth}px`);  // the music line keeps clear of the name
+  makeRoom();
   if (!sentInit) { sentInit = true; toPad({ t: 'init', player: me, phase: 'playing', piece }); }
   else toPad({ t: 'player', player: me });
 }
@@ -277,9 +282,10 @@ addEventListener('message', ev => {
 // Beats arrive ahead of time (the game schedules its music ahead). Light each
 // one when its sound plays, not when the message lands.
 const clock = serverClock(m => net(m), { onSilent: () => connect() });
-// /play?debug shows a beat readout top right: beats in, beats passed to the dots,
+// /play?debug shows a beat readout, small, under the name: beats in, beats passed to the dots,
 // the last hold (ms) and this phone's clock offset from the server (ms).
 const DEBUG = new URLSearchParams(location.search).has('debug');
+$('conn').classList.toggle('debug', DEBUG);
 let dbg = { recv: 0, sent: 0, due: null };
 const showDbg = () => { if (DEBUG) $('conn').textContent = `in ${dbg.recv} out ${dbg.sent} hold ${dbg.due == null ? '-' : Math.round(dbg.due)} off ${clock.offset == null ? '-' : Math.round(clock.offset)}`; };
 function fromPiece(d) {
