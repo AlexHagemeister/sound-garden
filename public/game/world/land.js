@@ -143,10 +143,11 @@ function wear(h, w, n, cell, steps, bite, least, soften) {
     area.fill(cell * cell);
     for (let k = end - 1; k >= 0; k--) { const i = order[k]; if (to[i] !== i) area[to[i]] += area[i]; }
     for (let k = 0; k < end; k++) { const i = order[k], r = to[i]; if (r !== i) { const f = bite * Math.max(0, Math.sqrt(area[i]) - least) * far[i]; h[i] = (h[i] + f * h[r]) / (1 + f); } }
-    if (soften) for (let y = 1; y < n - 1; y++) for (let i = y * w + 1; i < y * w + w - 1; i++) h[i] += soften * (h[i - 1] + h[i + 1] + h[i - w] + h[i + w] - 4 * h[i]);
+    for (let y = 1; y < n - 1; y++) for (let i = y * w + 1; i < y * w + w - 1; i++) h[i] += soften * (h[i - 1] + h[i + 1] + h[i - w] + h[i + w] - 4 * h[i]);
   }
 }
 
+/** The mountains' heights on a grid of w by n: the ridgelines with slopes falling away from them, then rain; if `fine`, once more on a grid twice as close. */
 function heights(w, n, fine) {
   const lines = ridgelines(), cell = 2 * FAN.u * FAN.mid / (w - 1);
   let h = new Float32Array(w * n);
