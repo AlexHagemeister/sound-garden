@@ -1,14 +1,13 @@
 // The ground: the meadow underfoot, the valley beyond it, and the hills and mountains behind.
 import * as THREE from 'three';
-import { GLSL, EYE, ground, fbm2 } from './common.js';
+import { GLSL, EYE, ground, noise2, fbm2 } from './common.js';
 
 const smooth = (a, b, v) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
-const ridge = (x, y) => { let s = 0, a = 0.5; for (let i = 0; i < 5; i++) { const n = 1 - Math.abs(2 * fbm2(x, y, 2) / 0.75 - 1); s += a * n * n; x = x * 2.1 + 5.2; y = y * 2.1 + 1.3; a *= 0.5; } return s; };
 
 export const WATER = -3.75;
 /** 1 in the middle of the lake, which lies under the moon, falling to 0 well past its shores. */
 const lakeAt = (x, d) => Math.exp(-(((x - d * 0.30) / (d * 0.27 + 4)) ** 2)) * (1 - smooth(165, 200, d)) * smooth(44, 60, d);
-/** The whole land's height, hills and all. */
+/** The land's height, as far as the last hills. */
 export function landAt(x, z) {
   const d = Math.hypot(x, EYE.z - z);
   let h = ground(x, z);
@@ -19,7 +18,7 @@ export function landAt(x, z) {
     h += near * (fbm2(x * 0.018 + 3.1, z * 0.018 + 8.2) * 25 - 2.6 + 3.0 * Math.sin(x * 0.024 + 2.2));
     h -= smooth(0.10, 0.5, lake) * 1.3;
     h += smooth(172, 240, d) * (fbm2(x * 0.009 + 1.7, z * 0.010) * 46 - 7);
-    h += smooth(235, 400, d) * (ridge(x * 0.0036 + 0.4, z * 0.0024 + 2.6) * 100 - 20 - 16 * Math.exp(-(((x - 130) / 120) ** 2)));
+    h -= smooth(236, 300, d) * 40;                       // and there it ends, below the feet of the mountains (createRange)
   }
   return h;
 }
@@ -28,7 +27,7 @@ export function createLand(shared, { rows = 230, cols = 240 } = {}) {
   const pos = new Float32Array(rows * cols * 3), nor = new Float32Array(rows * cols * 3);
   const idx = new Uint32Array((rows - 1) * (cols - 1) * 6);
   for (let j = 0, n = 0; j < rows; j++) {
-    const d = 0.6 * (640 / 0.6) ** (j / (rows - 1));
+    const d = 0.6 * (320 / 0.6) ** (j / (rows - 1));
     for (let i = 0; i < cols; i++, n += 3) {
       const u = (i / (cols - 1) - 0.5) * 2, x = u * (4 + d * 1.3), z = EYE.z - d;
       const e = Math.max(0.05, d * 0.012), h = landAt(x, z);
@@ -50,25 +49,10 @@ export function createLand(shared, { rows = 230, cols = 240 } = {}) {
     vertexShader: /* glsl */`out vec3 vP, vN; void main() { vP = position; vN = normal; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`,
     fragmentShader: GLSL + /* glsl */`
 in vec3 vP, vN; out vec4 o;
-// how high the rock stands out at a place on a far slope: great ribs, broken into smaller ones
-float crag(vec2 q) {
-  vec2 w = (texture(uNoise, q * 0.0043 + 0.37).rg - 0.5) * 26.0;            // bends the ribs, so none runs straight
-  float a = texture(uNoise, (q + w) * vec2(0.0070, 0.0021)).r, b = texture(uNoise, (q + w * 0.6) * vec2(0.0170, 0.0062)).g, c = texture(uNoise, (q + w * 0.4) * vec2(0.047, 0.021)).b;
-  float ra = 1.0 - abs(2.0 * a - 1.0), rb = 1.0 - abs(2.0 * b - 1.0), rc = 1.0 - abs(2.0 * c - 1.0);
-  return ra * ra * 1.3 + ra * rb * 0.55 + rb * rc * 0.13;
-}
 void main() {
   float d = length(vP - uEye);
   vec3 n = normalize(vN);
-  float far = smoothstep(205.0, 260.0, d), rock = 0.0;
-  if (far > 0.0) {
-    vec2 q = vec2(vP.x + vP.y * 0.35, vP.y * 1.25 - vP.z * 0.55);          // along the slope and up it: these faces all look our way
-    float e = 1.8;
-    rock = crag(q);
-    float gx = (crag(q + vec2(e, 0.0)) - rock) / e, gy = (crag(q + vec2(0.0, e)) - rock) / e;
-    n = normalize(n - far * 9.0 * (gx * vec3(1.0, 0.0, 0.0) + gy * vec3(0.0, 0.75, -0.45)));
-  }
-  float wood = smoothstep(46.0, 80.0, d) * (1.0 - far);            // treetops, too far off to be trees
+  float wood = smoothstep(46.0, 80.0, d);            // treetops, too far off to be trees
   vec2 turned = mat2(0.80, 0.60, -0.60, 0.80) * vP.xz;              // small patterns repeat, and from far off that reads as cloth: larger ones, set askew
   float a = texture(uNoise, vP.xz * 0.035).r, b = mix(texture(uNoise, vP.xz * 0.37).g, texture(uNoise, turned * 0.053).g, smoothstep(24.0, 60.0, d)), c2 = texture(uNoise, vP.xz * 0.0071 + 0.3).b;
   n = normalize(n + vec3(b - 0.5, 0.0, a - 0.5) * 0.5);
@@ -76,8 +60,6 @@ void main() {
   alb = mix(alb, vec3(0.012, 0.026, 0.024) * (0.6 + c2), smoothstep(40.0, 90.0, d));       // woods on the hills
   float tops = texture(uNoise, turned * vec2(0.047, 0.031)).b * 0.55 + texture(uNoise, vP.xz * vec2(0.021, 0.013) + 0.6).a * 0.45;
   alb *= mix(1.0, 0.25 + 1.7 * smoothstep(0.35, 0.75, tops), wood);
-  float snow = smoothstep(0.42, 0.86, n.y + 0.30 * (rock - 0.8)) * smoothstep(16.0, 52.0, vP.y + 14.0 * a);
-  alb = mix(alb, mix(vec3(0.024, 0.031, 0.044), vec3(0.082, 0.100, 0.130), snow), far);      // bare rock, and snow where it can lie
   vec4 glow = glowAt(vP);
   float moon = pow(sat(dot(n, uMoonDir) * 0.6 + 0.4), 2.0);
   float graze = pow(1.0 - sat(dot(n, normalize(uEye - vP))), 3.0);
@@ -92,7 +74,173 @@ void main() {
   const mesh = new THREE.Mesh(g, m);
   mesh.frustumCulled = false;
   mesh.renderOrder = 10;
+  mesh.add(...createRange(shared, cols > 150));
   return mesh;
+}
+
+// ---- the mountains -------------------------------------------------------------------------------------
+// They are laid out by hand, as ridgelines, and then worn down by water, which is what cuts real spurs and
+// gullies. Everything is in a fan in front of the eye: `u` is how far across the picture (x over distance), so a
+// peak stays where it was put, and `d` is how far off.
+const FAN = { u: 0.86, d0: 256, d1: 486, mid: 390 };
+// each peak: across, distance, height, and its spurs, each by where it runs to: metres across, metres towards us
+const PEAKS = [
+  [-0.80, 420, 66, [[-40, 90], [50, 100]]],
+  [-0.565, 432, 72, [[-70, 80], [-4, 130], [62, 84]]],
+  [-0.405, 418, 66, [[-34, 110], [36, 118], [82, 44]]],
+  [-0.205, 408, 55, [[-56, 78], [6, 112]]],
+  [-0.118, 392, 57, [[-30, 108], [30, 116], [80, 58]]],
+  [0.092, 400, 62, [[-84, 56], [-36, 112], [18, 112]]],
+  [0.238, 402, 75, [[-78, 74], [-34, 128], [18, 134], [70, 112], [118, 50]]],
+  [0.505, 416, 46, [[-52, 72], [6, 104]]],
+  [0.620, 388, 67, [[-86, 60], [-40, 112], [14, 122]]],
+  [0.82, 390, 78, [[-50, 100], [10, 120]]],
+];
+const SADDLES = [50, 58, 40, 46, 36, 50, 38, 42, 60];     // how low the crest dips between each peak and the next
+
+/** The ridgelines as short straight pieces: x, d, height at one end, then the other. */
+function ridgelines() {
+  const out = [];
+  const line = (x0, d0, h0, x1, d1, h1, n, wander, bend, seed) => {
+    let px = x0, pd = d0, ph = h0;
+    const l = Math.hypot(x1 - x0, d1 - d0), ax = (x1 - x0) / l, ad = (d1 - d0) / l;
+    for (let i = 1; i <= n; i++) {
+      const t = i / n, free = t < 1 ? 1 : 0, off = (noise2(seed + i * 1.7, seed * 3.1) - 0.5) * wander * free;
+      const x = x0 + (x1 - x0) * t - ad * off, d = d0 + (d1 - d0) * t + ax * off;
+      const h = h1 + (h0 - h1) * (1 - t) ** bend + (noise2(seed * 1.3, seed + i * 2.3) - 0.42) * 15 * free;
+      out.push(px, pd, ph, x, d, h); px = x; pd = d; ph = h;
+    }
+  };
+  PEAKS.forEach(([u, d, h, spurs], i) => {
+    const x = u * FAN.mid;
+    spurs.forEach(([dx, dd], k) => line(x, d, h, x + dx, d - dd, -6, 5, 26, 1.6, i * 7.3 + k * 3.7 + 1));
+    if (i === PEAKS.length - 1) return;
+    const [u2, d2, h2] = PEAKS[i + 1], x2 = u2 * FAN.mid, m = 0.5 + 0.12 * Math.sin(i * 2.1), hm = SADDLES[i];
+    const mx = x + (x2 - x) * m, md = d + (d2 - d) * m + 14 * Math.sin(i * 1.9 + 1);
+    line(x, d, h, mx, md, hm, 4, 9, 1.5, i * 5.1 + 40);
+    line(x2, d2, h2, mx, md, hm, 4, 9, 1.5, i * 5.1 + 60);
+  });
+  return new Float32Array(out);
+}
+
+/** Rain on the heights `h` for a while: each place drains to its lowest neighbour, and is cut down by the water it carries. */
+function wear(h, w, n, cell, steps, bite, least, soften) {
+  const N = w * n, to = new Int32Array(N), far = new Float32Array(N), first = new Int32Array(N + 1), from = new Int32Array(N), order = new Int32Array(N), area = new Float32Array(N), next = new Int32Array(N);
+  const near = [[-1, 0, 1], [1, 0, 1], [0, -1, 1], [0, 1, 1], [-1, -1, 1.414], [1, -1, 1.414], [-1, 1, 1.414], [1, 1, 1.414]].map(([a, b, l]) => [b * w + a, 1 / (l * cell)]);
+  for (let s = 0; s < steps; s++) {
+    first.fill(0);
+    for (let i = 0; i < N; i++) {
+      const x = i % w; let best = 0; to[i] = i;
+      if (i >= w && i < N - w && x && x < w - 1) for (let k = 0; k < 8; k++) { const q = (h[i] - h[i + near[k][0]]) * near[k][1]; if (q > best) { best = q; to[i] = i + near[k][0]; far[i] = near[k][1]; } }
+      first[to[i] + 1]++;
+    }
+    for (let i = 0; i < N; i++) first[i + 1] += first[i];
+    next.set(first.subarray(0, N));
+    for (let i = 0; i < N; i++) from[next[to[i]]++] = i;
+    let end = 0;                                        // from the outlets up, so what a place drains to always comes before it
+    for (let i = 0; i < N; i++) if (to[i] === i) order[end++] = i;
+    for (let at = 0; at < end; at++) { const i = order[at]; for (let k = first[i]; k < first[i + 1]; k++) if (from[k] !== i) order[end++] = from[k]; }
+    area.fill(cell * cell);
+    for (let k = end - 1; k >= 0; k--) { const i = order[k]; if (to[i] !== i) area[to[i]] += area[i]; }
+    for (let k = 0; k < end; k++) { const i = order[k], r = to[i]; if (r !== i) { const f = bite * Math.max(0, Math.sqrt(area[i]) - least) * far[i]; h[i] = (h[i] + f * h[r]) / (1 + f); } }
+    for (let y = 1; y < n - 1; y++) for (let i = y * w + 1; i < y * w + w - 1; i++) h[i] += soften * (h[i - 1] + h[i + 1] + h[i - w] + h[i + w] - 4 * h[i]);
+  }
+}
+
+/** The mountains' heights on a grid of w by n: the ridgelines with slopes falling away from them, then rain; if `fine`, once more on a grid twice as close. */
+function heights(w, n, fine) {
+  const lines = ridgelines(), cell = 2 * FAN.u * FAN.mid / (w - 1);
+  let h = new Float32Array(w * n);
+  for (let j = 0; j < n; j++) for (let i = 0; i < w; i++) {
+    const x0 = (i / (w - 1) * 2 - 1) * FAN.u * FAN.mid, d0 = FAN.d0 + (FAN.d1 - FAN.d0) * j / (n - 1);
+    const x = x0 + (fbm2(x0 * 0.021 + 5, d0 * 0.021, 3) - 0.44) * 24, d = d0 + (fbm2(x0 * 0.021 + 31, d0 * 0.021 + 7, 3) - 0.44) * 24;
+    let top = -40;
+    for (let k = 0; k < lines.length; k += 6) {
+      const ax = lines[k], ad = lines[k + 1], bx = lines[k + 3] - ax, bd = lines[k + 4] - ad;
+      const t = Math.max(0, Math.min(1, ((x - ax) * bx + (d - ad) * bd) / (bx * bx + bd * bd)));
+      const ex = x - ax - bx * t, ed = d - ad - bd * t, r = Math.sqrt(ex * ex + ed * ed), v = lines[k + 2] + (lines[k + 5] - lines[k + 2]) * t - r * 1.12 + 6 / (1 + r * 0.3);
+      if (v > top) top = v;
+    }
+    top = top > -8 ? top : -8 - 8 * (1 - Math.exp((top + 8) / 16));                 // the slopes run out into the valley floor
+    h[j * w + i] = top + (fbm2(x0 * 0.04, d0 * 0.04 + 3, 4) - 0.47) * 13 * smooth(-12, 30, top);
+  }
+  wear(h, w, n, cell, 12, 0.030, 6, 0.012);
+  if (fine) {
+    const W = w * 2 - 1, M = n * 2 - 1, H = new Float32Array(W * M);
+    for (let j = 0; j < M; j++) for (let i = 0; i < W; i++) {
+      const a = (j >> 1) * w + (i >> 1), b = a + (i & 1), c = a + (j & 1) * w, e = c + (i & 1);
+      H[j * W + i] = (h[a] + h[b] + h[c] + h[e]) / 4 + ((noise2(i * 0.31, j * 0.31) - 0.5) * 1.8 + (noise2(i * 0.13 + 9, j * 0.13) - 0.5) * 2.6) * smooth(-6, 40, h[a]);
+    }
+    h = H; w = W; n = M;
+    wear(h, w, n, cell / 2, 6, 0.040, 3, 0.022);
+  }
+  return { h, w, n };
+}
+
+// Where the mountains' light comes from: the moon's side, but from in front of them. By the real moon, which
+// stands behind, every face that looks our way would be dark.
+const KEY = new THREE.Vector3(0.85, 0.45, 0.12).normalize();
+/** The mountains, and a paler range beyond, which is the same one turned round and seen through more air. */
+function createRange(shared, fine) {
+  const { h, w, n } = heights(fine ? 281 : 141, fine ? 104 : 52, fine);
+  const pos = new Float32Array(w * n * 3), nor = new Float32Array(w * n * 3), lit = new Float32Array(w * n * 2), seen = new Uint8Array(w * n);
+  const deep = (FAN.d1 - FAN.d0) / (n - 1), wide = 2 * FAN.u * FAN.mid / (w - 1);
+  for (let j = 0, i = 0; j < n; j++) for (let k = 0; k < w; k++, i++) {
+    const d = FAN.d0 + deep * j, u = (k / (w - 1) * 2 - 1) * FAN.u, l = k ? i - 1 : i, r = k < w - 1 ? i + 1 : i, a = j ? i - w : i, b = j < n - 1 ? i + w : i;
+    let nx = -(h[r] - h[l]) / ((r - l) * wide), nz = (h[b] - h[a]) / ((b - a) / w * deep);
+    const s = 1 / Math.sqrt(nx * nx + 1 + nz * nz);
+    pos[i * 3] = u * d; pos[i * 3 + 1] = h[i]; pos[i * 3 + 2] = EYE.z - d;
+    nor[i * 3] = nx * s; nor[i * 3 + 1] = s; nor[i * 3 + 2] = nz * s;
+    seen[i] = -nx * u + nz - h[i] / d > -0.6 ? 1 : 0;                // leave out the slopes that look well away from us
+    // is there a ridge between here and the light, and is this a hollow or a crest?
+    let block = -1;
+    for (let q = 1; q < 11; q++) { const go = q * (q + 3) * 0.75, x = Math.round(k + go / wide), y = Math.max(0, Math.round(j - go * 0.14 / deep)); if (x >= w) break; block = Math.max(block, (h[y * w + x] - h[i]) / go); }
+    lit[i * 2] = 1 - smooth(0.47, 0.60, block);
+    const o = Math.max(1, Math.round(9 / wide)), v = Math.max(1, Math.round(9 / deep));
+    lit[i * 2 + 1] = h[i] - (h[j * w + Math.max(0, k - o)] + h[j * w + Math.min(w - 1, k + o)] + h[Math.max(0, j - v) * w + k] + h[Math.min(n - 1, j + v) * w + k]) / 4;
+  }
+  const at = [new THREE.BufferAttribute(pos, 3), new THREE.BufferAttribute(nor, 3), new THREE.BufferAttribute(lit, 2)];
+  return [[1, 0], [3, 1]].map(([step, back]) => {
+    const ix = new Uint32Array(Math.floor((w - 1) / step) * Math.floor((n - 1) / step) * 6);
+    let c = 0;
+    for (let j = 0; j + step < n; j += step) for (let k = 0; k + step < w; k += step) {
+      const p = j * w + k, q = p + step, r = p + w * step, s = r + step;
+      if (seen[p] | seen[q] | seen[r] | seen[s]) { ix[c] = p; ix[c + 1] = q; ix[c + 2] = r; ix[c + 3] = q; ix[c + 4] = s; ix[c + 5] = r; c += 6; }
+    }
+    const g = new THREE.BufferGeometry();
+    ['position', 'normal', 'aLit'].forEach((name, i) => g.setAttribute(name, at[i]));
+    g.setIndex(new THREE.BufferAttribute(ix.slice(0, c), 1));
+    const m = new THREE.ShaderMaterial({
+      glslVersion: THREE.GLSL3, side: THREE.DoubleSide, uniforms: { ...shared, uBack: { value: back }, uKey: { value: KEY } },
+      vertexShader: /* glsl */`uniform float uBack; in vec2 aLit; out vec3 vP, vN; out vec2 vL;
+void main() {
+  vP = position; vN = normal; vL = aLit;
+  if (uBack > 0.5) { vP = vec3(60.0 - vP.x * 1.7, vP.y * 1.25, vP.z * 1.2 - 200.0); vN = normalize(vN * vec3(-0.75, 1.0, 1.0)); vL.x = 1.0; }
+  gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0);
+}`,
+      fragmentShader: GLSL + /* glsl */`
+in vec3 vP, vN; in vec2 vL; out vec4 o; uniform float uBack; uniform vec3 uKey;
+void main() {
+  vec3 n = normalize(vN), v = normalize(vP - uEye);
+  float a = texture(uNoise, vec2(vP.x + vP.z * 0.3, vP.y * 1.3 - vP.z * 0.4) * 0.023).a - 0.5;       // a little roughness, no more: the shape does the talking
+  n = normalize(n + vec3(a, 0.0, 0.0) * 0.22);
+  float lit = smoothstep(0.08, 0.86, dot(n, uKey)) * vL.x, crest = smoothstep(-2.5, 3.5, vL.y);
+  // snow lies high up, where it isn't too steep, and deepest in the hollows; the rest is bare rock
+  float snow = smoothstep(0.42, 0.60, n.y + a * 0.09 - vL.y * 0.014) * smoothstep(8.0, 36.0, vP.y + a * 8.0);
+  vec3 alb = mix(vec3(0.022, 0.029, 0.042), vec3(0.135, 0.160, 0.200), snow);
+  vec3 c = alb * (MOONLIGHT * 2.3 * lit * (0.65 + 0.5 * crest) + vec3(0.12, 0.20, 0.36) * (0.15 + 0.35 * n.y) * (0.45 + 0.55 * crest));
+  c += uWaveCol * washAt(vP) * 0.03;
+  c = haze(c, vP);
+  // the feet stand in mist, and so does all of the far range
+  vec3 mist = air(normalize(vec3(v.x, 0.03, v.z))) * 0.80;
+  o = vec4(mix(c, mist, max(smoothstep(46.0, 2.0, vP.y + a * 10.0) * 0.85, uBack * 0.45)), 1.0);
+}`,
+    });
+    const mesh = new THREE.Mesh(g, m);
+    mesh.frustumCulled = false;
+    mesh.renderOrder = 12 + back;
+    return mesh;
+  });
 }
 
 /** The lake: still enough to hold the sky, with the moon broken up along it. */
@@ -214,40 +362,51 @@ void main() {
   return mesh;
 }
 
-/** One old tree, leaning, on the meadow's left: bare enough to see the sky through, with small pale leaves. */
+/** One old tree, leaning, on the meadow's left: a few great limbs, each holding up rounded clumps of leaves. */
 export const EMBERS = 48;
+// the clumps, by hand, so that the crown has a shape: middle (from the foot, in metres) and size
+const CLUMPS = [[-1.24, 2.40, 0.10, 0.60], [-0.74, 3.10, -0.15, 0.64], [0.16, 3.52, 0.00, 0.70], [1.04, 3.26, -0.10, 0.64], [1.66, 2.62, 0.10, 0.62], [0.20, 2.80, 0.50, 0.60], [-0.40, 2.62, -0.60, 0.56], [0.98, 2.56, 0.30, 0.46]];
+const SLOTS = EMBERS / CLUMPS.length;                  // how many notes a clump can hold at once
 export function createOldTree(shared, { rng, leaves = 8000 }) {
   const foot = new THREE.Vector3(-7.6, 0, EYE.z - 21); foot.y = landAt(foot.x, foot.z) - 0.15;
-  const p = [], nn = [], al = [], ix = [], tips = [];
   const V = (x, y, z) => new THREE.Vector3(x, y, z);
-  function limb(from, dir, len, r, depth) {
-    const segs = depth < 2 ? 12 : depth < 4 ? 7 : 4, sides = depth < 2 ? 9 : depth < 4 ? 5 : 3;
-    let at = from.clone(), d = dir.clone();
-    const wob = V(rng() - 0.5, (rng() - 0.5) * 0.4, rng() - 0.5).multiplyScalar(0.55), start = p.length / 3, kids = [];
+  // ---- the wood: each limb is one bend that sets off the way its parent was going, so none crosses another ----
+  const p = [], nn = [], ix = []; let line = [];
+  function limb(from, way, to, r0, r1, segs, sides, flare = 0) {
+    const reach_ = from.distanceTo(to), bend = from.clone().addScaledVector(way, reach_ * 0.5), at = V(0, 0, 0), d = V(0, 0, 0), start = p.length / 3, twist = rng() * 6;
+    line = [];
     for (let i = 0; i <= segs; i++) {
-      const t = i / segs, w = r * (1 - 0.48 * t) * (depth ? 1 : 1 + 1.1 * Math.exp(-t * 9));
-      const side = V(d.y, -d.x, 0.001).normalize(), up = V(0, 0, 0).crossVectors(d, side);
+      const t = i / segs, a = (1 - t) * (1 - t), b = 2 * t * (1 - t), c = t * t;
+      at.set(a * from.x + b * bend.x + c * to.x, a * from.y + b * bend.y + c * to.y, a * from.z + b * bend.z + c * to.z);
+      d.copy(bend).sub(from).multiplyScalar(1 - t).addScaledVector(V(0, 0, 0).copy(to).sub(bend), t).normalize();
+      const gnarl = reach_ * 0.035 * Math.sin(Math.PI * t);
+      at.x += gnarl * Math.sin(t * 9 + twist); at.z += gnarl * Math.cos(t * 7 + twist);
+      line.push(at.clone());
+      const side = Math.abs(d.z) > 0.9 ? V(1, 0, 0) : V(d.y, -d.x, 0).normalize(), up = V(0, 0, 0).crossVectors(d, side).normalize();
+      const w = (r0 + (r1 - r0) * t ** 0.8) * (1 + flare * Math.exp(-t * 7));
       for (let k = 0; k <= sides; k++) {
-        const a = k / sides * Math.PI * 2, knot = 1 + (depth < 2 ? 0.16 * Math.sin(a * 3 + t * 9) + 0.08 * Math.sin(a * 7 - t * 23) : 0);
-        const n = side.clone().multiplyScalar(Math.cos(a)).addScaledVector(up, Math.sin(a));
-        p.push(at.x + n.x * w * knot, at.y + n.y * w * knot, at.z + n.z * w * knot); nn.push(n.x, n.y, n.z); al.push(at.y);
+        const g = k / sides * Math.PI * 2, knot = 1 + (sides > 6 ? 0.10 * Math.sin(g * 3 + t * 4 + twist) + 0.05 * Math.sin(g * 7 - t * 9) + flare * 0.16 * Math.exp(-t * 7) * Math.sin(g * 5 + 1) : 0);
+        const n = side.clone().multiplyScalar(Math.cos(g)).addScaledVector(up, Math.sin(g));
+        p.push(at.x + n.x * w * knot, at.y + n.y * w * knot, at.z + n.z * w * knot); nn.push(n.x, n.y, n.z);
       }
-      if (i > segs * 0.35 && depth < 6) kids.push([at.clone(), d.clone(), t, w]);
-      if (depth > 3) tips.push(at.clone());
-      d.addScaledVector(wob, 1 / segs).addScaledVector(V(0.02, depth > 2 ? -0.03 : 0.05, 0), 1).normalize();
-      wob.applyAxisAngle(V(0, 1, 0), 0.7);
-      at = at.clone().addScaledVector(d, len / segs);
     }
     for (let i = 0; i < segs; i++) for (let k = 0; k < sides; k++) { const a = start + i * (sides + 1) + k, b = a + 1, c = a + sides + 1; ix.push(a, b, c, b, c + 1, c); }
-    if (depth >= 6) return;
-    const many = [3, 4, 3, 3, 2, 2][depth];
-    for (let i = 0; i < many; i++) {
-      const [o, od, t, w] = kids[Math.min(kids.length - 1, Math.floor((i + 0.6 + 0.4 * rng()) / many * kids.length))];
-      const ang = i * 2.4 + rng() * 1.6 + depth, out = V(Math.cos(ang), 0.12 + 0.45 * rng(), Math.sin(ang) * 0.75).normalize();
-      limb(o, od.clone().multiplyScalar(0.55).addScaledVector(out, 0.95).normalize(), len * (0.80 - 0.10 * rng()) * (1.1 - 0.25 * t), w * 0.70, depth + 1);
+    return d.clone();                                   // the way it was going when it ended
+  }
+  const middle = CLUMPS.map(([x, y, z]) => V(x, y, z)), under = i => middle[i].clone().add(V(0, -CLUMPS[i][3] * 0.42, 0));
+  const high = V(0.34, 1.42, 0), trunk = limb(V(0, 0, 0), V(-0.05, 1, 0).normalize(), high, 0.235, 0.125, 22, 14, 1.0);
+  const fork = line[14], up = line[15].clone().sub(line[13]).normalize();         // the first limb goes off to the left, and the trunk parts again higher up
+  for (const [root, going, knee, r, holds] of [[fork, up, V(-0.50, 1.62, 0.02), 0.112, [0, 1, 6]], [high, trunk, V(0.24, 2.05, 0.10), 0.085, [2, 5]], [high, trunk, V(0.92, 1.86, -0.02), 0.100, [4, 3, 7]]]) {
+    const out = V(knee.x - root.x, 0, 0).multiplyScalar(1.1).add(going).normalize();
+    const way = limb(root.clone().addScaledVector(going, -0.09), out, knee, r * 1.12, r * 0.78, 9, 9);
+    for (const i of holds) {
+      const end = under(i), on = limb(knee.clone().addScaledVector(way, -0.05), way, end, r * 0.70, r * 0.32, 9, 7);
+      for (let k = 0; k < 6; k++) {                     // and inside the clump it breaks up into twigs
+        const a = k * 1.047 + rng() * 0.6, s = CLUMPS[i][3];
+        limb(end.clone().addScaledVector(on, -0.02), on, middle[i].clone().add(V(Math.cos(a) * s * 0.78, (rng() * 0.7 - 0.25) * s, Math.sin(a) * s * 0.78)), r * 0.28, 0.006, 4, 4);
+      }
     }
   }
-  limb(V(0, 0, 0), V(0.20, 1, 0.02).normalize(), 2.0, 0.27, 0);
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(p), 3));
   g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(nn), 3));
@@ -260,74 +419,121 @@ export function createOldTree(shared, { rng, leaves = 8000 }) {
     fragmentShader: GLSL + /* glsl */`in vec3 vP, vN, vL; out vec4 o;
 void main() {
   vec3 n = normalize(vN), v = normalize(uEye - vP);
-  float b = texture(uNoise, vec2(atan(vN.z, vN.x) * 0.6, vL.y * 0.22)).g;
-  vec3 alb = vec3(0.016, 0.019, 0.022) * (0.4 + 1.2 * b);
-  float rim = pow(1.0 - sat(abs(dot(n, v))), 2.0) * sat(dot(n, uMoonDir) * 0.8 + 0.35);
-  vec3 c = alb * vec3(0.10, 0.17, 0.32) + MOONLIGHT * (alb * sat(dot(n, uMoonDir)) * 2.0 + 0.10 * rim * (0.4 + b)) + alb * glowAt(vP).rgb * 3.0 * exp(-max(vL.y, 0.0));
+  float b = texture(uNoise, vec2(atan(vN.z, vN.x) * 0.9, vL.y * 0.16)).g, f = texture(uNoise, vec2(atan(vN.z, vN.x) * 2.0, vL.y * 0.5)).a;
+  vec3 alb = vec3(0.030, 0.034, 0.040) * (0.35 + 1.3 * b * f * 2.0);
+  // the moon is behind and to the right: it only catches that edge of the wood, broken up by the bark
+  float rim = pow(1.0 - sat(abs(dot(n, v))), 2.2) * smoothstep(0.15, 0.85, n.x) * (0.35 + 1.1 * f) * smoothstep(0.0, 0.9, vL.y);
+  vec3 c = alb * vec3(0.10, 0.17, 0.32) * (0.6 + 0.4 * n.x) + MOONLIGHT * (alb * smoothstep(0.1, 1.0, n.x) * 0.45 + 0.26 * rim) + alb * glowAt(vP).rgb * 3.0 * exp(-max(vL.y, 0.0));
   o = vec4(haze(c, vP), 1.0);
 }`,
   });
-  const group = new THREE.Group();
-  const wood = new THREE.Mesh(g, bark);
-  const lg = new THREE.InstancedBufferGeometry();
-  lg.setAttribute('position', new THREE.BufferAttribute(new Float32Array([0, 0, 0, 0.27, 0.28, 0.07, 0.30, 0.58, 0.06, 0, 1, -0.10, -0.30, 0.58, 0.06, -0.27, 0.28, 0.07, 0, 0.45, -0.02]), 3));
-  lg.setIndex([6, 0, 1, 6, 1, 2, 6, 2, 3, 6, 3, 4, 6, 4, 5, 6, 5, 0]);      // a small leaf, folded along its middle
-  const at = new Float32Array(leaves * 4), way = new Float32Array(leaves * 4), out = new Float32Array(leaves * 4);
-  // leaves grow in clumps, each round and lit as one: gather the twigs by where they are
-  const CLUMP = 0.95, clumps = new Map(), key = t => [t.x, t.y * 1.25, t.z].map(v => Math.round(v / CLUMP)).join();
-  for (const t of tips) { const k = key(t); if (!clumps.has(k)) clumps.set(k, { n: 0, c: V(0, 0, 0), slot: clumps.size % EMBERS }); const c = clumps.get(k); c.n++; c.c.add(t); }
-  const crown = V(0, 0, 0); for (const t of tips) crown.addScaledVector(t, 1 / tips.length);
-  for (const c of clumps.values()) c.c.divideScalar(c.n);
-  for (let i = 0; i < leaves; i++) {
-    const t = tips[Math.floor(rng() * tips.length)], r = 0.24 * rng();
-    const a = rng() * 6.283, b = rng() * 2 - 1;
-    at.set([t.x + Math.cos(a) * r, t.y + b * r * 0.8, t.z + Math.sin(a) * r, 0.050 + 0.050 * rng()], i * 4);
-    way.set([rng() * 6.283, (rng() - 0.65) * 2.2, rng(), rng()], i * 4);
-    const c = clumps.get(key(t)), n = V(at[i * 4], at[i * 4 + 1], at[i * 4 + 2]).sub(c.c).multiplyScalar(1.5).addScaledVector(V(at[i * 4], at[i * 4 + 1], at[i * 4 + 2]).sub(crown), 0.35);
-    out.set([n.x, n.y + 0.05, n.z, c.slot], i * 4);
+  // ---- the leaves: on the outside of each clump, sprig by sprig, over a dark heart that closes it to the sky ----
+  /** How far out a clump reaches in a direction: round, flatter below, with bulges. */
+  const swell = (i, x, y, z) => CLUMPS[i][3] * (0.80 + 0.42 * noise2(x * 1.9 + i * 7.7 + 20, y * 1.9 + z * 2.3 + 20)) * (y < 0 ? 1 - 0.30 * -y : 1);
+  const heart = [], heartOut = [], heartIx = [], crown = V(0.2, 2.65, 0);
+  CLUMPS.forEach((_, i) => {
+    const R = 9, S = 16, start = heart.length / 3;
+    for (let a = 0; a <= R; a++) for (let b = 0; b <= S; b++) {
+      const e = a / R * Math.PI, f = b / S * Math.PI * 2, x = Math.sin(e) * Math.cos(f), y = Math.cos(e), z = Math.sin(e) * Math.sin(f), r = swell(i, x, y, z) * 0.80;
+      heart.push(middle[i].x + x * r, middle[i].y + y * r * 0.82, middle[i].z + z * r); heartOut.push(x, y, z, i);
+      if (a < R && b < S) { const k = start + a * (S + 1) + b; heartIx.push(k, k + 1, k + S + 1, k + 1, k + S + 2, k + S + 1); }
+    }
+  });
+  const hg = new THREE.BufferGeometry();
+  hg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(heart), 3));
+  hg.setAttribute('aOut', new THREE.BufferAttribute(new Float32Array(heartOut), 4));
+  hg.setIndex(heartIx);
+  const lg = new THREE.InstancedBufferGeometry(), sprig = [], sprigIx = [];
+  for (let k = 0; k < 5; k++) {                         // five leaves on a sprig, each folded along its middle
+    const a = [-1.15, 1.15, -0.55, 0.6, 0][k], y0 = [0.05, 0.25, 0.55, 0.7, 0.85][k], c = Math.cos(a), s = Math.sin(a), L = 0.95 - 0.06 * k, z = (k % 2 - 0.5) * 0.35;
+    const pt = (x, y, lift) => sprig.push(x * c + y * s, y0 + y * c - x * s, lift + z * y);
+    pt(0, 0, 0); pt(0.24, 0.50 * L, 0.10); pt(0, L, -0.06); pt(-0.24, 0.50 * L, 0.10);
+    sprigIx.push(k * 4, k * 4 + 1, k * 4 + 2, k * 4, k * 4 + 2, k * 4 + 3);
+  }
+  lg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(sprig), 3));
+  lg.setIndex(sprigIx);
+  leaves = Math.round(leaves * 1.8);
+  const at = new Float32Array(leaves * 4), way = new Float32Array(leaves * 4), out = new Float32Array(leaves * 4), tips = [];
+  const room = CLUMPS.reduce((s, c) => s + c[3] ** 2, 0), big = Math.min(2.4, Math.sqrt(9400 / leaves));
+  for (let k = 0; k < leaves; k++) {
+    let i = 0; for (let q = rng() * room; i < CLUMPS.length - 1 && (q -= CLUMPS[i][3] ** 2) > 0;) i++;
+    const y = 1 - 2 * rng() ** 1.15, f = rng() * 6.283, s = Math.sqrt(1 - y * y), x = Math.cos(f) * s, z = Math.sin(f) * s, r = swell(i, x, y, z) * (0.78 + 0.26 * rng() ** 0.7);
+    at.set([middle[i].x + x * r, middle[i].y + y * r * 0.82, middle[i].z + z * r, (0.046 + 0.026 * rng()) * big], k * 4);
+    way.set([f + (rng() - 0.5) * 2.4, Math.asin(y) * 0.5 - 0.25 + (rng() - 0.5) * 1.3, rng(), rng()], k * 4);
+    // where two clumps meet, some leaves go with the neighbour, so that a colour has no hard edge
+    let with_ = i, best = 1.30;
+    for (let q = 0; q < CLUMPS.length; q++) if (q !== i) { const c = middle[q], l = Math.hypot(at[k * 4] - c.x, (at[k * 4 + 1] - c.y) / 0.82, at[k * 4 + 2] - c.z) / CLUMPS[q][3]; if (l < best && rng() < (1.45 - l) * 0.9) { best = l; with_ = q; } }
+    out.set([x, y, z, with_], k * 4);
+    if (k % 8 === 0) tips.push(V(at[k * 4], at[k * 4 + 1], at[k * 4 + 2]));
   }
   lg.setAttribute('iAt', new THREE.InstancedBufferAttribute(at, 4));
   lg.setAttribute('iWay', new THREE.InstancedBufferAttribute(way, 4));
-  lg.setAttribute('iOut', new THREE.InstancedBufferAttribute(out, 4));     // which way is out of its clump, and which note lights it
+  lg.setAttribute('iOut', new THREE.InstancedBufferAttribute(out, 4));     // which way is out of its clump, and which clump
   lg.instanceCount = leaves;
+  // where in its clump each note's light lands: on the side we see, and a little apart from the others
+  const spots = Array.from({ length: EMBERS }, (_, k) => {
+    const i = Math.floor(k / SLOTS), a = k % SLOTS / SLOTS * 6.283 + i, r = CLUMPS[i][3] * 0.55;
+    return middle[i].clone().add(V(Math.cos(a) * r, Math.sin(a) * r * 0.7, r * 0.9));
+  });
+  const uniforms = { ...shared, uFoot, uEmber: { value: Array.from({ length: EMBERS }, () => new THREE.Vector4(0, 0, 0, -1e6)) }, uKeep: { value: 1 }, uSpot: { value: spots }, uCrown: { value: crown } };
+  const crownLight = GLSL + /* glsl */`uniform vec3 uFoot, uCrown; uniform vec4 uEmber[${EMBERS}]; uniform vec3 uSpot[${EMBERS}]; uniform float uKeep; ${sway}
+// A note that flew here: its colour spreads through the clump from where it landed, then slowly goes, but for a trace
+// that stays for the rest of the song. Several in one clump mix, the newest most.
+vec3 embers(vec3 p, float clump) {
+  vec3 sum = vec3(0.0); float all = 0.0;
+  for (int k = 0; k < ${SLOTS}; k++) {
+    int i = int(clump + 0.5) * ${SLOTS} + k;
+    vec4 e = uEmber[i];
+    float far = length(p - uSpot[i]), t = uTime - e.w - far * 1.1;
+    if (t <= 0.0 || t > 400.0) continue;
+    float w = smoothstep(0.0, 1.4, t) * (exp(-t / 3.4) * exp(-far * far * 2.8) + 0.045 * exp(-t / 70.0) * uKeep);
+    sum += e.rgb * w * w; all += w * w;
+  }
+  float w = sqrt(all);
+  return sum / (all + 1e-5) * w / (1.0 + 0.5 * w) * (0.42 + 0.55 * uCrowd);      // with nobody here, the meadow's own notes light it only faintly
+}
+// How a clump takes the moon: its upper right edge is lit, and it is dark below and where it faces the rest of the crown.
+vec2 shape(vec3 n, vec3 p) {
+  vec3 whole = normalize(p - uCrown + 1e-4), m = normalize(n + whole * 0.45);
+  float moon = smoothstep(0.25, 1.0, dot(m, normalize(vec3(0.80, 0.55, -0.25))));
+  return vec2(moon * moon * (0.55 + 0.45 * sat(dot(n, whole) + 0.5)), (0.30 + 0.70 * sat(0.5 + 0.5 * n.y)) * (0.55 + 0.45 * sat(dot(n, whole) + 0.4)));
+}`;
+  const crownColour = GLSL + /* glsl */`
+vec3 crown(vec3 alb, vec2 shape, vec3 lit, vec3 p) {
+  return alb * (MOONLIGHT * shape.x * 2.3 + vec3(0.10, 0.17, 0.32) * shape.y + uWaveCol * washAt(p) * 1.6 * shape.y) + lit * (0.05 + 1.05 * shape.y * shape.y) * 0.80;
+}`;
+  const inside = new THREE.ShaderMaterial({
+    glslVersion: THREE.GLSL3, uniforms, side: THREE.DoubleSide,
+    vertexShader: crownLight + /* glsl */`in vec4 aOut; out vec3 vP, vLit; out vec2 vS;
+void main() { vP = uFoot + lean(position); vS = shape(aOut.xyz, position); vLit = embers(position, aOut.w); gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0); }`,
+    fragmentShader: crownColour + /* glsl */`in vec3 vP, vLit; in vec2 vS; out vec4 o;
+void main() { o = vec4(haze(crown(vec3(0.010, 0.022, 0.024), vS, vLit * 0.22, vP), vP), 1.0); }`,
+  });
   const leaf = new THREE.ShaderMaterial({
-    glslVersion: THREE.GLSL3, side: THREE.DoubleSide,
-    uniforms: { ...shared, uFoot, uEmber: { value: Array.from({ length: EMBERS }, () => new THREE.Vector4(0, 0, 0, -1e6)) }, uKeep: { value: 1 } },
-    vertexShader: GLSL + /* glsl */`uniform vec3 uFoot; in vec4 iAt, iWay, iOut; out vec4 vOut; out vec3 vP, vN; out vec3 vK; out vec3 vLit;
-uniform vec4 uEmber[${EMBERS}]; uniform float uKeep; ${sway}
+    glslVersion: THREE.GLSL3, side: THREE.DoubleSide, uniforms,
+    vertexShader: crownLight + /* glsl */`in vec4 iAt, iWay, iOut; out vec3 vP, vN, vLit; out vec2 vS; out float vK;
 void main() {
   vec3 p0 = lean(iAt.xyz); vec2 w = windAt(uFoot + iAt.xyz);
-  float a = iWay.x, b = iWay.y + sin(uTime * (0.7 + 0.8 * iWay.z) + iWay.w * 40.0) * (0.09 + 0.35 * length(w));
+  float a = iWay.x, b = iWay.y + sin(uTime * (0.5 + 0.5 * iWay.z) + iWay.w * 40.0) * (0.05 + 0.30 * length(w));
   vec3 up = vec3(cos(a) * cos(b), sin(b), sin(a) * cos(b)), sd = normalize(vec3(-sin(a), 0.0, cos(a)) + 1e-4), n = cross(sd, up);
-  vP = uFoot + p0 + (sd * position.x + up * position.y + n * position.z) * iAt.w; vN = n; vK = vec3(iWay.zw, position.y);
-  // a note that flew here lights a clump of leaves in its colour; they keep some of it for the rest of the song
-  vOut = vec4(normalize(iOut.xyz + 1e-4), smoothstep(0.05, 0.85, length(iOut.xyz)));
-  vec4 e = uEmber[int(iOut.w + 0.5)];
-  float t = uTime - e.w - iWay.z * 0.35;
-  vLit = t > 0.0 ? e.rgb * (2.6 * exp(-t * 1.6) + (0.55 + 0.40 * uPulse) * exp(-t / 70.0) * uKeep) * smoothstep(0.0, 0.12, t) * (0.30 + 0.70 * sq(fract(iWay.z * 7.3))) : vec3(0.0);      // some leaves take much more of it than others
+  vP = uFoot + p0 + (sd * position.x + up * position.y + n * position.z) * iAt.w; vN = n; vK = iWay.z;
+  vS = shape(iOut.xyz, iAt.xyz);
+  vLit = embers(iAt.xyz, iOut.w);
   gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0);
 }`,
-    fragmentShader: GLSL + /* glsl */`in vec3 vP, vN; in vec4 vOut; in vec3 vK; in vec3 vLit; out vec4 o;
+    fragmentShader: crownColour + /* glsl */`in vec3 vP, vN, vLit; in vec2 vS; in float vK; out vec4 o;
 void main() {
-  vec3 n = normalize(vN), v = normalize(uEye - vP);
-  float side = 0.35 * abs(dot(n, uMoonDir)) + 0.95 * sq(sat(dot(vOut.xyz, uMoonDir) * 0.62 + 0.38));      // a clump has a moonlit side and a dark one
-  float deep = 0.22 + 0.78 * vOut.w;                                    // and it is darker inside
-  float through = pow(sat(dot(-v, uMoonDir)), 3.0);
-  vec3 alb = mix(vec3(0.020, 0.052, 0.048), vec3(0.060, 0.085, 0.090), vK.x);
-  vec3 c = (alb * MOONLIGHT * side * (0.8 + 2.6 * through) + alb * vec3(0.10, 0.17, 0.32) * (0.6 + 0.4 * vOut.y)) * deep;
-  c += uWaveCol * washAt(vP) * 0.35 * (0.2 + vK.y);
-  c += vLit * (0.55 + 0.45 * vK.z) * deep;
-  float spark = step(0.965, vK.y) * (0.5 + 0.5 * sin(uTime * (0.6 + vK.x) + vK.x * 60.0));
-  c += vec3(0.35, 0.85, 0.80) * spark * (0.30 + 1.2 * uPulse * vK.x);           // a few of them glow
-  o = vec4(haze(c, vP), 1.0);
+  float turn = 0.78 + 0.44 * abs(dot(normalize(vN), normalize(vec3(0.5, 0.5, 0.7))));      // leaves differ a little; the clump is what is lit
+  vec3 alb = mix(vec3(0.028, 0.054, 0.050), vec3(0.054, 0.078, 0.080), vK);
+  o = vec4(haze(crown(alb, vS, vLit, vP) * turn, vP), 1.0);
 }`,
   });
-  const foliage = new THREE.Mesh(lg, leaf);
-  for (const m of [wood, foliage]) { m.frustumCulled = false; m.renderOrder = 4; group.add(m); }
+  const group = new THREE.Group();
+  for (const m of [new THREE.Mesh(g, bark), new THREE.Mesh(hg, inside), new THREE.Mesh(lg, leaf)]) { m.frustumCulled = false; m.renderOrder = 4; group.add(m); }
   // where its leaves are, for things that fly to them or fall from them
-  const boughs = [...clumps.values()].filter(c => c.n > 5);
-  /** A bough for a light to fly to: its middle goes in `out`, and its number (the uEmber that lights it) is returned. */
-  const bough = out => { const c = boughs[Math.floor(rng() * boughs.length)]; out.copy(c.c).add(foot); return c.slot; };
-  const somewhere = out => { const t = tips[Math.floor(rng() * tips.length)]; return out.copy(t).add(foot); };
-  return { group, bough, somewhere, uniforms: leaf.uniforms };
+  let turn = 0;
+  /** A bough for a light to fly to: where it lands goes in `out`, and its number (the uEmber that lights it) is returned. The clumps take turns, so a colour has long gone before its place is needed again. */
+  const bough = out => { const i = turn * 5 % CLUMPS.length, slot = i * SLOTS + Math.floor(turn / CLUMPS.length) % SLOTS; turn++; out.copy(spots[slot]).add(foot); return slot; };
+  const somewhere = out => out.copy(tips[Math.floor(rng() * tips.length)]).add(foot);
+  return { group, bough, somewhere, uniforms };
 }
