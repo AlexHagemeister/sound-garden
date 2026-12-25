@@ -1,4 +1,4 @@
-// The words over the picture: the chord and the beat at the top, who is playing what at the left.
+// The words over the picture: who is playing what at the left, and small in the right corner the chord, the song and the beat.
 import { INST } from './shared.js';
 
 const SERIF = 'ui-serif, "New York", "Iowan Old Style", Georgia, serif', SANS = 'system-ui, -apple-system, "Segoe UI", sans-serif';
@@ -18,31 +18,32 @@ export function createWords(ctx) {
     const u = Hd / 1080, px = n => `${Math.round(n * u * 10) / 10}px`;
     ctx.textBaseline = 'alphabetic';
     const soft = 14 * u * (ctx.getTransform().a || 1);
-    ctx.textAlign = 'center';
+    // the chord, the song and the beat, small and quiet in the corner: there to be found, never in the garden's way
+    const edge = Wd - 44 * u;
     if (chord) {
       // the serif has no flat or sharp of its own, so those are set smaller, raised and close
-      const parts = chord.split(/([♭♯])/).filter(Boolean).map(t => ({ t, sign: /[♭♯]/.test(t), font: /[♭♯]/.test(t) ? `400 ${px(36)} ${SANS}` : `400 ${px(50)} ${SERIF}` }));
-      ctx.textAlign = 'left'; ctx.letterSpacing = '0px';
+      const parts = chord.split(/([♭♯])/).filter(Boolean).map(t => ({ t, sign: /[♭♯]/.test(t), font: /[♭♯]/.test(t) ? `400 ${px(19)} ${SANS}` : `400 ${px(26)} ${SERIF}` }));
+      ctx.letterSpacing = '0px';
       for (const p of parts) {
         ctx.font = p.font;
         const m = ctx.measureText(p.t);
         p.back = p.sign ? m.actualBoundingBoxLeft : 0;                          // where its ink starts, so the gaps can be ours
-        p.w = p.sign ? m.actualBoundingBoxLeft + m.actualBoundingBoxRight + 5 * u : m.width;
+        p.w = p.sign ? m.actualBoundingBoxLeft + m.actualBoundingBoxRight + 2.6 * u : m.width;
       }
-      let x = Wd / 2 - parts.reduce((n, p) => n + p.w, 0) / 2;
-      for (const p of parts) { say(p.t, x + p.back + (p.sign ? 1.5 * u : 0), (p.sign ? 62 : 72) * u, p.font, '#f4f6ff', 0.95, soft); x += p.w; }
-      ctx.textAlign = 'center';
+      let x = edge - parts.reduce((n, p) => n + p.w, 0);
+      // the four beats: a thread of light with the sounding one on it
+      for (let i = 0; i < 4; i++) {
+        const on = i === beat;
+        ctx.globalAlpha = on ? 0.50 + 0.30 * pulse : 0.28;
+        ctx.fillStyle = on ? '#ffffff' : '#c3cff5';
+        ctx.beginPath();
+        ctx.arc(x - (22 + (3 - i) * 15) * u, 47 * u, (on ? 2.6 + 0.9 * pulse : 1.9) * u, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      for (const p of parts) { say(p.t, x + p.back + (p.sign ? 0.8 * u : 0), (p.sign ? 50 : 55) * u, p.font, '#f4f6ff', 0.74, soft); x += p.w; }
     }
-    say(about, Wd / 2, 108 * u, `500 ${px(21)} ${SANS}`, '#dde5fc', 0.86, soft, px(0.5));
-    // the four beats: a thread of light with the sounding one on it
-    for (let i = 0; i < 4; i++) {
-      const on = i === beat, x = Wd / 2 + (i - 1.5) * 30 * u;
-      ctx.globalAlpha = on ? 0.60 + 0.40 * pulse : 0.42;
-      ctx.fillStyle = on ? '#ffffff' : '#c3cff5';
-      ctx.beginPath();
-      ctx.arc(x, 134 * u, (on ? 4.2 + 2.2 * pulse : 2.8) * u, 0, Math.PI * 2);
-      ctx.fill();
-    }
+    ctx.textAlign = 'right';
+    say(about, edge, 80 * u, `500 ${px(15)} ${SANS}`, '#dde5fc', 0.52, soft, px(0.3));
     ctx.textAlign = 'left';
     const list = [...players.values()];
     if (!list.length) {

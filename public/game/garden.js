@@ -65,7 +65,7 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, wind = 1,
 
   // ---- plants -------------------------------------------------------------------------
   const drifts = Array.from({ length: 6 }, (_, i) => ({ x: (i + 0.2 + 0.6 * rng()) / 6, z: 0.15 + 0.75 * rng(), wide: 0.05 + 0.06 * rng(), deep: 0.10 + 0.16 * rng() }));
-  function addPlant(type, { pid = null, color, x, z, pitch = 0.5, preGrown = false, at }) {
+  function addPlant(type, { pid = null, color, x, z, pitch = 0.5, preGrown = false, loop = false, at }) {
     const now = at ?? performance.now() / 1000;
     const p = {
       type, pid, color, x: clamp(x, 0.02, 0.98), z, pitch, seed: rng(), lean: (rng() - 0.5) * 1.6,
@@ -88,7 +88,7 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, wind = 1,
     if (preGrown && type === 'vine') { p.growing = false; }
     // someone's first plant, or the first after a pause, carries their name for a moment
     const pl = pid != null ? players.get(pid) : null;
-    if (pl) { if (now - (pl.grewAt ?? -99) > NAMED) pl.tag = { p, at: now }; pl.grewAt = now; }
+    if (pl && !loop) { if (now - (pl.grewAt ?? -99) > NAMED) pl.tag = { p, at: now }; pl.grewAt = now; }
     // keep the list sorted far → near
     let i = plants.length;
     while (i > 0 && plants[i - 1].z > z) i--;
@@ -178,7 +178,7 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, wind = 1,
       const d = ev.drum;
       // a hit after a pause always grows something, so a player sees what they did; in a stream of hits only some do
       const fresh = pl && !ev.loop && now - (pl.sown ?? -9) > 0.8;
-      const grow = (type, chance) => { if (rng() < chance || fresh) { addPlant(type, { ...s, pid: ev.pid, at: now }); if (pl && !ev.loop) pl.sown = now; } };
+      const grow = (type, chance) => { if (rng() < chance || fresh) { addPlant(type, { ...s, pid: ev.pid, loop: ev.loop, at: now }); if (pl && !ev.loop) pl.sown = now; } };
       if (d === 'kick') { ripple(s.x, s.z, s.color, 1); kick = 1; burst(s.x, s.z, s.color, 8); grow('puff', 0.25); }
       else if (d === 'snare' || d === 'clap') { burst(s.x, s.z, s.color, 18); grow('star', 0.3); }
       else if (d === 'lowtom' || d === 'hightom') { ripple(s.x, s.z, s.color, 0.5); burst(s.x, s.z, s.color, 8); grow('puff', 0.55); }
