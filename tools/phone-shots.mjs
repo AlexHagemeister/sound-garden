@@ -36,7 +36,7 @@ async function shot(name, size, color, inst, touch, o = {}) {
   await tell(page, { t: 'player', player: { id: 'x', name: 'Fern', color: COLORS[color], index: 0 } });
   await page.waitForTimeout(500);
   await pf.click(`.inst[data-id="${inst}"]`);
-  if (o.seq) { await pf.click('.modes button:has-text("Sequence")'); await tell(page, { t: 'msg', d: { k: 'pat', p: PAT } }); }
+  if (o.seq) { await pf.click('.modes button:has-text("Loop")'); await tell(page, { t: 'msg', d: { k: 'pat', p: PAT } }); }
   await beat(page, o.beat);
   await page.waitForTimeout(2300);
   if (o.tap) await pf.click(o.tap);

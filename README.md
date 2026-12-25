@@ -116,7 +116,7 @@ Changes from the original:
 - `game/main.js`: a click or keypress on the screen starts the audio, and each
   beat sent to the phones says when it will sound (`at`), so their beat dots light
   on time instead of early. Each beat also says whether the sound is on (`live`).
-- Drum sequencer: a Pads | Sequence switch on the drums. Sequence
+- Drum sequencer: a Tap | Loop switch on the drums. Loop
   is a two-bar loop of eighth notes, nine drums with kick and snare at the
   bottom; tap or drag to paint (`/play?steps=down` runs it down the screen, with wider steps). The screen plays each player's pattern on its own
   grid (`game/band.js` `seqSet`/`seqClear`/`pattern`), so it's exactly in time and
