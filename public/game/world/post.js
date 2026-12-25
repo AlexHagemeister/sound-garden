@@ -46,8 +46,8 @@ void main() {
     float dist = uEye.z - p.z;
     float floor_ = smoothstep(9.0, 24.0, dist) * 0.25 - smoothstep(25.0, 62.0, dist) * 4.4;
     float y = p.y - floor_;
-    vec2 q = p.xz * 0.038 + vec2(uTime * 0.0065, uTime * 0.0022);
-    float n = textureLod(uNoise, q, 0.0).r * 0.65 + textureLod(uNoise, q * 3.1 + vec2(uTime * 0.008, y * 0.09), 0.0).g * 0.35;
+    vec2 q = p.xz * 0.038 + vec2(uTime * 0.0032, uTime * 0.0011);
+    float n = textureLod(uNoise, q, 0.0).r * 0.65 + textureLod(uNoise, q * 3.1 + vec2(uTime * 0.004, y * 0.09), 0.0).g * 0.35;
     float wisp = smoothstep(0.42, 0.78, n);
     float dens = (0.008 + 0.100 * wisp) * (1.0 - 0.80 * smoothstep(22.0, 40.0, dist)) * exp(-max(y, 0.0) * 1.75) * smoothstep(1.0, 7.0, t) * uThick;
     vec4 g = glowAt(p);
@@ -111,7 +111,7 @@ void main() {
   c = film(c * uExposure * uShow);
   c = mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, 1.10);
   c = mix(c * 12.92, 1.055 * pow(max(c, 0.0), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
-  float n = grain(gl_FragCoord.xy + fract(uTime * 7.13) * 311.0) + grain(gl_FragCoord.xy + fract(uTime * 5.7) * 173.0 + 57.0) - 1.0;
+  float n = grain(gl_FragCoord.xy + fract(floor(uTime * 12.0) * 0.713) * 311.0) + grain(gl_FragCoord.xy + fract(floor(uTime * 12.0) * 0.57) * 173.0 + 57.0) - 1.0;
   o = vec4(c + n * (1.1 / 255.0 + 0.010 * (1.0 - c) * smoothstep(0.0, 0.2, c)), 1.0);
 }`);
   let W = 0, H = 0;

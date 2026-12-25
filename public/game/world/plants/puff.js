@@ -54,14 +54,14 @@ void form(inout Pt q) {
   vec3 u = normalize(cross(d, abs(d.y) > 0.9 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0))), w = cross(d, u);
   float own = hash1(i * 1.37 + seed * 91.0);
   float op = pop((opening - 0.30 * (1.0 - y) - 0.12 * own) / 0.55);
-  float far = (0.93 + 0.14 * own) * (1.0 + 0.012 * sin(uTime * 2.3 + own * 40.0));
+  float far = (0.93 + 0.14 * own) * (1.0 + 0.012 * sin(uTime * 1.1 + own * 40.0));
   // the ones the wind took: a bite out of one side
   float ba = rnd(4.0) * 6.28, bare = step(0.52, rnd(3.0));
   vec3 bite = normalize(vec3(cos(ba), 0.35, sin(ba)));
   float gone = bare * smoothstep(0.42, 0.62, dot(d, bite) + (own - 0.5) * 0.45);
   vec3 off = vec3(0.0); float keep = 1.0 - gone;
   if (gone > 0.5 && mod(i, 9.0) < 0.5) {                                          // one drifting off
-  float t = fract(uTime * 0.055 + own), away = t * t;
+  float t = fract(uTime * 0.03 + own), away = t * t;
   off = vec3(-0.9 * away, 0.35 * t + 0.03 * sin(t * 19.0 + own * 6.0), 0.12 * sin(t * 9.0)) * rotY(iPos.w) * step(4.0, age);
   keep = smoothstep(0.0, 0.05, t) * smoothstep(1.0, 0.7, t) * step(4.0, age);
   }

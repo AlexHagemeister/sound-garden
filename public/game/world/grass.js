@@ -38,8 +38,8 @@ void main() {
   vec2 face = vec2(cos(iPos.w), sin(iPos.w));
   vec2 wind = windAt(foot);
   vec2 push = pushAt(foot);
-  float flut = sin(uTime * (3.1 + iForm.w * 2.0) + iPos.w * 7.0 + foot.x * 1.7) * (0.035 + 0.10 * length(wind));
-  vec2 bend = vec2(-face.y, face.x) * (iForm.z + flut) + wind * 0.95 + push * 1.25;
+  float flut = sin(uTime * (0.85 + iForm.w * 0.6) + iPos.w * 7.0 + foot.x * 1.7) * (0.022 + 0.08 * length(wind));
+  vec2 bend = vec2(-face.y, face.x) * (iForm.z + flut) + wind * 0.70 + push * 1.25;
   float b = length(bend);
   bend *= 1.35 / (1.0 + 0.55 * b);
   b = length(bend);

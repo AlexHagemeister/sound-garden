@@ -15,7 +15,7 @@ export default {
       s.sheet(40, 3, (u, v) => [0, 0, 0, 2, 0, k, 0, u, [0.50, 0.73, 0.89, 1][Math.round(v * 3)]]);
       for (let j = 0; j < 5; j++) s.blade(1, 2, 5, 0, k, j);        // the green points that hold it
       s.tube(3, 4, 4, k);
-      s.ball(5, 3, 3, 0, k, 0);
+      s.ball(8, 5, 3, 0, k, 0);
     }
     return s;
   },
@@ -64,8 +64,8 @@ void form(inout Pt q) {
   vIn = sat(open);
   vec3 c = arch(at * g);
   float side = mod(k, 2.0) * 2.0 - 1.0;
-  float ring = sin(age * 12.0 - k * 1.3) * exp(-max(age - t0, 0.0) * 1.8) * 0.34 * step(t0, age) + sin(uTime * 13.0 + k) * iA.w * 0.22;
-  float swing = sin(uTime * (1.2 + 0.5 * rnd(20.0 + k)) + k * 2.1 + seed * 30.0) * 0.07 + ring;
+  float ring = sin(age * 6.0 - k * 1.3) * exp(-max(age - t0, 0.0) * 1.3) * 0.24 * step(t0, age) + sin(uTime * 6.0 + k) * iA.w * 0.14;
+  float swing = sin(uTime * (0.55 + 0.25 * rnd(20.0 + k)) + k * 2.1 + seed * 30.0) * 0.07 + ring;
   float size = (0.090 + 0.052 * min(H, 1.5)) * mix(0.70, 1.10, low) * (0.90 + 0.2 * rnd(24.0 + k)) * swell;
   // each hangs from a thin stalk that leaves the stem outwards and droops
   vec3 away = vec3(-0.20 - 0.35 * low, 0.0, side * 1.0);
@@ -80,8 +80,8 @@ void form(inout Pt q) {
   vM = vec4(0.0, 0.0, 0.2, 1.0); return;
   }
   vec3 top_ = c + hang;
-  if (PART(3)) {      // the clapper: a drop of light on a thread, just inside the mouth
-  q.p = top_ + R * (vec3(0.0, -0.98, 0.0) + position * vec3(0.075, 0.13, 0.075)) * size * step(0.2, open);
+  if (PART(3)) {      // the clapper: a small bead of light just inside the mouth, brightest at its heart
+  q.p = top_ + R * (vec3(0.0, -0.95, 0.0) + position * 0.062) * size * step(0.2, open);
   q.p = across * q.p; q.n = across * R * position; vM = vec4(3.0, sat(open), 0.0, 1.0); return;
   }
   if (PART(5)) {
@@ -106,7 +106,7 @@ void surface(inout vec3 alb, inout vec3 emit, inout float thin, inout float glos
   if (vM.x < 0.5) { alb = green(0.75); emit = shadeOf(vCol) * 0.16 * vM.y; gloss = 0.05; return; }       // the stem takes a little of the bells' light
   if (vM.x < 1.5) { leafSurface(alb, thin, gloss, n); alb *= 0.7; gloss = 0.12; return; }
   if (vM.x > 4.5) { alb = green(0.8); gloss = 0.1; return; }
-  if (vM.x > 2.5) { alb = vCol * 0.4; emit = mix(vCol, vec3(1.0, 0.86, 0.60), 0.45) * (2.6 + 2.0 * uBeat) * vM.y; return; }
+  if (vM.x > 2.5) { float f = sat(dot(n, v)); alb = vCol * 0.2; emit = mix(vCol, vec3(1.0, 0.86, 0.60), 0.10 + 0.40 * f * f) * (0.5 + 3.4 * f * f * f) * (1.0 + 0.7 * uBeat) * vM.y; return; }
   float u = vUv.x * 5.0, t = vUv.y, soft = fwidth(vUv.x) * 5.0;
   // a rib down each lobe, and fine veins that lean away from it
   float d = abs(fract(u + 0.5) - 0.5);

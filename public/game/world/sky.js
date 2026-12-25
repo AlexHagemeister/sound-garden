@@ -122,7 +122,7 @@ vec3 stars(vec2 p, float scale, float some, float bright) {
   float dist = length((fract(g) - 0.15 - 0.7 * r) / scale);
   float mag = pow(r2.y, 7.0);
   float size = uPx * (0.55 + 0.72 * mag);
-  float tw = 0.72 + 0.28 * sin(uTime * (0.7 + 2.6 * r.x) + r.y * 40.0) * sin(uTime * 1.7 + r2.y * 30.0);
+  float tw = 0.72 + 0.28 * sin(uTime * (0.4 + 1.2 * r.x) + r.y * 40.0) * sin(uTime * 0.8 + r2.y * 30.0);
   vec3 c = mix(vec3(0.72, 0.84, 1.15), vec3(1.15, 0.92, 0.72), smoothstep(0.7, 1.0, r.y));
   return c * exp(-dist * dist / (size * size)) * (0.13 + 3.6 * mag) * bright * tw;
 }

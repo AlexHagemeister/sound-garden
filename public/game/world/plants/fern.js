@@ -1,5 +1,6 @@
 // Ferns: a crown of fiddleheads that unroll into tapering fronds as the arp plays. Each leaflet is cut into
-// small lobes, light runs up the midribs, and the unrolled heads keep the brightest glow.
+// small lobes. A player's fern is a dark leaf with the light in it: along the spine, out the midribs, and brightest at the
+// tip of every leaflet and in the unrolled heads. The meadow's own stay quiet.
 import { Shape, LEAFY } from './kit.js';
 
 const FRONDS = 7, PAIRS = 24;
@@ -38,7 +39,7 @@ void form(inout Pt q) {
   float U = mix(0.22, full, sat(iB.x * (1.0 + late) - late * (1.0 - iB.x))) * ease((age + 0.05 - late) / 0.7);
   U = clamp(U, 0.02, 0.999);
   float L = H * (lead > 0.5 ? 1.16 : 0.66 + 0.40 * rnd(3.0 + k)) * (0.45 + 0.55 * smoothstep(0.1, 0.8, U)) * ease((age + 0.08 - late) / 0.8);
-  L *= 1.0 + 0.05 * iA.w * sin(uTime * 13.0 + k);
+  L *= 1.0 + 0.05 * iA.w * sin(uTime * 6.0 + k);
   float lift = 1.50 - (lead > 0.5 ? 0.08 : 0.16 + 0.42 * rnd(10.0 + k)), drop = 1.25 + 0.85 * rnd(50.0 + k);
   float phi = lead > 0.5 ? (rnd(1.0) < 0.5 ? 0.25 : PI - 0.25) : (k + 0.55 * rnd(60.0 + k)) * 1.0472 + rnd(20.0) * 6.0;
   mat3 R = rotY(-phi);
@@ -63,7 +64,7 @@ void form(inout Pt q) {
   float len = L * (0.175 + 0.065 * rnd(80.0)) * shape * mix(0.20, 1.0, open) * (0.84 + 0.30 * hash1(aP.w * 3.1 + side + k * 7.0));
   float bite = hash1(aP.w * 5.3 + side * 2.0 + k * 11.0 + seed * 31.0);
   len *= step(s, cut) * (1.0 - wild * 0.75 * step(0.93, bite));
-  float w = min(L * 0.0148, len * 0.13) * (1.0 - 0.94 * v * v * v) * mix(0.55, 1.0, open);
+  float w = min(L * 0.0148, len * 0.13) * (1.0 - mix(0.90, 0.94, wild) * v * v * v) * mix(0.55, 1.0, open);
   float ahead = mix(1.3, 0.30 + 0.75 * s, open);
   vec3 out_ = normalize(B * side + T * (ahead + 0.25 * v) - N * (0.10 + 0.34 * v * v - 0.22 * sin(PI * s)));
   vec3 across = normalize(T - out_ * dot(T, out_) + vec3(1e-4));
@@ -78,10 +79,12 @@ void surface(inout vec3 alb, inout vec3 emit, inout float thin, inout float glos
   // on a sliver smaller than a pixel these can come out far past their ends, and would blaze: hold them in range
   vec2 uv = clamp(vUv, 0.0, 1.0); float my = clamp(vM.y, 0.0, 3.0), mz = sat(vM.z);
   float s = mz, live = 0.25 + vLit.x;
+  float own = step(vLit.y, 0.8);                                     // 1 for the meadow's own
   float run = (s - fract(uTime * 0.16 + vCol.r * 3.0) * 1.5) * 6.0, pulse = exp(-run * run) * (0.35 + 0.9 * uBeat);   // light climbing the frond
   if (vM.x < 0.5) {
   alb = mix(vec3(0.03, 0.045, 0.03), vCol * 0.35, 0.45); gloss = 0.5; thin = 0.2;
-  emit = vCol * (0.28 + 0.40 * pulse) * live + vCol * my * (0.45 + 0.6 * uBeat); return;
+  float f = abs(dot(n, v)); f *= f;
+  emit = vCol * mix(0.30 + 1.9 * f, 0.28, own) * (1.0 + 1.2 * pulse) * live * smoothstep(-0.1, 0.35, s) + vCol * my * (0.15 + 1.1 * f) * (1.0 + 0.8 * uBeat); return;
   }
   // the outline, cut into lobes that lean towards the tip; too small to see, they smooth out
   float x = abs(uv.x * 2.0 - 1.0), t = uv.y;
@@ -96,10 +99,14 @@ void surface(inout vec3 alb, inout vec3 emit, inout float thin, inout float glos
   alb = mix(deep, young, sat(0.05 + 0.55 * t * t + 0.55 * s * s)) * (0.55 + 0.45 * smoothstep(0.0, 0.35, x)) * (1.0 - 0.45 * smoothstep(rim - 0.35, rim, x) * seen);
   float along = 0.30 + 1.15 * smoothstep(0.05, 0.95, s) * (0.65 + 0.35 * t);                 // dark in the crown, light at the tips
   alb = mix(mix(alb, vec3(0.006, 0.026, 0.015), 0.55 * (1.0 - s)), alb, sat(s * 1.4)) * along;
+  alb = mix(mix(alb, green(0.35 + 0.4 * t), 0.85) * 0.45, alb, own);
   if (back) alb *= 0.7;
   n = normalize(n + v * 0.7);                                                 // softens the moon's rim, so the colour stays
   thin = 0.95; gloss = 0.02;
   emit = mix(vCol, vec3(1.0), 0.12) * (0.006 + 0.42 * rib * rib * (1.0 - 0.75 * t) + 0.13 * vein * (0.4 + t) + 0.24 * t * t * t * t + 0.20 * s * s * s + 0.22 * pulse * (0.15 + rib)) * live * along;
+  float tip = smoothstep(0.38, 1.0, t);
+  emit += (1.0 - own) * vCol * (1.5 * rib * (1.0 - 0.6 * t) + 1.35 * tip * tip * (1.0 - 0.45 * x) + 0.02) * live * (0.35 + 0.65 * smoothstep(0.05, 0.5, s)) * (0.85 + 0.5 * uBeat);
   emit += vCol * my * (0.16 + 0.35 * rib + 0.45 * uBeat * rib);
+  emit /= 1.0 + 0.28 * max(emit.r, max(emit.g, emit.b));                      // at its brightest it keeps its colour
 }`,
 };

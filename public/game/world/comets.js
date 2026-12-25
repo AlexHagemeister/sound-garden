@@ -25,7 +25,7 @@ export function createComets(shared, { max = 640 }) {
 in vec4 aFrom, aTo, aCol;           // where and when it left; where it is going and how long it takes; colour, chance
 uniform float uPxH; out vec3 vC; out vec2 vAt_; out float vSeed;
 vec3 way(float k) {
-  float e = k * k * (1.6 - 0.6 * k), turn = k * 13.0 + aCol.a * 6.28;
+  float e = k * k * (1.6 - 0.6 * k), turn = k * 8.0 + aCol.a * 6.28;
   vec3 p = mix(aFrom.xyz, aTo.xyz, vec3(e * e, e, e * e));
   p.y += aTo.y < 6.0 ? 2.1 * sin(PI * e) : 0.0;      // up and over to the tree
   return p + (vec3(cos(turn), 0.25 * sin(turn * 0.7), sin(turn)) - vec3(cos(aCol.a * 6.28), 0.25 * sin(aCol.a * 4.4), sin(aCol.a * 6.28))) * 0.62 * k * (1.0 - k * k);
