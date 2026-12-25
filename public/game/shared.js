@@ -21,7 +21,7 @@
 export const INSTRUMENTS = [
   { id: 'bells', name: 'Bells', emoji: '🔔', mode: 'grid', cols: 3, rows: 4, plant: 'bellflowers', tip: 'FM glass bells' },
   { id: 'pads', name: 'Pads', emoji: '☁️', mode: 'xy', plant: 'vines', tip: 'hold · ↑ higher · → brighter' },
-  { id: 'drums', name: 'Drums', emoji: '🥁', mode: 'grid', cols: 3, rows: 3, plant: 'mushrooms & grass', tip: 'locked to the groove',
+  { id: 'drums', name: 'Drums', emoji: '🥁', mode: 'grid', cols: 3, rows: 3, plant: 'puffballs, stars & grass', tip: 'locked to the groove',
     labels: ['Kick', 'Snare', 'Clap', 'Hat', 'Open hat', 'Shaker', 'Low tom', 'High tom', 'Rim'] },
   { id: 'pluck', name: 'Pluck', emoji: '🌼', mode: 'grid', cols: 3, rows: 4, plant: 'daisies', tip: 'filtered plucks' },
   { id: 'bass', name: 'Bass', emoji: '🍄', mode: 'grid', cols: 2, rows: 4, plant: 'mushrooms', tip: 'follows the chords' },

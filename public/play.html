@@ -3,129 +3,308 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-  <meta name="theme-color" content="#070912">
+  <meta name="theme-color" content="#0a1130">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <title>Sound Garden</title>
   <style>
-    html, body { margin: 0; height: 100%; background: #070912; color: #f5f5fa; overflow: hidden; font-family: system-ui, -apple-system, sans-serif;
-      overscroll-behavior: none; touch-action: none; user-select: none; -webkit-user-select: none; }
-    body { display: flex; flex-direction: column; padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); box-sizing: border-box; }
-    #top { flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 12px; font-size: 14px; }
-    #dot { width: 12px; height: 12px; border-radius: 50%; background: #555; box-shadow: 0 0 10px currentColor; }
-    #name { font-weight: 800; background: none; border: 0; color: inherit; font: inherit; font-weight: 800; padding: 2px 0; }
-    #name::after { content: ' ✎'; opacity: 0.45; font-weight: 400; }
-    #conn { margin-left: auto; font-size: 12px; opacity: 0.6; }
-    #pad { flex: 1; width: 100%; border: 0; display: block; }
+/* the safe area; the controller reads these too (env() isn't reliable inside a frame) */
+:root {--t:env(safe-area-inset-top,0px);--r:env(safe-area-inset-right,0px);--b:env(safe-area-inset-bottom,0px);--l:env(safe-area-inset-left,0px);
+  --me:#9fc4ff;--H:100vh}
+html, body {margin:0;height:100%;background:#081522;color:#eef3ff;overflow:hidden;font-family:ui-rounded, system-ui, -apple-system, sans-serif;
+  overscroll-behavior:none;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-text-size-adjust:100%}
+
+/* the world: drawn once; only transforms and opacity move after that */
+#world,#world div,#world svg {position:absolute}
+#world {inset:0;overflow:hidden;pointer-events:none}
+#world svg {left:0;top:0;display:block;overflow:visible}
+/* looking up for the open-air instruments, down for the ones you tap */
+#sky,#land {left:0;right:0;transition:transform 1.1s cubic-bezier(.3,0,.15,1)}
+#sky {top:0;height:100%;background:
+      radial-gradient(70vmax 56vmax at 80% 40%, rgba(110,155,222,.4), rgba(70,108,180,.13) 45%, transparent 75%),
+      radial-gradient(70vmax 50vmax at 0% 64%, rgba(14,84,86,.4), transparent 75%),
+      linear-gradient(#060a1e,#0a1230 32%,#13214a 60%,#2a4274 82%,#3c5788)}
+#land {top:0;height:160%;transform:translateY(calc(var(--H) * .74))}
+html.away[data-view="down"] #land {transform:translateY(var(--shore))}
+html.away[data-view="down"] #sky {transform:translateY(var(--tilt))}
+.aurora {left:-30%;width:160%;top:8%;height:58%;animation:drift 47s ease-in-out infinite alternate}
+.aurora + .aurora {animation-duration:31s;animation-direction:alternate-reverse}
+.mist {left:-40%;width:180%;height:22vmax;top:-10vmax;animation:drift 61s ease-in-out infinite alternate;
+  background:radial-gradient(32% 42% at 30% 50%, rgba(120,155,205,.3), transparent), radial-gradient(38% 34% at 72% 56%, rgba(130,168,215,.36), transparent)}
+.sway {left:0;right:0;bottom:0;height:170px;transform-origin:50% 100%;animation:sway 9s ease-in-out infinite alternate}
+.sway + .sway {animation-duration:6.5s;animation-delay:-3s}
+.fly {width:26px;height:26px;border-radius:50%;opacity:0;
+  background:radial-gradient(circle,#f7ffc0 0 7%, rgba(214,255,122,.4) 16%, transparent 66%);animation:fly 14s ease-in-out infinite}
+@keyframes drift {from {transform:translateX(-5%)} to {transform:translateX(6%)}}
+@keyframes sway {from {transform:skewX(-1.8deg)} to {transform:skewX(2.2deg)}}
+@keyframes fly {0%,100% {opacity:0;transform:none} 20% {opacity:.9} 45% {opacity:.25} 60% {opacity:.9;transform:translate(34px, -46px)} 85% {opacity:0;transform:translate(-12px, -80px)}}
+
+#dusk {inset:0;background:radial-gradient(92% 74% at 56% 28%, transparent 50%, rgba(2,6,18,.6))}  /* the edges stay night */
+
+/* the instrument, held in front of it */
+#pad {position:absolute;inset:0;width:100%;height:100%;border:0;display:block;background:transparent;opacity:0;transition:opacity .8s .1s}
+html.away #pad, html.away #name {opacity:1}
+
+#top {position:absolute;top:var(--t);left:calc(var(--l) + 8px);right:calc(var(--r) + 14px);height:44px;display:flex;align-items:center;pointer-events:none}
+#name {opacity:0;transition:opacity .8s .1s;pointer-events:auto;display:flex;align-items:center;height:44px;max-width:62vw;padding:0 10px 0 30px;border:0;background:
+    radial-gradient(circle at 16px 50%,#fff 0 2px,var(--me) 3px 5px, transparent 6px);color:inherit;font:650 16px/1 ui-rounded, system-ui, sans-serif;letter-spacing:.01em;
+  white-space:nowrap;text-shadow:0 1px 6px rgba(4,10,30,.8);touch-action:manipulation}
+/* a pencil: this button renames you */
+#name::after {content:'';flex:none;width:14px;height:14px;margin-left:8px;opacity:.7;background: center/contain no-repeat
+  url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23dfe8ff' stroke-width='1.5' stroke-linejoin='round'%3E%3Cpath d='M2.5 13.5l.8-3.300 7.700-7.700 2.5 2.5-7.700 7.700zM9.5 4l2.5 2.5'/%3E%3C/svg%3E") }
+#conn {margin-left:auto;font-size:13px;font-weight:600;color:#dfe8ff;text-align:right}
+#conn:not(:empty) {padding:5px 11px;border-radius:99px;background:rgba(8,18,44,.72)}
+@media (orientation: landscape) and (max-height: 520px) {
+  #name {max-width:142px}
+  #conn {position:absolute;right:0;top:48px}
+  .sway {height:110px}
+}
+
+/* the first second: a seed, then your flower */
+#hello {position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none;text-align:center;
+  padding-bottom:12vh;transition:opacity .7s}
+#hello h1 {margin:0;font:400 38px/1.1 ui-serif, "New York", Georgia, serif;letter-spacing:.01em;text-shadow:0 2px 24px rgba(4,10,30,.7);animation:rise .9s both cubic-bezier(.2,.7,.2,1)}
+#hello p {margin:10px 0 0;font-size:16px;font-weight:550;color:#cfdcf6;min-height:1.3em;text-shadow:0 1px 10px rgba(4,10,30,.9)}
+#hello svg {width:190px;height:190px;overflow:visible}
+#hello .petals {transform:scale(.1) rotate(-50deg);opacity:0;transition:transform .9s cubic-bezier(.2,1.2,.3,1), opacity .25s}
+#hello .glow {transform:scale(.45);transition:transform .9s cubic-bezier(.2,.8,.2,1);animation:breathe 2.2s ease-in-out infinite alternate}
+#hello svg * {transform-origin:0 0}
+html.in #hello .petals {transform:none;opacity:1}
+html.in #hello .glow {transform:scale(1)}
+html.away #hello {opacity:0}
+html.gone #hello {display:none}
+@keyframes rise {from {opacity:0;transform:translateY(14px)}}
+@keyframes breathe {from {opacity:.55} to {opacity:1}}
+@media (prefers-reduced-motion: reduce) {
+  #world *,#hello * {animation:none !important;transition:none !important}
+  .fly {opacity:.6}
+}
   </style>
 </head>
 <body>
-  <div id="top"><span id="dot"></span><button id="name">joining…</button><span id="conn"></span></div>
-  <iframe id="pad"></iframe>
+  <div id="world" aria-hidden="true">
+    <div id="sky"></div>
+    <div id="land"></div>
+    <div id="fore"></div>
+    <div id="dusk"></div>
+  </div>
+  <iframe id="pad" title="Your instrument"></iframe>
+  <div id="top"><button id="name">joining…</button><span id="conn" role="status"></span></div>
+  <div id="hello"><svg viewBox="-50 -50 100 100"></svg><h1>Sound Garden</h1><p>finding your place in the meadow</p></div>
+  <script>
+// The world behind the instrument: the same night every time (a fixed seed), built before the first frame
+// and again only when the phone turns.
+(() => {
+  const $ = q => document.querySelector(q), root = document.documentElement;
+  const stops = list => list.split(',').map(v => v.split(' ')).map(([o, c, a = 1]) => `<stop offset="${o}" style="stop-color:${c};stop-opacity:${a}"/>`).join('');
+  const grad = (id, list, more = 'x2="0" y2="1"') => `<linearGradient id="${id}" x1="0" y1="0" ${more}>${stops(list)}</linearGradient>`;
+  const glow = (id, list, more = '') => `<radialGradient id="${id}" ${more}>${stops(list)}</radialGradient>`;
+  let drawn = '';
+  function draw() {
+    const W = innerWidth, H = innerHeight;
+    if (`${W}x${H}` === drawn || !W) return;
+    drawn = `${W}x${H}`;
+    root.style.setProperty('--H', `${H}px`);
+    root.style.setProperty('--tilt', `${H * (W > H ? -.56 : -.42)}px`);
+    root.style.setProperty('--shore', `${H * (W > H ? .24 : .285)}px`);  // looking down, it is just under the controls
+    let seed = 7;
+    const rnd = () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    const f = n => Math.round(n * 10) / 10, svg = (w, h, body) => `<svg width="${f(w)}" height="${f(h)}">${body}</svg>`;
+
+    const R = Math.max(26, Math.min(W, H) * .088);  // the moon
+
+    // stars, thinning out towards the moon
+    let stars = '';
+    for (let i = 0; i < 190; i++) {
+      const x = rnd() * W, y = rnd() * H * .92, r = .35 + rnd() ** 4 * 1.25;
+      stars += `<circle cx="${f(x)}" cy="${f(y)}" r="${f(r)}" opacity="${f(.3 + rnd() * .7)}"/>`;
+    }
+    // aurora: curtains of light rising from a folded edge
+    const curtain = (id, n, c, at) => {
+      const w = W * 1.6, h = H * .58;
+      let out = `<defs>${grad(id, `0 ${c} 0,.55 ${c} .14,.9 ${c} .55,1 ${c} 0`)}</defs>`;
+      for (let i = 0; i < n; i++) {
+        const u = i / n, x = w * (at + u * .44), y = h * (.72 + .10 * Math.sin(u * 9) + .05 * Math.sin(u * 23)), l = h * (.35 + .34 * rnd());
+        out += `<rect x="${f(x)}" y="${f(y - l)}" width="${f(w * .44 / n * (1.6 + rnd() * 3))}" height="${f(l)}" fill="url(#${id})" opacity="${f((.1 + .34 * rnd()) * Math.sin(Math.PI * (u * .9 + .05)))}"/>`;
+      }
+      return `<div class="aurora">${svg(w, h, out)}</div>`;
+    };
+    const maria = [[-.34, -.32, .46, .36], [.2, -.36, .42, .28], [-.5, .06, .4, .5], [.46, -.06, .3, .4], [-.16, .3, .36, .24], [.1, -.1, .5, .2]];
+    $('#sky').innerHTML = svg(W, H, `<g fill="#e6eeff">${stars}</g>`)
+      + curtain('a1', 46, '#3fe0a6', .12) + curtain('a2', 34, 'var(--me)', .5)
+      + svg(W, H, `<defs>${glow('mg', '0 #dfeaff .8,.24 #b4cdff .36,.55 #7fa6ea .1,1 #7fa6ea 0')}${glow('md', '0 #fffef8,.8 #eef0ee,1 #d5deec')}${glow('mm', '.1 #93a3c0 .42,1 #93a3c0 0')}</defs>
+          <g transform="translate(${f(W * .8)} ${f(H * .4)}) scale(${f(R)})"><circle r="4.6" fill="url(#mg)"/><circle r="1" fill="url(#md)"/>${maria.map(([x, y, a, b]) => `<ellipse cx="${x}" cy="${y}" rx="${a}" ry="${b}" fill="url(#mm)"/>`).join('')}</g>`);
+
+    // the land: y = 0 is the far shore
+    const ridge = (h, base, id) => {
+      let p = Array.from({ length: 6 }, (_, i) => (i % 2 ? .55 + rnd() * .45 : .2 + rnd() * .3)), r = .3;
+      for (let k = 0; k < 5; k++, r *= .5) p = p.flatMap((v, i) => (i ? [(v + p[i - 1]) / 2 + (rnd() - .5) * r, v] : [v]));
+      const line = `M${p.map((v, i) => `${f(-20 + (i / (p.length - 1)) * (W + 40))} ${f(base - h * v)}`).join('L')}`;
+      return `<path d="${line}V${base}H-20Z" fill="url(#${id})"/><path d="${line}V${base}H-20Z" fill="#060d26" opacity=".2" transform="translate(${f(h * .16)} ${f(base * .3)}) scale(1 .7)"/><g fill="none" stroke="url(#rim)"><path d="${line}" stroke-width="9" opacity=".1"/><path d="${line}" stroke-width=".9" opacity=".6"/></g>`;
+    };
+    const m = Math.max(W, H);
+    let firs = '';
+    for (let i = 0; i < 34; i++) {
+      const left = i < 24, x = W * (left ? rnd() ** 1.4 * .42 - .02 : .86 + rnd() * .16), h = m * (left ? .03 + rnd() * .045 : .012 + rnd() * .024);
+      firs += `<use href="#fir" transform="translate(${f(x)} ${f(9 + rnd() * 5)}) scale(${(h / 100).toFixed(3)})"/>`;
+    }
+    let glints = '';
+    for (let i = 0; i < 26; i++) { const y = 4 + rnd() ** 1.3 * m * .026, w = (4 + rnd() * 26) * (.5 + y / 20); glints += `M${f(W * .8 + (rnd() - .5) * W * .17 - w / 2)} ${f(y)}h${f(w)}`; }
+    const blades = (y, n, h, w, wild) => {
+      let d = '';
+      for (let i = 0; i < n; i++) {
+        const x = (i + rnd()) / n * (W + 40) - 20, hh = h * (.45 + .55 * rnd()), c = (rnd() - .45) * wild * h, e = c * (1.8 + rnd()), yy = y + rnd() * h * .2;
+        d += `M${f(x)} ${f(yy)}Q${f(x + c * .3)} ${f(yy - hh * .6)} ${f(x + e)} ${f(yy - hh)}Q${f(x + c * .3 + w)} ${f(yy - hh * .55)} ${f(x + w)} ${f(yy)}Z`;
+      }
+      return d;
+    };
+    const mix = (a, b, t) => `rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * t)).join()})`;
+    let rows = '';
+    const depth = H * .9, N = 17;
+    for (let i = 0; i < N; i++) {
+      const t = i / (N - 1), y = 8 + depth * t ** 1.6, h = 5 + 64 * t ** 1.1, tip = mix([92, 128, 164], [24, 74, 74], Math.min(1, t * 1.6));
+      rows += `<defs>${grad(`r${i}`, '0 currentColor .8,.6 currentColor .22,1 currentColor 0', `x2="0" y2="1" color="${tip}"`)}</defs><path fill="url(#r${i})" d="${blades(y, Math.round(W / (1.3 + 4 * t)), h, .8 + 2.4 * t, .24)}"/>`;
+    }
+    const top = m * .022;
+    $('#land').innerHTML = svg(W, H, `<defs><path id="fir" d="M0-100L7-76 4-77 13-52 8-54 18-28 11-30 23-4 3-6V0H-3V-6L-23-4-11-30-18-28-8-54-13-52-4-77-7-76Z"/>${grad('m1', '0 #1c2c58,.5 #263b6c,1 #4a6698')}${grad('m2', '0 #101c40,.4 #182850,1 #3d5887')}${grad('rim', '0 #a9c6ff .1,.75 #c9dcff .75,1 #a9c6ff .4', 'x2="1" y2="0"')}${grad('lk', '0 #4a679a 0,.45 #6f90c2,1 #95b2dc', 'x2="1" y2="0"')}${grad('gr', '0 #3c5685 0,.02 #344e78,.08 #17364d,.2 #0a232d,.5 #04131a')}</defs>
+        ${ridge(m * .15, 6, 'm1')}${ridge(m * .075, 8, 'm2')}<g fill="#0b1834">${firs}</g><path d="M${f(W * .3)} 5H${W + 20}V${f(top * 2)}H${f(W * .2)}Z" fill="url(#lk)"/><path d="${glints}" stroke="#f6faff" stroke-width="1" stroke-linecap="round" opacity=".7"/>
+        <rect x="-20" y="${f(top * .7)}" width="${W + 40}" height="${f(H * 1.5)}" fill="url(#gr)"/><g transform="translate(0 ${f(top * 1.5)})">${rows}</g>`)
+      + `<div class="mist"></div><div class="mist" style="animation-duration:43s;opacity:.6;top:${f(-m * .06)}px"></div>`;
+
+    // the grass at your feet, which moves in the wind
+    const fh = W > H ? 110 : 170;
+    $('#fore').style.cssText = 'inset:0';
+    $('#fore').innerHTML = [0, 1].map(i => `<div class="sway">${svg(W, fh, `<defs>${grad(`f${i}`, i ? '0 #1c5553 .9,.5 #0a2a2e,1 #020b10' : '0 #28666b .9,.5 #103a42,1 #020b10')}</defs><path fill="url(#f${i})" d="${blades(fh + 6, Math.round(W / (i ? 7 : 5)), fh * (i ? .62 : .9), i ? 4.5 : 3, .16)}"/>`)}</div>`).join('')
+      + [[.12, .72], [.66, .8], [.86, .62], [.38, .88]].map(([x, y], i) => `<div class="fly" style="left:${x * 100}%;top:${y * 100}%;animation-delay:${-i * 3.7}s;animation-duration:${12 + i * 2.3}s"></div>`).join('');
+  }
+  // the flower that opens when you join
+  const petal = (n, r, w, o, turn) => Array.from({ length: n }, (_, i) => `<path transform="rotate(${turn + i * 360 / n})" d="M0-5C${w}-${r * .4} ${w}-${r * .85} 0-${r}C-${w}-${r * .85}-${w}-${r * .4} 0-5" opacity="${o}"/>`).join('');
+  $('#hello svg').innerHTML = `<defs>${glow('hg', '0 #fff,.12 var(--me) .85,.45 var(--me) .22,1 var(--me) 0')}${glow('hp', '.1 #fff,.45 var(--me) .9,1 var(--me) .3', 'gradientUnits="userSpaceOnUse" cx="0" cy="0" r="36"')}</defs><circle class="glow" r="50" fill="url(#hg)"/><g class="petals" fill="url(#hp)" stroke="var(--me)" stroke-width=".7">${petal(13, 34, 6, .55, 0)}${petal(9, 23, 5, .9, 12)}<circle r="5.5" fill="#fff6d0"/></g>`;
+  draw();
+  let t; addEventListener('resize', () => { clearTimeout(t); t = setTimeout(draw, 80); });
+})();
+  </script>
   <script type="module">
-    import { serverClock } from '/clock.js';
-    const pad = document.getElementById('pad');
-    const $ = id => document.getElementById(id);
+import { serverClock } from '/clock.js';
+const pad = document.getElementById('pad');
+const $ = id => document.getElementById(id);
 
-    // One id per phone, kept across reloads, so a refresh keeps your colour and plants.
-    let myId = localStorage.getItem('sg-id');
-    if (!myId) { myId = `p-${crypto.getRandomValues(new Uint32Array(2)).join('-')}`; localStorage.setItem('sg-id', myId); }
-    let myName = localStorage.getItem('sg-name') ?? '';
+// One id per phone, kept across reloads, so a refresh keeps your colour and plants.
+let myId = localStorage.getItem('sg-id');
+if (!myId) { myId = `p-${crypto.getRandomValues(new Uint32Array(2)).join('-')}`; localStorage.setItem('sg-id', myId); }
+let myName = localStorage.getItem('sg-name') ?? '';
 
-    let me = null;
-    let padHello = false;
-    let ws = null;
-    const net = m => { if (ws?.readyState === 1) ws.send(JSON.stringify(m)); };
-    const toPad = m => pad.contentWindow?.postMessage({ vnc: 1, ...m }, location.origin);
-    const piece = { slug: 'sound-garden', title: 'Sound Garden', buttons: [] };
-    let sentInit = false;
+let me = null;
+let padHello = false;
+let ws = null;
+const net = m => { if (ws?.readyState === 1) ws.send(JSON.stringify(m)); };
+const toPad = m => pad.contentWindow?.postMessage({ vnc: 1, ...m }, location.origin);
+const piece = { slug: 'sound-garden', title: 'Sound Garden', buttons: [] };
+let sentInit = false;
 
-    function showMe() {
-      $('name').textContent = me.name;
-      $('dot').style.background = me.color;
-      $('dot').style.color = me.color;
-    }
-    function tellPad() {
-      if (!padHello || !me) return;
-      if (!sentInit) { sentInit = true; toPad({ t: 'init', player: me, phase: 'playing', piece }); }
-      else toPad({ t: 'player', player: me });
-    }
+function showMe() {
+  $('name').textContent = me.name;
+  document.documentElement.style.setProperty('--me', me.color);
+  arrive();
+}
+// The first join: your flower opens and says who you are. The instrument already plays under it, and the first
+// touch sends the flower away.
+let arrived = false;
+function arrive() {
+  if (arrived) return;
+  arrived = true;
+  document.querySelector('#hello h1').textContent = me.name;
+  document.querySelector('#hello p').textContent = 'is your name in the garden';
+  document.documentElement.classList.add('in');
+  setTimeout(leave, 1300);
+}
+function leave() {
+  if (document.documentElement.classList.contains('away')) return;
+  document.documentElement.classList.add('away');
+  setTimeout(() => document.documentElement.classList.add('gone'), 800);
+}
+function tellPad() {
+  if (!padHello || !me) return;
+  if (!sentInit) { sentInit = true; toPad({ t: 'init', player: me, phase: 'playing', piece }); }
+  else toPad({ t: 'player', player: me });
+}
 
-    // ---- the controller frame -------------------------------------------------------------
-    addEventListener('message', ev => {
-      if (ev.source !== pad.contentWindow || ev.origin !== location.origin) return;
-      const m = ev.data;
-      if (!m || m.vnc !== 1) return;
-      if (m.t === 'hello') { padHello = true; sentInit = false; tellPad(); }
-      else if (m.t === 'input' && m.d && ['pad', 'touch', 'custom'].includes(m.d.type)) net({ t: 'in', d: m.d });
-      else if (m.t === 'vibrate') navigator.vibrate?.(Math.min(500, Number(m.ms) || 30));
-    });
+// ---- the controller frame
+addEventListener('message', ev => {
+  if (ev.source !== pad.contentWindow || ev.origin !== location.origin) return;
+  const m = ev.data;
+  if (!m || m.vnc !== 1) return;
+  if (m.t === 'hello') { padHello = true; sentInit = false; tellPad(); }
+  else if (m.t === 'input' && m.d && ['pad', 'touch', 'custom'].includes(m.d.type)) net({ t: 'in', d: m.d });
+  else if (m.t === 'alive' && m.touch && arrived) leave();
+  else if (m.t === 'vibrate') navigator.vibrate?.(Math.min(500, Number(m.ms) || 30));
+});
 
-    // ---- the hub -----------------------------------------------------------------------------
-    // Beats arrive ahead of time (the game schedules its music ahead). Light each
-    // one when its sound plays, not when the message lands.
-    const clock = serverClock(m => net(m), { onSilent: () => connect() });
-    // /play?debug shows a beat readout top right: beats in, beats passed to the dots,
-    // the last hold (ms) and this phone's clock offset from the server (ms).
-    const DEBUG = new URLSearchParams(location.search).has('debug');
-    let dbg = { recv: 0, sent: 0, due: null };
-    const showDbg = () => { if (DEBUG) $('conn').textContent = `in ${dbg.recv} out ${dbg.sent} hold ${dbg.due == null ? '-' : Math.round(dbg.due)} off ${clock.offset == null ? '-' : Math.round(clock.offset)}`; };
-    function fromPiece(d) {
-      const due = d?.k === 'beat' && typeof d.st === 'number' && clock.offset != null ? d.st - clock.offset - Date.now() : 0;
-      if (d?.k === 'beat') { dbg.recv++; dbg.due = due; showDbg(); }
-      const go = () => { toPad({ t: 'msg', d }); if (d?.k === 'beat') { dbg.sent++; showDbg(); } };
-      if (due > 0 && due < 2000) setTimeout(go, due);
-      else go();
-    }
+// ---- the hub
+// Beats arrive ahead of time (the game schedules its music ahead). Light each
+// one when its sound plays, not when the message lands.
+const clock = serverClock(m => net(m), { onSilent: () => connect() });
+// /play?debug shows a beat readout top right: beats in, beats passed to the dots,
+// the last hold (ms) and this phone's clock offset from the server (ms).
+const DEBUG = new URLSearchParams(location.search).has('debug');
+let dbg = { recv: 0, sent: 0, due: null };
+const showDbg = () => { if (DEBUG) $('conn').textContent = `in ${dbg.recv} out ${dbg.sent} hold ${dbg.due == null ? '-' : Math.round(dbg.due)} off ${clock.offset == null ? '-' : Math.round(clock.offset)}`; };
+function fromPiece(d) {
+  const due = d?.k === 'beat' && typeof d.st === 'number' && clock.offset != null ? d.st - clock.offset - Date.now() : 0;
+  if (d?.k === 'beat') { dbg.recv++; dbg.due = due; showDbg(); }
+  const go = () => { toPad({ t: 'msg', d }); if (d?.k === 'beat') { dbg.sent++; showDbg(); } };
+  if (due > 0 && due < 2000) setTimeout(go, due);
+  else go();
+}
 
-    // A socket this page has moved on from is ignored, whatever it still says.
-    // The hello numbers this page's sockets, so the server can ignore one that turns up late, too.
-    const page = `${crypto.getRandomValues(new Uint32Array(1))[0]}`;
-    let tries = 0;
-    let retry = null;
-    function connect() {
-      const n = ++tries;
-      if (ws) $('conn').textContent = 'reconnecting…';
-      clearTimeout(retry);
-      clock.stop();
-      ws?.close();
-      retry = setTimeout(connect, 6000);   // stuck connecting: try afresh
-      const sock = ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?role=phone`);
-      sock.onopen = () => { if (sock !== ws) return; clearTimeout(retry); $('conn').textContent = ''; net({ t: 'hello', id: myId, name: myName, page, n }); clock.start(); };
-      sock.onclose = ev => {
-        if (sock !== ws) return;
-        clearTimeout(retry);
-        clock.stop();
-        if (ev.code === 4000) { $('conn').textContent = 'playing in another tab'; return; }
-        $('conn').textContent = 'reconnecting…';
-        retry = setTimeout(connect, 800);
-      };
-      sock.onmessage = ev => {
-        if (sock !== ws) return;
-        const m = JSON.parse(ev.data);
-        if (m.t === 'you') { me = m.player; showMe(); tellPad(); }
-        else if (m.t === 'msg') fromPiece(m.d);
-        else if (m.t === 'pong') clock.pong(m);
-      };
-    }
-    connect();
-    // Load the controller only now, so its hello can't arrive before the listener above.
-    // ?pulse on the phone's page brings back the beat pulse on the playing surface (off by default)
-    pad.src = `/game/controller.html?play=1${new URLSearchParams(location.search).has('pulse') ? '&pulse' : ''}`;
-    // Phones drop sockets when the screen sleeps; reconnect the moment it wakes. One that still
-    // looks open may be dead, so ping it: no answer reconnects too.
-    document.addEventListener('visibilitychange', () => {
-      if (document.hidden) return;
-      if (ws.readyState > 1) connect();
-      else if (ws.readyState === 1) clock.start();
-    });
+// A socket this page has moved on from is ignored, whatever it still says.
+// The hello numbers this page's sockets, so the server can ignore one that turns up late, too.
+const page = `${crypto.getRandomValues(new Uint32Array(1))[0]}`;
+let tries = 0;
+let retry = null;
+function connect() {
+  const n = ++tries;
+  if (ws) $('conn').textContent = 'reconnecting…';
+  clearTimeout(retry);
+  clock.stop();
+  ws?.close();
+  retry = setTimeout(connect, 6000);  // stuck connecting: try afresh
+  const sock = ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?role=phone`);
+  sock.onopen = () => { if (sock !== ws) return; clearTimeout(retry); $('conn').textContent = ''; net({ t: 'hello', id: myId, name: myName, page, n }); clock.start(); };
+  sock.onclose = ev => {
+    if (sock !== ws) return;
+    clearTimeout(retry);
+    clock.stop();
+    if (ev.code === 4000) { $('conn').textContent = 'playing in another tab'; return; }
+    $('conn').textContent = 'reconnecting…';
+    retry = setTimeout(connect, 800);
+  };
+  sock.onmessage = ev => {
+    if (sock !== ws) return;
+    const m = JSON.parse(ev.data);
+    if (m.t === 'you') { me = m.player; showMe(); tellPad(); }
+    else if (m.t === 'msg') fromPiece(m.d);
+    else if (m.t === 'pong') clock.pong(m);
+  };
+}
+connect();
+// Load the controller only now, so its hello can't arrive before the listener above.
+// ?pulse on the phone's page brings back the beat pulse on the playing surface (off by default)
+pad.src = `/game/controller.html?play=1${new URLSearchParams(location.search).has('pulse') ? '&pulse' : ''}`;
+// Phones drop sockets when the screen sleeps; reconnect the moment it wakes. One that still
+// looks open may be dead, so ping it: no answer reconnects too.
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) return;
+  if (ws.readyState > 1) connect();
+  else if (ws.readyState === 1) clock.start();
+});
 
-    $('name').addEventListener('click', () => {
-      const n = prompt('Your name on the big screen', me?.name ?? '');
-      if (n == null) return;
-      myName = n.trim().slice(0, 16);
-      localStorage.setItem('sg-name', myName);
-      if (myName) net({ t: 'name', name: myName });
-    });
+$('name').addEventListener('click', () => {
+  const n = prompt('Your name on the big screen', me?.name ?? '');
+  if (n == null) return;
+  myName = n.trim().slice(0, 16);
+  localStorage.setItem('sg-name', myName);
+  if (myName) net({ t: 'name', name: myName });
+});
   </script>
 </body>
 </html>

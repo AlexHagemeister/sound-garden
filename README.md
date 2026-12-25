@@ -86,6 +86,7 @@ public/sdk/            the vibenight SDK files the game and controller import
 test/                  unit tests (npm test)
 tools/test-server.mjs  starts the server on a spare port for tests
 tools/e2e.mjs          headless smoke test (npm run e2e)
+tools/phone-shots.mjs  pictures of the phone in every instrument and mode
 tools/beat-timing.mjs  measures phone beat dots against the sound (npm run beat-timing)
 ```
 
@@ -125,8 +126,13 @@ Changes from the original:
   the phone's playhead.
 - `game/main.js`: an error while drawing one frame is logged and the next frame
   still draws (it used to freeze the picture for good).
-- `game/controller.html`: the hold-and-drag surface redraws once a second while
-  nothing on it is moving, not every frame, to save the phone's battery.
+- `game/controller.html`: redrawn as a window onto the big screen's meadow. `play.html` draws the night behind it
+  (sky, moon, aurora, hills, lake, grass: built once, then moved only by the compositor) and tilts it up for the open-air
+  instruments and down for the ones you tap. Each instrument is drawn as the plant it grows, each pad is a dim flower
+  that floods with light under a finger, a held finger grows a stem and a flower, and every touch sends a seed of light up
+  the phone. One canvas draws the light, only while something is alive. The messages it sends are unchanged.
+  The countdown after a song change shows on every instrument, not only the sequencer.
+- `game/shared.js`: the drums' tip names what they really grow (puffballs, stars and grass).
 - `game/controller.html`: the playing surface (pads and hold-and-drag alike)
   can pulse softly in the player's colour on each beat, stronger on beat 1, and
   stays still while the screen's sound is off. Off by default, since it never
