@@ -64,12 +64,12 @@ console.log('picture', JSON.stringify(drawn));
 if (!(drawn?.frames > 0)) errs.push('the 3D picture never drew a frame');
 const chord = await phones[0].frames().find(f => f.url().includes('controller.html')).textContent('#chord');
 console.log('phone0 chord bar:', chord);
-// the drum sequencer: phone 1 picks drums, switches to Sequence, paints a beat; the screen should play it
+// the drum sequencer: phone 1 picks drums, switches to Loop, paints a beat; the screen should play it
 {
   const ph = phones[1];
   const pf = ph.frames().find(f => f.url().includes('controller.html'));
   await pf.click('.inst[data-id="drums"]');
-  await pf.click('.modes button:has-text("Sequence")');
+  await pf.click('.modes button:has-text("Loop")');
   await frame.evaluate(() => { const e = window.__sg.engine; window.__drums = 0; const d = e.drum; e.drum = (...a) => { window.__drums++; return d(...a); }; });
   for (const [s, d] of [[0, 0], [4, 0], [8, 0], [12, 0], [2, 1], [10, 1], [6, 3], [14, 3]]) await pf.click(`.cell[data-s="${s}"][data-d="${d}"]`);
   await screen.waitForTimeout(3500);

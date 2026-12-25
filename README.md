@@ -116,7 +116,7 @@ Changes from the original:
 - `game/main.js`: a click or keypress on the screen starts the audio, and each
   beat sent to the phones says when it will sound (`at`), so their beat dots light
   on time instead of early. Each beat also says whether the sound is on (`live`).
-- Drum sequencer: a Pads | Sequence switch on the drums. Sequence
+- Drum sequencer: a Tap | Loop switch on the drums. Loop
   is a two-bar loop of eighth notes, nine drums with kick and snare at the
   bottom; tap or drag to paint (`/play?steps=down` runs it down the screen, with wider steps). The screen plays each player's pattern on its own
   grid (`game/band.js` `seqSet`/`seqClear`/`pattern`), so it's exactly in time and
@@ -132,7 +132,7 @@ Changes from the original:
 - `game/controller.html`: redrawn as a window onto the big screen's meadow. `play.html` draws the night behind it
   (sky, moon, aurora, hills, lake, grass: built once, then moved only by the compositor) and tilts it up for the open-air
   instruments and down for the ones you tap. Each instrument is drawn as the plant it grows, each pad is a dim flower
-  that floods with light under a finger, a held finger grows a stem and a flower, and every touch sends a seed of light up
+  that floods with light under a finger, a held finger grows its plant (a vine, a lily or a fern), and every touch sends a seed of light up
   the phone. One canvas draws the light, only while something is alive. The messages it sends are unchanged.
   The countdown after a song change shows on every instrument, not only the sequencer.
   Song, chords and beat dots are one quiet line beside the name, and an instrument's hint fades after four touches and stays away until the page is opened afresh.

@@ -38,7 +38,8 @@ body {position:relative;padding:calc(var(--t) + 44px) var(--r) 0 var(--l);text-s
 #bar {position:absolute;top:var(--t);right:calc(var(--r) + 14px);max-width:calc(100% - var(--l) - var(--r) - var(--who) - 24px);height:44px;padding-left:4px;overflow:hidden;
   display:flex;flex-flow:row-reverse wrap;font-size:12px;line-height:44px;font-weight:550;white-space:nowrap;font-variant-numeric:tabular-nums}
 #chord {display:flex;flex-wrap:wrap;height:44px;max-width:calc(100% - 52px);overflow:hidden}  /* 52: the dots */
-#chord b {color:#e4ecfd;font-weight:650}
+#chord, #prog {opacity:.72}
+#chord b {color:#e4ecfd;font-weight:600}
 #chord span {white-space:pre}
 #chord i {font:400 .86em/1 system-ui, sans-serif;vertical-align:.18em}
 #prog:not(:empty)::after {content:'·';margin:0 5px}
@@ -127,7 +128,7 @@ body {position:relative;padding:calc(var(--t) + 44px) var(--r) 0 var(--l);text-s
   #tip {grid-area:1 / 4;justify-content:flex-end;gap:6px;padding:0 12px 0 8px}
   #tip .txt {text-align:right;font-size:12.5px}
   .modes {margin-left:auto}
-  .modes button {padding:0 4px;margin-left:4px}
+  .modes button {padding:0 10px;margin-left:4px}
   .clear span {padding:5px 8px}
   #stage {grid-area:2 / 2 / 3 / 5}
   .seq {grid-template-columns:62px repeat(8,1fr) 10px repeat(8,1fr)}
@@ -267,7 +268,7 @@ const fx = (() => {
     const c = Math.cos(b), s = Math.sin(b), mx = x + c * l * .6, my = y + s * l * .6;
     g.beginPath(); g.moveTo(x + c * r0, y + s * r0); g.quadraticCurveTo(mx - s * w, my + c * w, x + c * l, y + s * l); g.quadraticCurveTo(mx + s * w, my - c * w, x + c * r0, y + s * r0); g.fill();
   };
-  // what a held finger grows: stem, leaves, and a flower round the finger
+  // what a held finger grows, as on the big screen: a vine with an open flower, a lily's lantern, or a fern with a glowing tip
   function growing(h, now) {
     const age = (now - h.t0) / 1000, gone = h.end ? (now - h.end) / 1100 : 0, a = Math.max(0, 1 - gone), up = Math.min(1, age / .28), k = 1 - (1 - up) ** 3;
     const sway = CALM ? 0 : Math.sin(age * 1.7) * 10, bx = h.x0 + (h.x - h.x0) * .25, by = H + 8, cx = bx + (h.x - bx) * .15 + sway, cy = h.y + (by - h.y) * .45;
@@ -283,13 +284,13 @@ const fx = (() => {
       const u = i / n, [x, y] = at(u), [x2, y2] = at(u + .02), l = (arp ? 37 - u * 25 : pads ? 21 : 38) * Math.min(1, (k - u) * 4);
       for (const side of arp ? [-1, 1] : [i % 2 ? 1 : -1]) blade(x + wavy(u), y, Math.atan2(y2 - y, x2 - x) + side * (arp || pads ? 1.05 : .5), l, l * (pads ? .42 : .15));
     }
-  // across changes the flower, up makes it smaller
+  // across changes the flower (a lily opens from oo to ee), up makes it smaller
     const beat = arp && !CALM ? Math.abs(Math.sin(age * (1.8 + h.u * 4.4))) : .5 + .5 * Math.sin(age * 3);
-    const r = (74 - h.v * 26) * k * (1 + gone * .5), wide = arp ? .5 : pads ? .8 : .45 + h.u * .75, petals = arp ? 11 : pads ? 5 : 6;
-    stamp('glow', h.x, h.y, r * (1.7 + beat * .25 + (pads ? h.u * .8 : 0)), a * (.55 + .45 * h.u));
+    const r = (74 - h.v * 26) * k * (1 + gone * .5), wide = pads ? .8 : .62, petals = arp ? 0 : 5;
+    stamp('glow', h.x, h.y, (arp ? .75 : 1) * r * (1.7 + beat * .25 + (pads ? h.u * .8 : 0)), a * (.55 + .45 * h.u));
     for (let i = 0; i < petals; i++) {
       g.globalAlpha = a * (.42 + .3 * h.u);
-      blade(h.x, h.y, (CALM ? 0 : age * (arp ? .4 + h.u : .22)) + (i * Math.PI * 2) / petals, r * (1 + beat * .08), ((r * 2.6) / petals) * wide, r * .06);
+      blade(h.x, h.y, pads ? (CALM ? 0 : age * .22) + (i * Math.PI * 2) / petals : -Math.PI / 2 + (i / 2 - 1) * (.22 + h.u * .6 + beat * .05), r * (1 + beat * .08), ((r * 2.6) / petals) * wide, r * .06);
       g.globalAlpha = a * .75; g.lineWidth = 1.2; g.stroke();
     }
     stamp('head', h.x, h.y, 20, a);
@@ -428,8 +429,8 @@ function showTip(inst) {
       showTip(inst);
       teardown = m === 'seq' ? buildSeq(inst) : buildGrid(inst);
     };
-    btn('Pads', drumMode === 'pads', () => setMode('pads'));
-    btn('Sequence', drumMode === 'seq', () => setMode('seq'));
+    btn('Tap', drumMode === 'pads', () => setMode('pads'));
+    btn('Loop', drumMode === 'seq', () => setMode('seq'));
     if (drumMode === 'seq') parts.unshift(clearButton());
     parts.push(modes);
   }

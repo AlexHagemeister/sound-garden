@@ -30,7 +30,7 @@ html.away[data-view="down"] #sky {transform:translateY(var(--tilt))}
 .aurora + .aurora {animation-duration:70s;animation-direction:alternate-reverse}
 .aurora i {position:absolute;inset:0;opacity:.62;background:currentColor;-webkit-mask:var(--sheet) 0 0/100% 100%;mask:var(--sheet) 0 0/100% 100%}
 .mist {left:-40%;width:180%;height:22vmax;top:-10vmax;animation:drift 110s ease-in-out infinite alternate;
-  background:radial-gradient(32% 42% at 30% 50%, rgba(120,155,205,.3), transparent), radial-gradient(38% 34% at 72% 56%, rgba(130,168,215,.36), transparent)}
+  background:radial-gradient(32% 42% at 30% 50%, rgba(120,155,205,.22), transparent), radial-gradient(38% 34% at 72% 56%, rgba(130,168,215,.26), transparent)}
 .sway {left:0;right:0;bottom:0;height:170px;transform-origin:50% 100%;animation:sway 18s ease-in-out infinite alternate}
 .sway + .sway {animation-duration:14s;animation-delay:-5s}
 .fly {width:26px;height:26px;border-radius:50%;opacity:0;
@@ -185,7 +185,7 @@ html.gone #hello {display:none}
       rows += `<defs>${grad(`r${i}`, '0 currentColor .8,.6 currentColor .22,1 currentColor 0', `x2="0" y2="1" color="${tip}"`)}</defs><path fill="url(#r${i})" d="${blades(y, Math.round(W / (1.3 + 4 * t)), h, .8 + 2.4 * t, .24)}"/>`;
     }
     const top = m * .022;
-    $('#land').innerHTML = svg(W, H, `<defs><path id="fir" d="M0-100L7-76 4-77 13-52 8-54 18-28 11-30 23-4 3-6V0H-3V-6L-23-4-11-30-18-28-8-54-13-52-4-77-7-76Z"/>${grad('m1', '0 #18264e,.5 #1f3160,1 #3a5383')}${grad('m2', '0 #0f1a3c,.4 #15244a,1 #2f4874')}${grad('rim', '0 #a9c6ff .1,.75 #c9dcff .75,1 #a9c6ff .4', 'x2="1" y2="0"')}${grad('lk', '0 #2f4775 0,.45 #45629a,1 #6985b6', 'x2="1" y2="0"')}${grad('gr', '0 #2a3f69 0,.02 #253a60,.08 #122c42,.2 #0a232d,.5 #04131a')}</defs>
+    $('#land').innerHTML = svg(W, H, `<defs><path id="fir" d="M0-100L7-76 4-77 13-52 8-54 18-28 11-30 23-4 3-6V0H-3V-6L-23-4-11-30-18-28-8-54-13-52-4-77-7-76Z"/>${grad('m1', '0 #18264e,.5 #1f3160,1 #3a5383')}${grad('m2', '0 #0f1a3c,.4 #15244a,1 #2f4874')}${grad('rim', '0 #a9c6ff .1,.75 #c9dcff .75,1 #a9c6ff .4', 'x2="1" y2="0"')}${grad('lk', '0 #263a60 0,.45 #364e7c,1 #526a96', 'x2="1" y2="0"')}${grad('gr', '0 #213253 0,.02 #1d2e4d,.08 #112839,.2 #0a232d,.5 #04131a')}</defs>
         ${ridge(m * .15, 6, 'm1')}${ridge(m * .075, 8, 'm2')}<g fill="#0b1834">${firs}</g><path d="M${f(W * .3)} 5H${W + 20}V${f(top * 2)}H${f(W * .2)}Z" fill="url(#lk)"/><path d="${glints}" stroke="#f6faff" stroke-width="1" stroke-linecap="round" opacity=".7"/>
         <rect x="-20" y="${f(top * .7)}" width="${W + 40}" height="${f(H * 1.5)}" fill="url(#gr)"/><g transform="translate(0 ${f(top * 1.5)})">${rows}</g>`)
       + `<div class="mist"></div><div class="mist" style="animation-duration:80s;opacity:.6;top:${f(-m * .06)}px"></div>`;
