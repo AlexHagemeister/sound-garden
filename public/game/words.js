@@ -23,7 +23,7 @@ export function createWords(ctx) {
     if (chord) {
       // the serif has no flat or sharp of its own, so those are set smaller, raised and close
       const parts = chord.split(/([♭♯])/).filter(Boolean).map(t => ({ t, sign: /[♭♯]/.test(t), font: /[♭♯]/.test(t) ? `400 ${px(19)} ${SANS}` : `400 ${px(26)} ${SERIF}` }));
-      ctx.letterSpacing = '0px';
+      ctx.textAlign = 'left'; ctx.letterSpacing = '0px';
       for (const p of parts) {
         ctx.font = p.font;
         const m = ctx.measureText(p.t);
