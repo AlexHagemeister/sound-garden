@@ -132,7 +132,7 @@ Changes from the original:
 - `game/controller.html`: redrawn as a window onto the big screen's meadow. `play.html` draws the night behind it
   (sky, moon, aurora, hills, lake, grass: built once, then moved only by the compositor) and tilts it up for the open-air
   instruments and down for the ones you tap. Each instrument is drawn as the plant it grows, each pad is a dim flower
-  that floods with light under a finger, a held finger grows a stem and a flower, and every touch sends a seed of light up
+  that floods with light under a finger, a held finger grows its plant (a vine, a lily or a fern), and every touch sends a seed of light up
   the phone. One canvas draws the light, only while something is alive. The messages it sends are unchanged.
   The countdown after a song change shows on every instrument, not only the sequencer.
   Song, chords and beat dots are one quiet line beside the name, and an instrument's hint fades after four touches and stays away until the page is opened afresh.
