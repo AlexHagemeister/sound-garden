@@ -196,9 +196,17 @@ const stem = d => `<path d="${d}" fill="none" stroke="#143c44" stroke-width="2.6
 const rim = 'stroke="var(--hi)" stroke-width=".8" stroke-opacity=".75"';
 const bell = g => `<path d="M0 0C-12 0-14 13-15 25-16 36-20 42-26 47-21 51-17 49-14 46-11 53-6 54 0 48 6 54 11 53 14 46 17 49 21 51 26 47 20 42 16 36 15 25 14 13 12 0 0 0z" fill="url(#c${g})" ${rim}/><ellipse cy="46" rx="17" ry="4" fill="url(#h)"/><path d="M0 3V46M-6 3C-9 20-10 34-13 44M6 3C9 20 10 34 13 44" fill="none" ${rim}/><path d="M-6 3Q0-5 6 3 0 1-6 3z" fill="#1d4f50"/>`;
 const starfl = g => `<g fill="url(#d${g})" ${rim}>${ring(5, 'M0 0C-8-5-8-13 0-24 8-13 8-5 0 0zV-17')}</g><circle r="9" fill="url(#h)"/>`;
-const plume = (g, x, y, turn, h) => {
-  const d = Array.from({ length: 14 }, (_, i) => { const w = 1 + 5 * Math.sin((i / 14) * Math.PI); return `M${-w} ${(-h * i) / 14 - 7}L0 ${(-h * i) / 14}l${w}-7`; }).join('');
-  return `<g transform="translate(${x} ${y}) rotate(${turn})" fill="none" stroke-linecap="round"><path d="${d}" stroke="var(--${g === 'e' ? 'me' : 'white'})" stroke-width="${g === 'e' ? .9 : 1.6}" opacity="${g === 'e' ? .75 : 1}"/><path d="M0 0V${-h - 6}" ${rim}/></g>`;
+// a stalk that arches over to (x, y), its threads hanging from it, each with a drop of light at its end
+const plume = (g, x, y) => {
+  const way = x < 50 ? -1 : 1, cx = 50 + (x - 50) * .5, cy = y - 36;
+  let threads = '', drops = '';
+  for (let i = 0; i < 10; i++) {
+    const t = .46 + .06 * i, u = 1 - t, X = u * u * 50 + 2 * u * t * cx + t * t * x, Y = u * u * 94 + 2 * u * t * cy + t * t * y, dx = way * (2 + (i * 5) % 8), dy = 14 + (i * 7) % 13;
+    const f = n => n.toFixed(1);
+    threads += `M${f(X)} ${f(Y)}q${f(dx * .8)} ${f(dy * .15)} ${f(dx)} ${f(dy)}`; drops += `<circle cx="${f(X + dx)}" cy="${f(Y + dy)}" r="${1.1 + (i % 3) * .4}"/>`;
+  }
+  const lit = `var(--${g === 'e' ? 'hi' : 'white'})`;
+  return `<path d="M50 94Q${cx} ${cy} ${x} ${y}${threads}" fill="none" stroke="${g === 'e' ? 'var(--me)' : lit}" stroke-linecap="round" stroke-width="${g === 'e' ? .8 : 1.3}" opacity="${g === 'e' ? .8 : 1}"/><g fill="${lit}">${drops}</g>`;
 };
 const clockHead = g => `<circle r="36" fill="url(#h)" opacity="${g === 'e' ? .3 : 1}"/><g fill="none" stroke="var(--${g === 'e' ? 'hi' : 'white'})" stroke-linecap="round" stroke-width="${g === 'e' ? .7 : 1.3}">${[[26, 30, 0], [18, 22, 7], [11, 13, 3]].map(([n, r, t]) => ring(n, `M0 0V${-r}l-4-3m4 3v-5m0 5l4-3`, .85, t)).join('')}</g><circle r="7" fill="url(#h)"/>`;
 const cap = g => `<path d="M43 50C45 66 43 80 39 94Q50 98 61 94C57 80 55 66 57 50z" fill="url(#s)"/><path d="M12 47C12 22 32 9 50 9 68 9 88 22 88 47 84 55 66 57 50 57 34 57 16 55 12 47z" fill="url(#c${g})" ${rim}/><path d="M14 49C26 43 74 43 86 49 80 55 66 57 50 57 34 57 20 55 14 49z" fill="var(--${g === 'e' ? 'hi' : 'white'})" opacity="${g === 'e' ? .55 : 1}"/><path d="M20 51 44 47M30 54 46 48M42 56 48 48M58 56 52 48M70 54 54 48M80 51 56 47" stroke="var(--lo)" stroke-width="1.2"/><path d="M50 10V42M41 11C34 20 30 30 28 42M59 11C66 20 70 30 72 42M32 15C23 23 18 32 17 43M68 15C77 23 82 32 83 43" fill="none" ${rim} opacity=".5"/>`;
@@ -210,7 +218,7 @@ const BLOOMS = {
   mushroom: g => cap(g) + at(66, 60.5, 0, .36, cap(g)) + at(6, 66, 0, .3, cap(g)),
   puff: g => stem('M50 94C46 76 53 62 50 42') + leaf(49, 90, -22, -10) + leaf(50, 91, 24, -13) + at(50, 37, 0, 1, clockHead(g)),
   star: g => stem('M50 94C48 74 52 56 50 32M49 78C42 66 32 62 24 54M50 74C58 64 68 60 76 50') + leaf(49, 92, -24, -9) + leaf(50, 92, 24, -10) + at(24, 53, -14, .72, starfl(g)) + at(77, 49, 16, .8, starfl(g)) + at(50, 30, 0, 1.18, starfl(g)),
-  tuft: g => stem('M50 94Q48 70 50 52M50 94Q42 70 30 58M50 94Q58 70 70 58M50 94Q34 80 18 74M50 94Q66 80 82 74') + plume(g, 50, 54, 2, 38) + plume(g, 31, 60, -24, 31) + plume(g, 69, 60, 24, 31) + plume(g, 20, 75, -48, 20) + plume(g, 80, 75, 48, 20),
+  tuft: g => leaf(49, 92, -20, -14) + leaf(50, 92, 21, -12) + plume(g, 30, 34) + plume(g, 72, 31) + plume(g, 4, 52) + plume(g, 97, 50),
 };
 const DRUM_PLANTS = ['puff', 'star', 'star', 'tuft', 'tuft', 'tuft', 'puff', 'puff', 'tuft'];  // what each drum grows (garden.js)
 const PLANT = { bells: 'bell', pluck: 'daisy', bass: 'mushroom' };

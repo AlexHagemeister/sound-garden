@@ -116,7 +116,7 @@ Changes from the original:
   on time instead of early. Each beat also says whether the sound is on (`live`).
 - Drum sequencer: a Pads | Sequence switch on the drums. Sequence
   is a two-bar loop of eighth notes, nine drums with kick and snare at the
-  bottom; tap or drag to paint. The screen plays each player's pattern on its own
+  bottom; tap or drag to paint (`/play?steps=down` runs it down the screen, with wider steps). The screen plays each player's pattern on its own
   grid (`game/band.js` `seqSet`/`seqClear`/`pattern`), so it's exactly in time and
   follows tempo changes; it keeps playing on another instrument and ends when the
   player leaves. Three drums a step at most, like taps, and the same drum from two
@@ -132,6 +132,7 @@ Changes from the original:
   that floods with light under a finger, a held finger grows a stem and a flower, and every touch sends a seed of light up
   the phone. One canvas draws the light, only while something is alive. The messages it sends are unchanged.
   The countdown after a song change shows on every instrument, not only the sequencer.
+  Song, chords and beat dots are one quiet line beside the name, and an instrument's hint fades for good after four touches.
   Clear in the sequencer turns into Undo for 5 s. The night drifts slowly and comes to rest 6 s after the last touch,
   so an idle phone draws nothing.
 - `game/shared.js`: the tips say what to do ("tap or slide"), and the drums' names what they
@@ -175,7 +176,7 @@ Changes from the original:
   gained `setTempo()` for the delay and bass lengths; `game/shared.js` no longer
   holds the tempo or key; `game/main.js` builds the song from the URL. The
   progression's name shows in the screen's corner and, via the beat message
-  (`prog`), on each phone's chord bar (`game/controller.html`).
+  (`prog`), on each phone's music line (`game/controller.html`).
 - Breath, the transition between songs. For a new song's first 4 bars the drum loops
   rest, so its chords and tempo can settle, then they come back on beat 1; live drum
   taps still play. `game/song.js` holds the setting (`TRANSITION`, `?breath=<bars>`,
