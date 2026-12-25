@@ -100,7 +100,7 @@ void surface(inout vec3 alb, inout vec3 emit, inout float thin, inout float glos
   if (vM.x < 0.5) { alb = mix(green(0.9), deep * 0.30, 0.8 * mz); emit = mix(green(1.0) * 2.0, deep, 0.35 + 0.65 * mz) * (0.09 + 0.36 * mz * mz) * (0.45 + 0.55 * sat(dot(n, v))) * calm; gloss = 0.3; return; }      // a hollow stem lets the light run down it
   if (vM.x > 4.5) {
   float f = sat(1.0 - dot(vUv * vec2(2.0, 1.0) - vec2(1.0, 0.0), vUv * vec2(2.0, 1.0) - vec2(1.0, 0.0)));
-  alb = vCol * 0.1; gloss = 0.0; emit = mix(vCol, vec3(1.0, 0.96, 0.88), 0.30 * f * f) * (0.80 + 4.6 * f * f) * live; emit /= 1.0 + 0.14 * max(emit.r, max(emit.g, emit.b)); return;
+  alb = vCol * 0.1; gloss = 0.0; emit = mix(vCol, vec3(1.0, 0.96, 0.88), 0.30 * f * f) * (1.0 + 5.4 * f * f) * live; emit /= 1.0 + 0.14 * max(emit.r, max(emit.g, emit.b)); return;
   }
   if (vM.x > 3.5) { alb = green(0.8); emit = deep * 0.10 * live; thin = 0.8; return; }
   if (vM.x > 2.5) { alb = deep * 0.25; float f = sat(dot(n, v)); emit = mix(deep, vec3(1.0, 0.9, 0.7), 0.25 * f) * (0.15 + 0.9 * f * f) * live; return; }

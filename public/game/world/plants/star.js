@@ -73,7 +73,7 @@ void surface(inout vec3 alb, inout vec3 emit, inout float thin, inout float glos
   float beat = 0.80 + 0.6 * uBeat, live = beat * vM.y, calm = live / (0.72 + 0.30 * live), own = step(vLit.y, 0.8);          // calm: as it arrives the hearts blaze, and the petals keep their colour. own: the meadow's are paler and dimmer, so they need more
   vec3 deep = shadeOf(vCol);
   if (vM.x < 0.5) { alb = green(0.9); emit = mix(green(1.0) * 2.0, deep, 0.25 + 0.75 * vM.z) * (0.08 + 0.26 * vM.z * vM.z) * (0.5 + 0.5 * sat(dot(n, v))) * calm; gloss = 0.1; return; }      // the stem takes a little of its flowers' light
-  if (vM.x < 1.5) { leafSurface(alb, thin, gloss, n); float x = abs(vUv.x * 2.0 - 1.0); emit = mix(green(1.0) * 2.0, deep, 0.55) * (0.07 + 0.16 * smoothstep(0.16, 0.0, x)) * calm; gloss = 0.1; return; }
+  if (vM.x < 1.5) { leafSurface(alb, thin, gloss, n); float x = abs(vUv.x * 2.0 - 1.0); emit = mix(green(1.0) * 2.4, deep, 0.40) * (0.07 + 0.16 * smoothstep(0.16, 0.0, x)) * calm; gloss = 0.1; return; }
   if (vM.x > 3.5) { alb = vCol * 0.4; emit = mix(vCol, vec3(1.0, 0.80, 0.45), 0.6) * (0.3 + 2.6 * vUv.y * vUv.y) * beat * vM.y; return; }
   if (vM.x > 2.5) { alb = vCol * 0.05; gloss = 0.0; float f = sat(dot(n, v)); emit = mix(vCol, vec3(1.0, 0.80, 0.42), 0.3 + 0.6 * f * f) * (0.7 + 3.6 * f * f * f) * beat * vM.y; return; }
   float x = abs(vUv.x * 2.0 - 1.0), t = vUv.y, tone = hash1(vWhich + 3.3);

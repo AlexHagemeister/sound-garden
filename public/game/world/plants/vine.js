@@ -109,8 +109,9 @@ void form(inout Pt q) {
   vM = vec4(1.0, g, 0.5, 0.55 + 0.45 * ax); return;
   }
   // blossom: each opens as the tip climbs on past it; let go, and any still shut open too, with the tip's own the largest
-  // (the few nearest the tip stay furled)
-  float open = last ? pop(iB.z * 1.35) : max(pop((iB.x - i - 3.0) / 7.0), pop(iB.z * 1.35 - 0.12 - aP.z * 0.07) * g) * mix(0.16, 1.0, smoothstep(3.0, 9.0, iB.x - i));
+  // (the few nearest the tip stay furled, fewer on a short vine)
+  float young = clamp(iB.x * 0.32, 3.0, 14.0);
+  float open = last ? pop(iB.z * 1.35) : max(pop((iB.x - i - 3.0) / 7.0), pop(iB.z * 1.35 - 0.12 - aP.z * 0.07) * g) * mix(0.14, 1.0, smoothstep(0.5 * young, young, iB.x - i));
   float bud = last ? sat(iB.z * 6.0) : g * 0.5 * smoothstep(0.0, 8.0, iB.x - i) + 0.5 * sat(open);
   // three sizes of them, and they turn away from us by more or less, to one side and then the other: we look down some throats and along other tubes
   float kind = mod(aP.z + floor(rnd(91.0) * 3.0), 3.0), size = (last ? 0.150 : kind < 0.5 ? 0.158 : kind < 1.5 ? 0.108 : 0.078) * (0.92 + 0.16 * rnd(40.0 + aP.z)) * bud;
@@ -120,7 +121,7 @@ void form(inout Pt q) {
   if (last) side = rnd(90.0) < 0.5 ? -1.0 : 1.0;
   vec3 look = rotY(-iPos.w) * vec3(side * cos(way) * sin(off), sin(way) * sin(off), cos(off));
   mat3 R = stand(look);
-  float stalk_ = last ? 0.0 : (0.030 + 0.030 * rnd(80.0 + aP.z)) * bud;
+  float stalk_ = last ? 0.0 : (0.030 + 0.030 * rnd(80.0 + aP.z) + 0.030 * (1.0 - sat(open))) * bud;
   vec3 out_ = rotY(-iPos.w) * vec3(side, 0.35, 0.25), foot = c + out_ * stalk_ + vec3(0.0, max(0.40 - c.y, 0.0), 0.0) * 0.9 * bud * (last ? 0.0 : 1.0);      // the lowest reach up out of the grass
   if (PART(3)) { float t = aUv.y; q.n = R * vec3(position.x, 0.0, position.z); q.p = mix(c, foot, t) + out_ * 0.10 * t * (1.0 - t) * min(length(foot - c) * 5.0, 1.0) + look * size * 0.03 * t * t + q.n * max(mix(0.0014, 0.062 * size, t * t * t), 0.45 * px()) * step(0.01, bud); vM = vec4(5.0, 0.6, 0.2, 1.0); return; }
   ruffle = rnd(140.0 + aP.z) * 6.3;
@@ -177,7 +178,7 @@ void surface(inout vec3 alb, inout vec3 emit, inout float thin, inout float glos
   float own = step(vLit.y, 0.8);                                     // the meadow's own are paler and dimmer, so they need more
   alb *= 1.0 + 1.3 * own;
   float live = beat * vM.y, calm = live / (0.72 + 0.30 * live);       // as it opens the throat blazes, and the walls keep their colour
-  emit = (1.55 + 0.7 * own) * (emit + vCol * 0.90 * smoothstep(0.965, 0.995, t)) * mix(calm, live, throat) * (1.0 + 2.2 * fresh * (0.35 + 0.65 * throat));
+  emit = (1.55 + 0.7 * own) * (emit + vCol * 0.90 * smoothstep(0.978, 1.0, t)) * mix(calm, live, throat) * (1.0 + 2.2 * fresh * (0.35 + 0.65 * throat));
   emit /= 1.0 + 0.24 * max(emit.r, max(emit.g, emit.b));               // at its brightest it keeps its colour
 }`,
 };
