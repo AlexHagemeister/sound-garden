@@ -13,7 +13,7 @@ vec3 beside(vec3 p, vec3 along) { vec3 c = cross(along, eyeAt - p); return c / m
 export const STEEPED = /* glsl */`
 vec3 steeped(vec3 c, float d) { return c * pow(max(c / max(c.r, max(c.g, c.b)), vec3(0.02)), vec3(d)); }
 `;
-const SEEDS = 104, HAIRS = 9;
+const SEEDS = 104, HAIRS = 8;
 
 export default {
   shape() {
@@ -25,8 +25,8 @@ export default {
     for (let i = 0; i < SEEDS; i++) {
       const at = (x, y, part, b = 0) => s.vert(x, y, 0, part, (i + 0.5) / SEEDS, i, b, x * 0.5 + 0.5, y);
       s.ix.push(at(0, 0, 1), at(-1, 1, 1), at(1, 1, 1));                                       // the thread it hangs on
-      const six = [0, 1, 2, 3, 4, 5].map(j => at(Math.cos(j * Math.PI / 3), Math.sin(j * Math.PI / 3), 5));
-      for (let j = 1; j < 5; j++) s.ix.push(six[0], six[j], six[j + 1]);                       // its light
+      const rim = [0, 1, 2, 3, 4, 5, 6, 7].map(j => at(Math.cos(j * Math.PI / 4), Math.sin(j * Math.PI / 4), 5));
+      for (let j = 1; j < 7; j++) s.ix.push(rim[0], rim[j], rim[j + 1]);                       // its light
       for (let j = 0; j < HAIRS; j++) { const b = j / HAIRS * Math.PI * 2; s.ix.push(at(-1, 0, 2, b), at(1, 0, 2, b), at(0, 1, 2, b)); }
     }
     return s;
@@ -94,23 +94,22 @@ void form(inout Pt q) {
   q.p = c + off + (at + run * position.y) * keep + beside(c + off + at, run) * position.x * thick * keep;
   q.n = M * normalize(d + 0.4 * along); vM.yzw = vec3(0.22 + 0.78 * near_, position.y, clamp(size * wide / thick, 0.45, 1.0));
 }`,
-  frag: LEAFY + /* glsl */`
+  frag: LEAFY + STEEPED + /* glsl */`
 uniform float uBeat;
 void surface(inout vec3 alb, inout vec3 emit, inout float thin, inout float gloss, inout vec3 n, vec3 v, bool back) {
   // on a sliver smaller than a pixel these can come out far past their ends, and would blaze: hold them in range
   vec2 uv = clamp(vUv, 0.0, 1.0); float my = clamp(vM.y, 0.0, 3.0), mz = sat(vM.z), mw = sat(vM.w);
   float live = my * (0.80 + 0.6 * uBeat), calm = live / (0.72 + 0.30 * live);       // as it arrives the lights blaze, and the rest keeps its colour
-  vec3 deep = shadeOf(vCol);
-  if (vM.x < 0.5) { alb = mix(green(0.9), deep * 0.30, 0.8 * mz); emit = mix(green(1.0) * 2.0, deep, 0.35 + 0.65 * mz) * (0.09 + 0.36 * mz * mz) * (0.45 + 0.55 * sat(dot(n, v))) * calm; gloss = 0.3; return; }      // a hollow stem lets the light run down it
+  if (vM.x < 0.5) { alb = green(0.5 - 0.3 * mz); emit = steeped(vCol, 0.9 - 0.5 * mz) * (0.06 + 0.75 * mz * mz * mz) * (0.35 + 0.65 * sat(dot(n, v))) * calm; gloss = 0.3; return; }      // a hollow stem lets the light run down it
   if (vM.x > 4.5) {
-  float f = sat(1.0 - dot(vUv * vec2(2.0, 1.0) - vec2(1.0, 0.0), vUv * vec2(2.0, 1.0) - vec2(1.0, 0.0)));
-  alb = vCol * 0.1; gloss = 0.0; emit = mix(vCol, vec3(1.0, 0.96, 0.88), 0.30 * f * f) * (1.0 + 5.4 * f * f) * live; emit /= 1.0 + 0.14 * max(emit.r, max(emit.g, emit.b)); return;
+  vec2 e = clamp(vUv * vec2(2.0, 1.0) - vec2(1.0, 0.0), -1.0, 1.0); float f = sat(1.0 - 1.15 * dot(e, e));
+  alb = vCol * 0.1; gloss = 0.0; emit = mix(steeped(vCol, 0.6), mix(vCol, vec3(1.0, 0.96, 0.88), 0.34 * f * f), f) * (0.30 + 6.0 * f * f) * live; emit /= 1.0 + 0.14 * max(emit.r, max(emit.g, emit.b)); return;
   }
-  if (vM.x > 3.5) { alb = green(0.8); emit = deep * 0.10 * live; thin = 0.8; return; }
-  if (vM.x > 2.5) { alb = deep * 0.25; float f = sat(dot(n, v)); emit = mix(deep, vec3(1.0, 0.9, 0.7), 0.25 * f) * (0.15 + 0.9 * f * f) * live; return; }
-  alb = mix(vCol, vec3(1.0), 0.35) * 0.30; gloss = 0.03; thin = 0.8;
+  if (vM.x > 3.5) { alb = green(0.3); emit = steeped(vCol, 0.8) * (0.10 + 0.30 * uv.y) * calm; thin = 0.8; return; }
+  if (vM.x > 2.5) { alb = vCol * 0.05; gloss = 0.0; float f = sat(dot(n, v)); emit = mix(steeped(vCol, 0.6), mix(vCol, vec3(1.0, 0.9, 0.7), 0.25), f * f) * (0.12 + 1.9 * f * f * f) * live; return; }
+  alb = mix(vCol, vec3(1.0), 0.2) * 0.16; gloss = 0.03; thin = 0.8;
   float t = uv.y;
-  if (vM.x < 1.5) { emit = deep * (0.10 + 0.55 * t * t * t) * calm * mw; return; }              // threads, brighter towards the light they carry
-  emit = mix(vCol, vec3(1.0), 0.16) * (0.26 + 1.0 * (1.0 - t) * (1.0 - t) + 0.26 * t * t) * calm * mw;
+  if (vM.x < 1.5) { emit = steeped(vCol, 0.5) * (0.10 + 0.55 * exp(-t * 5.0) + 0.65 * t * t * t) * calm * mw; return; }      // threads, brighter at the heart and towards the light they carry
+  emit = steeped(vCol, 0.25) * (0.30 + 1.0 * (1.0 - t) * (1.0 - t) + 0.26 * t * t) * calm * mw;
 }`,
 };
