@@ -92,11 +92,12 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, wind = 1,
     return p;
   }
 
-  function spot(pid) {
+  /** Where the next plant goes: near its player's patch, `from` to `to` of the way towards us. */
+  function spot(pid, from = 0.10, to = 1) {
     const pl = pid != null ? players.get(pid) : null;
     if (pl) pl.home = clamp(pl.home + (rng() - 0.5) * 0.012, 0.06, 0.94);   // patches wander, so the garden fills
-    if (!pl) return { ...wild(), color: MOON[Math.floor(rng() * MOON.length)] };
-    return { ...roomy(() => ({ x: pl.home + gauss() * 0.13, z: 0.10 + rng() * 0.90 })), color: pl.color };
+    if (!pl) return { ...(from > 0.10 ? roomy(() => ({ ...wander(), z: from + rng() * (to - from) })) : wild()), color: MOON[Math.floor(rng() * MOON.length)] };
+    return { ...roomy(() => ({ x: pl.home + gauss() * 0.13, z: from + rng() * (to - from) })), color: pl.color };
   }
   // Of a few places, the one with the most room round it, so a crowd stays separate plants. A lane of open grass is
   // left through the meadow, from the middle of the near edge to the lake, for the eye to walk down.
@@ -154,7 +155,7 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, wind = 1,
         // a new mushroom now and then; in between, the last one glows again
         if (pl?.shroom && now - pl.shroom.born < 2.6) { grown = pl.shroom; grown.flash = now; ripple(pl.shroom.x, pl.shroom.z, s.color, 0.6); }
         else {
-          const m = addPlant('mushroom', { ...s, z: 0.55 + rng() * 0.45, pid: ev.pid, pitch: ev.pitch, at: now });
+          const m = addPlant('mushroom', { ...spot(ev.pid, 0.55), ...(ev.x != null && { x: ev.x }), pid: ev.pid, pitch: ev.pitch, at: now });
           if (pl) pl.shroom = m;
           ripple(m.x, m.z, s.color, 0.6);
           grown = m;
@@ -185,8 +186,7 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, wind = 1,
     if (ev.inst === 'pads') {
       if (ev.ph === 's') {
         if (pl.vine) finishVine(pl.vine, now);
-        const s = spot(pl.id);
-        pl.vine = addPlant('vine', { ...s, z: 0.35 + rng() * 0.6, pid: pl.id, at: now });
+        pl.vine = addPlant('vine', { ...spot(pl.id, 0.35, 0.95), pid: pl.id, at: now });
         pl.vine.tx = clamp(pl.home + (ev.x - 0.5) * 0.3, 0.03, 0.97);
         pl.vine.speed = 0.05 + ev.y * 0.07;
       } else if (ev.ph === 'm' && pl.vine) {
@@ -333,7 +333,7 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, wind = 1,
     lights.length = 0;
     for (const { pl, vine, lily } of held) {
       pl.vine = pl.lily = pl.fern = pl.shroom = null;
-      if (vine) Object.assign(pl.vine = addPlant('vine', { ...spot(pl.id), z: 0.35 + rng() * 0.6, pid: pl.id, at: now }), vine);
+      if (vine) Object.assign(pl.vine = addPlant('vine', { ...spot(pl.id, 0.35, 0.95), pid: pl.id, at: now }), vine);
       if (lily) Object.assign(pl.lily = addPlant('lily', { ...spot(pl.id), pid: pl.id, pitch: (lily.hT - 0.15) / 0.3, at: now }), lily, { held: true });
     }
     notes = 0;

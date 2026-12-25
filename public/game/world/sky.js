@@ -175,7 +175,7 @@ void main() {
       w *= 0.35 + 0.9 * rough;
       float line = exp(-sq((r - rr - (rough - 0.5) * 0.10) / w)) * (0.45 + 0.9 * rough), soft = exp(-sq((r - rr) / (w * 5.0)));
       float a = fract(atan(m.x, m.y) / (2.0 * PI));
-      float full = (1.0 - smoothstep(uRing.x - 0.03, uRing.x + 0.004, a)) * smoothstep(0.0, 0.045, a + step(0.999, uRing.x));
+      float full = max(step(0.999, uRing.x), 1.0 - smoothstep(uRing.x - 0.03, uRing.x + 0.004, a)) * smoothstep(0.0, 0.045, a + step(0.999, uRing.x));
       c += vec3(0.72, 0.88, 1.25) * uRing.y * (line * (0.10 + full * 1.7) + exp(-(sq((r - rr) / 0.09) + sq(min(abs(a - uRing.x), 1.0 - abs(a - uRing.x)) * 2.0 * PI * rr / 0.09))) * 3.0 * step(uRing.x, 0.999) + soft * 0.24 * uRing.x);
     }
   }

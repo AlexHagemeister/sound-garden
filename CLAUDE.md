@@ -150,6 +150,7 @@ public/game/         the game (from vibenight, nearly unchanged)
     common.js        where a place in the meadow is in the world; the night air, wind and light every shader shares
     sky.js land.js grass.js plants.js sparks.js comets.js birds.js   the parts of the scene (a comet is a note's light, flying)
     plants/          one file for each kind of plant (its shape and its two shaders), and kit.js, what they share
+    foreground.js    a few dark blades close to the eye
     steady.js        draws smaller when the machine can't keep up
     lightmap.js      what glows and what is shaded, seen from above; grass, ground and mist read it
     post.js          mist, bloom, and the final grade

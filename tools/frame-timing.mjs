@@ -2,6 +2,7 @@
 // moment there is, and reports the frames and how much time every sound had in hand when it was scheduled.
 //   npm run frame-timing            (run it alone: anything else drawing on this machine spoils the numbers)
 //   QUERY='demo&quality=low' SECONDS=30 SIZE=2560x1440 DPR=2 npm run frame-timing
+// The full size is held (quality=high): left to itself, a slow picture is drawn smaller, and that would hide it.
 // Exits 1 if a sound was scheduled after its time, or if nothing was drawn.
 import { chromium } from 'playwright';
 import { startServer } from './test-server.mjs';
@@ -12,7 +13,7 @@ const browser = await chromium.launch({ channel: 'chrome', headless: !process.en
 const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: Number(process.env.DPR ?? 1) });
 page.on('pageerror', e => console.log('page error:', e.message));
 page.on('console', m => { if (['error', 'warning'].includes(m.type())) console.log(m.text().slice(0, 600)); });
-await page.goto(`${process.env.URL ?? own.url}/?${process.env.QUERY ?? 'demo&seed=3&clear=1&progressions=lament&tempos=140'}`);
+await page.goto(`${process.env.URL ?? own.url}/?${process.env.QUERY ?? 'demo&seed=3&clear=1&progressions=lament&tempos=140'}${/quality=/.test(process.env.QUERY ?? '') || process.env.ARGS ? '' : '&quality=high'}`);
 const game = page.frames().find(f => f.url().includes('/game/index.html'));
 await page.mouse.click(width / 2, height / 2);
 await game.waitForFunction(() => window.__sg?.view ? window.__sg.view.ready : window.__sg, null, { timeout: 60000 });

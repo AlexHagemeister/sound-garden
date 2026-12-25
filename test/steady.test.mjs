@@ -39,3 +39,17 @@ test('a single stall, or a page that was hidden, changes nothing', () => {
   let t = 0;
   for (let i = 0; i < 4000; i++) { t += i % 500 === 499 ? 30 : i % 97 === 0 ? 0.08 : 1 / 60; assert.equal(steady(t), 1); }
 });
+/** A display shows a frame at its next refresh: `cost(size, t)` is the work, and what is seen is a whole number of refreshes. */
+const shown = (cost, hz = 60) => { let t = 0; return s => { const T = 1 / hz, gap = Math.max(1, Math.ceil(cost(s, t) / T - 1e-6)) * T; t += gap; return gap; }; };
+for (const ms of [18, 24, 28, 33, 40, 48]) test(`frames that take ${ms} ms end up smooth, though one step smaller may not show`, () => {
+  const { scale } = run(shown(s => ms / 1000 * s * s), 40);
+  assert.ok(ms / 1000 * scale * scale <= 1 / 60, `settled at ${scale}`);
+});
+test('something else slowing the start down does not stop it helping later', () => {
+  const { scale } = run(shown((s, t) => t < 15 ? 0.034 : 0.030 * s * s), 400);
+  assert.ok(0.030 * scale * scale <= 1 / 60, `settled at ${scale}`);
+});
+test('already smaller, then something else slows the machine for a while: the full size still comes back', () => {
+  const { scale } = run(shown((s, t) => t < 40 ? 0.030 * s * s : t < 60 ? 0.050 : 0.008 * s * s), 1800);
+  assert.ok(Math.abs(scale - 1) < 1e-9, `still ${scale}`);
+});

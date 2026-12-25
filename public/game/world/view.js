@@ -21,7 +21,7 @@ import { createPost } from './post.js';
 
 // pixels: the most the scene is drawn at (a bigger window is scaled up). fps: how often at most.
 const QUALITY = {
-  high: { pixels: 1920 * 1080 * 1.5, fps: 72, samples: 4, mist: true, bloom: 6, aurora: 3, steps: 28, grass: 1, land: [250, 260], trees: 2600, light: [512, 352] },
+  high: { pixels: 1920 * 1080 * 1.5, fps: 90, samples: 4, mist: true, bloom: 6, aurora: 3, steps: 28, grass: 1, land: [250, 260], trees: 2600, light: [512, 352] },
   low: { pixels: 480 * 270, fps: 12, samples: 0, mist: false, bloom: 3, aurora: 6, steps: 6, grass: 0.035, land: [90, 80], trees: 200, light: [128, 88] },
 };
 const WIDEST = 2.1;                                    // width over height
@@ -388,7 +388,6 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
       f.uTan.value.set(1 / camera.projectionMatrix.elements[0], 1 / camera.projectionMatrix.elements[5]);
       f.uDrift.value.set((camera.position.x - EYE.x) * 0.22, (camera.position.y - EYE.y) * 0.5, 0);
       f.uShow.value = post.final.uniforms.uShow.value;
-      renderer.autoClear = false;
       renderer.render(fore.scene, camera);
     }
   }
