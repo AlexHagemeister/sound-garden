@@ -105,7 +105,7 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, wind = 1,
   function spot(pid, from = 0.10, to = 1) {
     const pl = pid != null ? players.get(pid) : null;
     if (pl) pl.home = clamp(pl.home + (rng() - 0.5) * 0.012, 0.12, 0.86);   // patches wander, so the garden fills
-    if (!pl) return { ...(from > 0.10 ? roomy(() => ({ ...wander(), z: from + rng() * (to - from) })) : wild()), color: MOON[Math.floor(rng() * MOON.length)] };
+    if (!pl) return { ...(from > 0.10 ? roomy(() => ({ ...wander(), z: from + rng() * (Math.min(to, 0.78) - from) })) : wild()), color: MOON[Math.floor(rng() * MOON.length)] };
     from = Math.max(from, 0.46); to = Math.min(to, 0.87);                // near enough to see which one is yours, and not cut off by the edge
     return { ...roomy(() => { const z = from + rng() * (to - from); return { x: clamp(pl.home + gauss() * 0.13, 0.09, 0.93 - 0.08 * z), z }; }), color: pl.color };      // (the QR code covers the near right corner)
   }
@@ -126,9 +126,9 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, wind = 1,
   // The meadow's own plants stand in drifts, with open grass between, and a stray here and there.
   function wild() { return roomy(wander); }
   function wander() {
-    if (rng() < 0.18) return { x: 0.03 + rng() * 0.94, z: 0.1 + rng() * 0.9 };
+    if (rng() < 0.18) return { x: 0.03 + rng() * 0.94, z: 0.1 + rng() * 0.68 };
     const d = drifts[Math.floor(rng() * drifts.length)];
-    return { x: clamp(d.x + gauss() * d.wide, 0.03, 0.97), z: clamp(d.z + gauss() * d.deep, 0.05, 1) };
+    return { x: clamp(d.x + gauss() * d.wide, 0.03, 0.97), z: clamp(d.z + gauss() * d.deep, 0.05, 0.78) };      // none right in front, where it would be larger than anything played
   }
 
   // ---- wind ------------------------------------------------------------------------------
