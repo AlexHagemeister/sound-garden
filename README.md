@@ -149,9 +149,9 @@ Changes from the original:
 - `game/garden.js`: `renamePlayer()`, so name changes show on screen. When a new
   song starts (every 3 minutes, see below) the garden fades out and starts over
   from its first meadow, so a long session never turns into a mess.
-  Players' plants stay about 10 seconds once grown (or let go), then fade away
+  Players' plants stay about 10 seconds once grown or let go (the drums' 5), then fade away
   over 4, so new notes always show; only the ambient meadow piles up
-  (to 260 plants at most, if a song never ends).
+  (to 80 plants, then the oldest fold away).
 - Wind and note light. Every half minute or so a slow swell of air crosses the meadow, leaning grass and plants
   a little and carrying pollen (`?wind=<0 to 2>`, read in `game/main.js`), and a note's colour lights the ground and
   grass where it lands. `game/garden.js` says when; `game/world/` draws it.

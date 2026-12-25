@@ -65,7 +65,7 @@ void main() {
   const float N = ${steps.toFixed(1)};
   float inv = 1.0 / max(-d.z, 0.18);
   for (float w = 0.0; w < 2.0; w++) {
-    float zc = 17.0 + w * 14.0, span = 12.0, wide = 0.38 + 0.22 * w;
+    float zc = 17.0 + w * 14.0, span = 12.0, wide = 0.72 + 0.36 * w;
     float z0 = zc - span, f0 = 0.0;
     for (float i = 0.0; i <= N; i++) {
       float z = zc - span + 2.0 * span * i / N;
@@ -78,7 +78,7 @@ void main() {
         float cover = abs(df) > 1e-4 ? (erfish(f / wide) - erfish(f0 / wide)) / df : 1.1284 / wide * exp(-f * f / (wide * wide));
         float xm = d.x * inv * zm;
         float soft = (exp(-f * f * 0.022) + exp(-f0 * f0 * 0.022)) * 0.026;     // a veil of light spilling round it
-        float edge_ = (zm_ - zc) / span; float inside = smoothstep(1.0, 0.70, abs(edge_)), amount = max(cover, 0.0) * wide * 0.62 * inside; soft *= inside;
+        float edge_ = (zm_ - zc) / span; float inside = smoothstep(1.0, 0.70, abs(edge_)), amount = max(cover, 0.0) * wide * 0.34 * inside; soft *= inside;
         if (amount + soft > 0.002) {
           float y = d.y * inv * zm;
           float hem = zm * 0.085 + 2.35 + 1.0 * (n1(vec2(xm * 0.017 + 0.4 + w * 0.3, uWhen * 0.0009)) - 0.5) * 2.0;

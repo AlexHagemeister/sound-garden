@@ -137,7 +137,7 @@ test('a song that never ends keeps a full meadow without piling up', () => {
   const { garden, run, sing } = setup(0);
   let most = 0;
   for (let i = 0; i < 600; i++) { sing(); run(1); most = Math.max(most, garden.stats.live + garden.stats.baked); }
-  assert.ok(garden.stats.baked > 150, `still a full meadow (${garden.stats.baked})`);
+  assert.ok(garden.stats.baked > 60, `still a full meadow (${garden.stats.baked})`);
   assert.ok(most < 320, `at most ${most} plants at once`);
 });
 

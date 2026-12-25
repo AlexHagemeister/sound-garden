@@ -93,8 +93,9 @@ void main() {
   vec4 v = viewMatrix * vec4(p, 1.0);
   gl_Position = projectionMatrix * v;
   float s = 0.075 * (0.8 + 0.5 * blink + 0.3 * uPulse) * uPxH * projectionMatrix[1][1] / max(-v.z, 0.5);
-  gl_PointSize = clamp(s, 2.0, 90.0) * step(0.01, on);
-  vC = vec4(vec3(0.72, 1.0, 0.28), on * (0.05 + blink * 0.95 + uKick * 0.25) * min(1.0, s * s / 6.0)); vSoft = 0.18;
+  float near = smoothstep(5.0, 2.5, -v.z);                 // one right by the eye stays small and dim, or it would pass for something played
+  gl_PointSize = clamp(s * (1.0 - 0.5 * near), 2.0, 90.0) * step(0.01, on);
+  vC = vec4(vec3(0.72, 1.0, 0.28), on * (0.05 + blink * 0.95 + uKick * 0.25) * min(1.0, s * s / 6.0) * (1.0 - 0.5 * near)); vSoft = 0.18;
 }`,
     fragmentShader: 'precision highp float;' + FRAG,
   });

@@ -4,7 +4,7 @@ import { Shape, LEAFY, TALL, wildOf } from './kit.js';
 
 const BELLS = 6;
 
-const tall = p => (0.36 + p.h * TALL) * wildOf(p);
+const tall = p => (p.ambient ? 0.45 : 0.42) + p.h * TALL * wildOf(p);      // tall enough that the lowest bells hang clear of the grass
 
 export default {
   shape() {
