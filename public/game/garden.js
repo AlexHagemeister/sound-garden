@@ -104,10 +104,16 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, wind = 1,
   /** Where the next plant goes: near its player's patch, `from` to `to` of the way towards us. */
   function spot(pid, from = 0.10, to = 1) {
     const pl = pid != null ? players.get(pid) : null;
-    if (pl) pl.home = clamp(pl.home + (rng() - 0.5) * 0.012, 0.12, 0.86);   // patches wander, so the garden fills
+    if (pl) {     // patches wander, so the garden fills, and ease away from each other, so each stays someone's
+      const apart = 0.70 / Math.max(3, players.size);
+      let push = 0;
+      for (const o of players.values()) { const d = pl.home - o.home; if (o !== pl && Math.abs(d) < apart) push += Math.sign(d || 1) * (1 - Math.abs(d) / apart); }
+      pl.home = clamp(pl.home + (rng() - 0.5) * 0.012 + push * 0.012, 0.12, 0.86);
+    }
     if (!pl) return { ...(from > 0.10 ? roomy(() => ({ ...wander(), z: from + rng() * (Math.min(to, 0.90) - from) })) : wild()), color: MOON[Math.floor(rng() * MOON.length)] };
     from = Math.max(from, 0.46); to = Math.min(to, 0.87);                // near enough to see which one is yours, and not cut off by the edge
-    return { ...roomy(() => { const z = from + rng() * (to - from); return { x: clamp(pl.home + gauss() * 0.13, 0.09, 0.93 - 0.08 * z), z }; }), color: pl.color };      // (the QR code covers the near right corner)
+    const wide = clamp(0.50 / players.size, 0.06, 0.13);                 // the more people, the closer each one's plants
+    return { ...roomy(() => { const z = from + rng() * (to - from); return { x: clamp(pl.home + gauss() * wide, 0.09, 0.93 - 0.08 * z), z }; }), color: pl.color };      // (the QR code covers the near right corner)
   }
   // Of a few places, the one with the most room round it, so a crowd stays separate plants. A lane of open grass is
   // left through the meadow, from the middle of the near edge to the lake, for the eye to walk down.
