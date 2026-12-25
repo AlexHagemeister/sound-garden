@@ -24,10 +24,15 @@ export function createGrass(shared, { rng, bands }) {
 in vec4 iPos;      // foot x y z, facing
 in vec4 iForm;     // height, half width, lean, tone
 uniform float uGrow, uPxAt;
-out vec3 vCol; out float vT; out vec3 vP; out vec3 vN; out vec4 vGlow; out float vSide; out float vTone;
+out float vT; out vec3 vP; out vec3 vN; out vec4 vGlow; out float vSide; out float vTone;
 void main() {
   float t = position.y, side = position.x;
   vec3 foot = iPos.xyz;
+  vec4 seen = projectionMatrix * viewMatrix * vec4(foot, 1.0);
+  if (abs(seen.x) > seen.w + 0.9 * projectionMatrix[0][0]) {       // out of the picture, even leaning: don't work it out
+    gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vT = vSide = vTone = 0.0; vP = foot; vN = vec3(0.0, 1.0, 0.0); vGlow = vec4(0.0);
+    return;
+  }
   float d = distance(foot, uEye);
   float h = iForm.x * (0.72 + 0.42 * uGrow);
   vec2 face = vec2(cos(iPos.w), sin(iPos.w));
@@ -54,7 +59,7 @@ void main() {
   gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
 }`,
     fragmentShader: GLSL + /* glsl */`
-in vec3 vCol; in float vT; in vec3 vP; in vec3 vN; in vec4 vGlow; in float vSide; in float vTone; out vec4 o;
+in float vT; in vec3 vP; in vec3 vN; in vec4 vGlow; in float vSide; in float vTone; out vec4 o;
 void main() {
   vec3 n = normalize(vN), v = normalize(uEye - vP);
   float patch_ = texture(uNoise, vP.xz * 0.045 + 0.2).r;
