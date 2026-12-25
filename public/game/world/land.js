@@ -253,7 +253,7 @@ void main() {
   float lit = smoothstep(0.24, 0.52, dot(n, uKey) + b * 0.10) * (1.0 - smoothstep(0.50, 0.55, vL.x + a * 0.05));
   // snow lies high up, where it isn't too steep, and deepest in the gullies; ribs, crags and bands of cliff stand out of it
   float cliff = smoothstep(0.62, 0.80, texture(uNoise, vec2(q.x * 0.0035 + 0.2, (vP.y + vP.x * 0.16 + a * 9.0) * 0.045)).g);
-  float hold = (n.y - 0.60) * 1.6 - rib * 0.42 - vL.y * 0.05 + a * 0.70 + b * 0.55 - cliff * 0.6 + smoothstep(6.0, 60.0, vP.y) * 0.75 - 0.18;
+  float hold = (n.y - 0.56) * 1.15 - rib * 0.55 - vL.y * 0.06 + a * 0.70 + b * 0.55 - cliff * 0.6 + smoothstep(6.0, 60.0, vP.y) * 0.75 - 0.21;
   float edge = max(fwidth(hold), 0.02);
   float snow = smoothstep(-edge, edge, hold);
   vec3 alb = mix(vec3(0.020, 0.026, 0.038) * (1.0 + b), vec3(0.135, 0.160, 0.200), snow);
@@ -434,7 +434,7 @@ export function createOldTree(shared, { rng, leaves = 8000 }) {
   // the leaves hang in tufts, with sky between them, so that no clump is a ball; and a few stray twigs reach out past the rest
   const tufts = CLUMPS.flatMap((c, i) => Array.from({ length: 19 }, (_, k) => {
     const stray = k > 14, y = stray ? own() * 1.1 - 0.35 : 0.98 - 1.6 * (k + 0.5) / 15, f = k * 2.4 + own() * 0.9 + i, s = Math.sqrt(1 - y * y), x = Math.cos(f) * s, z = Math.sin(f) * s;
-    const l = swell(i, x, y, z) * (stray ? 1.12 + 0.20 * own() : 0.66 + 0.32 * own());
+    const l = swell(i, x, y, z) * (stray ? 1.14 + 0.24 * own() : 0.66 + 0.32 * own());
     return { i, stray, way: V(x, y, z), at: middle[i].clone().add(V(x * l, y * l * 0.86, z * l)), r: c[3] * (stray ? 0.16 : 0.25 + 0.15 * own()) };
   }));
   const high = V(0.34, 1.42, 0), trunk = limb(V(0, 0, 0), V(-0.05, 1, 0).normalize(), high, 0.235, 0.125, 22, 14, 1.0);
@@ -504,8 +504,12 @@ void main() {
   const every = Math.max(2, Math.min(9, Math.round(leaves / 1000))), leafAt = V(0, 0, 0), leafOut = V(0, 0, 0);
   for (let k = 0; k < leaves; k++) {
     let j = 0; for (let q = own() * room; j < tufts.length - 1 && (q -= tufts[j].r ** 2) > 0;) j++;
-    const t = tufts[j], y = 1 - 2 * own() ** 1.25, f = own() * 6.283, s = Math.sqrt(1 - y * y), l = t.r * (0.30 + 0.85 * own() ** 0.8);
-    leafAt.set(Math.cos(f) * s * l, y * l * 0.62, Math.sin(f) * s * l).add(t.at);
+    const t = tufts[j]; let y, f, s, tries = 0;
+    do {
+      y = 1 - 2 * own() ** 1.25; f = own() * 6.283; s = Math.sqrt(1 - y * y);
+      const l = t.r * (0.30 + 0.85 * own() ** 0.8);
+      leafAt.set(Math.cos(f) * s * l, y * l * 0.62, Math.sin(f) * s * l).add(t.at);
+    } while (noise2(leafAt.x * 4.1 + 9, leafAt.y * 4.6 + 2) < 0.30 && tries++ < 6);       // holes right through the crown, as we look at it, for the sky to show
     leafOut.set(Math.cos(f) * s, y, Math.sin(f) * s).multiplyScalar(0.55).addScaledVector(t.way, 0.75).normalize();
     at.set([leafAt.x, leafAt.y, leafAt.z, (0.046 + 0.026 * own()) * big], k * 4);
     way.set([f + (own() - 0.5) * 2.4, Math.asin(y) * 0.5 - 0.25 + (own() - 0.5) * 1.3, own(), own()], k * 4);
@@ -533,7 +537,7 @@ vec3 embers(vec3 p, float clump) {
     if (t <= 0.0 || t > 60.0) continue;
     sum += e.rgb * smoothstep(0.0, 2.0, t) * exp(-t / 6.0) * exp(-far * far * 5.0);
   }
-  return sum * (0.10 + 0.14 * uCrowd);                   // with nobody here, the meadow's own notes light it only faintly
+  return sum * (0.08 + 0.10 * uCrowd);                   // with nobody here, the meadow's own notes light it only faintly
 }
 // How a clump takes the moon: its upper right edge is lit, and it is dark below and where it faces the rest of the crown.
 vec2 shape(vec3 n, vec3 p) {
@@ -573,7 +577,7 @@ void main() {
       vF.rgb = e.rgb * rise * (shut * (0.35 + 0.65 * exp(-t / 7.0)) + trace) * (0.42 + 0.58 * uCrowd);
       vec3 face = normalize(iOut.xyz * 0.7 + normalize(uEye - uFoot) * 0.8), fs = normalize(cross(vec3(0.0, 1.0, 0.0), face)), fu = cross(face, fs);
       float g = iWay.x; vec2 r = mat2(cos(g), sin(g), -sin(g), cos(g)) * aPetal.xy;
-      way = mix(way, (fs * r.x + fu * r.y + face * (aPetal.z + 0.8)) * (0.60 + 0.75 * iWay.z * iWay.z), open);
+      way = mix(way, (fs * r.x + fu * r.y + face * (aPetal.z + 0.8)) * (0.66 + 0.75 * iWay.z * iWay.z), open);
       vF.w = 1.0 - aPetal.w;
     }
   }
@@ -584,7 +588,7 @@ void main() {
     fragmentShader: crownColour + /* glsl */`in vec3 vP, vN, vLit; in vec4 vF; in vec2 vS; in float vK; out vec4 o;
 void main() {
   float turn = 0.78 + 0.44 * abs(dot(normalize(vN), normalize(vec3(0.5, 0.5, 0.7))));      // leaves differ a little; the clump is what is lit
-  vec3 alb = mix(vec3(0.028, 0.054, 0.050), vec3(0.054, 0.078, 0.080), vK);
+  vec3 alb = mix(vec3(0.026, 0.046, 0.050), vec3(0.050, 0.070, 0.082), vK);
   vec3 c = crown(alb, vS, vLit, vP) * turn;
   c += vF.rgb * (0.55 + 4.5 * vF.w * vF.w) + dot(vF.rgb, vec3(0.33)) * 2.6 * vF.w * vF.w * vF.w;            // a flower is palest at its heart
   o = vec4(haze(c, vP), 1.0);
