@@ -26,17 +26,18 @@ export function createSky(shared, { steps = 18 } = {}) {
       uCurtain: { value: Array.from({ length: CURTAINS }, () => new THREE.Vector4()) },   // rgb, strength
       uCurtainAt: { value: new Float32Array(CURTAINS) },                                  // where across the sky
       uGlow: { value: 0.5 },
+      uWhen: { value: 0 },                                                                // the time by its own clock, which starts somewhere else each night
     },
     vertexShader: dirVert,
     fragmentShader: GLSL + /* glsl */`
 in vec3 vDir; in vec2 vUv; out vec4 o;
-uniform vec4 uCurtain[${CURTAINS}]; uniform float uCurtainAt[${CURTAINS}]; uniform float uGlow;
+uniform vec4 uCurtain[${CURTAINS}]; uniform float uCurtainAt[${CURTAINS}]; uniform float uGlow, uWhen;
 float n1(vec2 p) { return textureLod(uNoise, p, 0.0).r; }
 float erfish(float x) { return x / sqrt(0.7854 + x * x); }       // near enough to the error function
 // The curtain's footprint seen from above: how far in front of or behind it a point is. It hangs across the
 // sky in long folds that slowly travel.
 float footprint(vec2 q, float which) {
-  float t = uTime;
+  float t = uWhen;
   float big = n1(q * vec2(0.0150, 0.0190) + vec2(which * 0.37 + 0.11, t * 0.00065 + which * 0.21)) - 0.5;
   float fold = n1(q * vec2(0.040, 0.034) + vec2(0.5 - t * 0.0010, t * 0.0013 + which * 0.13)) - 0.5;
   float crease = n1(q * vec2(0.13, 0.11) + vec2(t * 0.0028, 0.8 - t * 0.0021 + which * 0.29)) - 0.5;
@@ -79,15 +80,15 @@ void main() {
         float edge_ = (zm_ - zc) / span; float inside = smoothstep(1.0, 0.70, abs(edge_)), amount = max(cover, 0.0) * wide * 0.62 * inside; soft *= inside;
         if (amount + soft > 0.002) {
           float y = d.y * inv * zm;
-          float hem = zm * 0.085 + 2.35 + 1.0 * (n1(vec2(xm * 0.017 + 0.4 + w * 0.3, uTime * 0.0009)) - 0.5) * 2.0;
+          float hem = zm * 0.085 + 2.35 + 1.0 * (n1(vec2(xm * 0.017 + 0.4 + w * 0.3, uWhen * 0.0009)) - 0.5) * 2.0;
           float al = (xm - 9.0) / (1.0 + 0.030 * max(y - hem, 0.0)) * 0.8 + zm * 0.6;      // rays lean together towards a point overhead
-          float ray = smoothstep(0.22, 0.85, n1(vec2(al * 0.105 + w * 0.7, uTime * 0.0042))), fine = n1(vec2(al * 0.52, 0.35 + uTime * 0.0075));
-          hem += 0.8 * (n1(vec2(al * 0.030 + 0.2, w * 0.4 + uTime * 0.0021)) - 0.5) - 0.55 * (fine - 0.5) * ray - 0.30 * ray;      // no ray ends just where its neighbour does
+          float ray = smoothstep(0.22, 0.85, n1(vec2(al * 0.105 + w * 0.7, uWhen * 0.0042))), fine = n1(vec2(al * 0.52, 0.35 + uWhen * 0.0075));
+          hem += 0.8 * (n1(vec2(al * 0.030 + 0.2, w * 0.4 + uWhen * 0.0021)) - 0.5) - 0.55 * (fine - 0.5) * ray - 0.30 * ray;      // no ray ends just where its neighbour does
           float reach_ = (0.75 + 4.6 * ray * ray + 1.6 * fine * ray) * (1.0 + 0.55 * min(held, 1.0));
           float h = (y - hem) / reach_;
           float up_ = smoothstep(-0.42, 0.16, (y - hem) / 1.3) * exp(-max(h, 0.0) * 1.7) * (1.0 + 1.1 * exp(-sq((y - hem) * 3.2)));
           float veil = smoothstep(-3.2, 2.2, y - hem) * exp(-max(h, 0.0) * 1.1);
-          float patch_ = smoothstep(0.30, 0.66, n1(vec2(xm * 0.0105 - uTime * 0.0011, 0.63 + w * 0.2)));
+          float patch_ = smoothstep(0.30, 0.66, n1(vec2(xm * 0.0105 - uWhen * 0.0011, 0.63 + w * 0.2)));
           vec3 c = mix(low, mid, smoothstep(0.15, 1.0, h));
           c = mix(c, top, smoothstep(0.75, 2.2, h));
           c += vec3(0.55, 0.10, 0.42) * smoothstep(0.10, -0.06, h) * 0.55;      // the pink lower hem

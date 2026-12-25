@@ -77,7 +77,7 @@ void main() {
   vec3 h = normalize(v + uMoonDir);
   float glint = pow(sat(abs(dot(n, h))), 18.0) * vT * vT;
   vec3 col = alb * MOONLIGHT * (moon * moon * 1.0 + through * (2.0 + 4.5 * road)) * occ * shade;
-  col += alb * vec3(0.16, 0.27, 0.46) * occ * (0.55 + 0.45 * n.y);
+  col += alb * vec3(0.16, 0.27, 0.46) * occ * (0.55 + 0.45 * n.y) * (1.45 - 0.45 * uCrowd);      // with nobody's plants to light it, a little more of the sky does
   col += vec3(0.10, 0.14, 0.20) * glint * shade * (0.35 + 3.0 * road);
   col += vec3(0.030, 0.046, 0.066) * road * pow(vT, 3.0) * shade * (0.3 + vTone);
   float tipped = vT * vT * vT;

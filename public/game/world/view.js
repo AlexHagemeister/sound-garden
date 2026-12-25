@@ -117,10 +117,10 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
   // Each song is watched from a slightly different place. As one ends the camera lifts and looks up after the
   // rising lights; while the drums rest it comes down again to where it will watch the next one from.
   const lift = { v: 0, to: 0 }, stand = { x: 0, z: 0, yaw: 0 }, next = { x: 0, z: 0, yaw: 0 };
-  const PLACES = [[0, 0, 0], [0.55, 0.25, -0.018], [-0.5, -0.15, 0.022], [0.25, -0.45, 0.006], [-0.3, 0.35, -0.012]];
-  let placed = 0;
+  const PLACES = [[0, 0, 0], [0.85, 0.25, -0.045], [-0.85, -0.15, 0.040], [0.45, -0.70, 0.012], [-0.5, 0.35, -0.030]];
+  let placed = -1;
   function moveCamera(t, s, dt) {
-    if (placed !== song) { placed = song; [next.x, next.z, next.yaw] = PLACES[song % PLACES.length]; }
+    if (placed !== song) { [next.x, next.z, next.yaw] = PLACES[song % PLACES.length]; if (placed < 0) Object.assign(stand, next); placed = song; }
     lift.to = s.fading ? 1 : s.rest && t < s.rest.to ? 0.55 * (1 - clamp01((t - s.rest.from) / (s.rest.to - s.rest.from))) : 0;
     lift.v += (lift.to - lift.v) * (1 - Math.exp(-dt * 0.75));
     const ease = 1 - Math.exp(-dt * 0.22);
@@ -137,7 +137,7 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
   }
 
   // ---- things thrown (called by the garden as they happen) --------------------------------------------
-  let clock = 0, epoch = 0;
+  let clock = 0, epoch = 0, skyClock = rng() * 3000;
   const burst = (x, z, hex, many) => {
     const p = place(x, z, at), c = col(hex);
     for (let i = 0; i < many; i++) {
@@ -292,6 +292,9 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
     const cu = sky.aurora.uniforms;
     cu.uGlow.value = 0.44 + 0.10 * Math.sin(now * 0.23) + 0.50 * s.chordGlow + 0.05 * s.pulse;
     const dt = Math.min(0.1, Math.max(0, now - before));
+    shared.uCrowd.value += (Math.min(1, s.players.size / 3) - shared.uCrowd.value) * (1 - Math.exp(-dt * 0.4));
+    skyClock += dt * (1 + 16 * lift.v);                 // the aurora hurries between songs, and hangs differently over each
+    cu.uWhen.value = skyClock;
     before = now;
     for (let i = arrivals.length - 1; i >= 0; i--) if (arrivals[i].when <= clock) arrivals.splice(i, 1)[0].go();
     let k = 0;

@@ -96,8 +96,8 @@ void main() {
   p.y -= dot(w, w) * up * up * reach * 0.4;
   vP = p + iPos.xyz; vN = n;
   // Just played, a plant blazes; in a few seconds it settles to embers. The meadow's own only glimmer.
-  float lit = mix(0.27 + 1.25 * exp(-age * 0.50), 0.20 + 0.55 * exp(-age * 0.6), wild) + 0.85 * iA.w;
-  vM.y *= gone * lit; vLit = vec2(lit, mix(1.0, 0.62, wild));
+  float lit = mix(0.21 + 1.55 * exp(-age * 0.45), (0.24 + 0.55 * exp(-age * 0.6)) * (1.0 - 0.45 * uCrowd), wild) + 0.85 * iA.w;
+  vM.y *= gone * lit; vLit = vec2(lit, mix(1.0, 0.70 - 0.28 * uCrowd, wild));
   gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0);
 }`;
 export const FRAG = GLSL + /* glsl */`

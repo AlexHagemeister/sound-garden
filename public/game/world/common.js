@@ -132,6 +132,7 @@ export function sharedUniforms() {
     uWave: { value: new THREE.Vector4(0, 0, 0, 0) },                                  // a wash of light on a chord change: how far it has come, strength
     uWaveCol: { value: new THREE.Color(0.5, 0.8, 1) },
     uPulse: { value: 0 },
+    uCrowd: { value: 0 },                  // 0 when nobody is here, 1 with a few players: the meadow's own steps back for theirs
     uEye: { value: EYE.clone() },
     uPxAt: { value: 0.0006 },              // a pixel's width, a step away from the eye; set from the real drawing height
     uFar: { value: 1 },                    // 0 while the meadow is hidden
@@ -140,7 +141,7 @@ export function sharedUniforms() {
 
 export const GLSL = /* glsl */`
 precision highp float;
-uniform float uTime, uDawn, uPulse;
+uniform float uTime, uDawn, uPulse, uCrowd;
 uniform sampler2D uNoise, uLight, uPush;
 uniform vec3 uMoonDir, uEye, uWaveCol;
 uniform vec3 uGust[2];
