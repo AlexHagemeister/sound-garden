@@ -44,11 +44,15 @@ body {position:relative;padding:calc(var(--t) + 44px) var(--r) 0 var(--l);text-s
 
 #tip {display:flex;align-items:center;gap:8px;min-height:26px;padding:0 16px;font-size:13px}
 #tip .txt {flex:1;min-width:0;line-height:1.25}
-#tip .txt.rest {color:#fff;font-weight:650}
+#tip .txt.rest {color:#fff;font-weight:650;white-space:nowrap}
 .modes {flex:none;display:flex;margin-right:-10px}
+/* far from the switch, and nothing like it */
+.clear {flex:none;height:44px;padding:0;border:0;background:none;font-size:13px}
+.clear span {display:block;padding:6px 11px;border:1px solid rgba(190,208,240,.5);border-radius:99px}
+.clear.undo span {background:var(--hi);color:#0a1230;text-shadow:none;font-weight:700}
 .modes button {height:44px;padding:0 11px;font-size:14px}
 .modes button.on {color:#fff}
-.modes .on::after {left:11px;right:11px;bottom:8px;height:2.5px;border-radius:2px;background:var(--hi);box-shadow:0 0 8px var(--me)}
+.modes .on::after {left:11%;right:11%;bottom:8px;height:2.5px;border-radius:2px;background:var(--hi);box-shadow:0 0 8px var(--me)}
 
 #stage {flex:1;min-height:0;display:flex}
 /* the beat pulse of /play?pulse */
@@ -59,11 +63,11 @@ body {position:relative;padding:calc(var(--t) + 44px) var(--r) 0 var(--l);text-s
 .pad {position:relative;min-width:0;min-height:0}
 .pad > * {position:absolute;pointer-events:none}
 .pad .pool {left:-12%;right:-12%;bottom:-20%;height:74%;opacity:.22;transition:opacity .9s;background:radial-gradient(50% 50%, rgba(var(--rgb),.75), transparent)}
-.pad .halo {left:50%;top:44%;width:210px;height:210px;margin:-105px;opacity:.14;transition:opacity .7s;background:var(--glow)}
-.pad svg {left:7%;top:0;width:86%;height:100%;overflow:visible;transform-origin:50% 94%;transform:translate(var(--x),var(--y)) rotate(var(--turn)) scale(var(--flip),var(--size));transition:opacity .8s, transform .8s var(--pop)}
+.pad svg {left:7%;top:0;width:86%;height:100%;overflow:visible;transform-origin:50% 94%;transform:translate(var(--x),var(--y)) rotate(var(--turn)) scale(var(--flip),var(--size));transition:opacity .8s, transform .8s var(--pop);will-change:transform}
+.pad .lit, .pad .pool {will-change:opacity,transform}
 .pad .lit {opacity:0;--hi:var(--me)}  /* in full light, the lines are drawn in the player's own colour */
 .pad b {left:0;right:0;bottom:5%;text-align:center;font-size:14px;font-weight:650;color:#fff;text-shadow:var(--edge)}
-.pad:is(.hit,.held) :is(.pool,.halo,.lit) {opacity:1;transition:none}
+.pad:is(.hit,.held) :is(.pool,.lit) {opacity:1;transition:none}
 .pad:is(.hit,.held) svg {transform:translate(var(--x),var(--y)) rotate(calc(var(--turn) + var(--swing))) scale(calc(var(--flip) * 1.18), calc(var(--size) * 1.18));transition:none}
 
 /* the sequencer: 9 drums (kick at the bottom) by 16 eighth notes, sown in rows, two bars with a gap between */
@@ -97,19 +101,28 @@ body {position:relative;padding:calc(var(--t) + 44px) var(--r) 0 var(--l);text-s
 @media (max-height: 580px) and (orientation: portrait) {.inst {height:54px} #bar {height:36px}}
 /* on its side: instruments down the left edge, the rest on the top line beside the name */
 @media (orientation: landscape) and (max-height: 520px) {
-  body {display:grid;grid-template:44px 1fr / 74px 84px auto 1fr;padding-top:var(--t)}
-  #picker {grid-area:2 / 1;flex-direction:column;padding:0 0 calc(var(--b) * .6 + 2px)}
-  .inst {flex:1 1 0;min-height:0;height:auto;gap:0;font-size:11.5px}
+  body {display:grid;grid-template:44px 1fr / 74px 150px auto 1fr;padding-top:var(--t)}
+  #picker {grid-area:1 / 1 / 3 / 2;flex-direction:column;padding:0 0 calc(var(--b) * .6)}
+  .inst {min-height:44px;height:auto;gap:0;font-size:11.5px}
   .inst svg {width:25px;height:25px}
   .inst::after {left:2px;bottom:50%;width:3px;height:22px;margin:0 0 -11px;transform:scaleY(0)}
-  #bar {grid-area:1 / 3;height:44px;padding:0;column-gap:20px}
-  #tip {grid-area:1 / 4;justify-content:flex-end;min-width:0}
+  #bar {grid-area:1 / 3;height:44px;padding:0;column-gap:14px}
+  #chord b,#chord span {display:block;font-size:20px}
+  #chord span {font-size:11.5px;line-height:1.2}
+  #tip {grid-area:1 / 4;justify-content:flex-end;min-width:0;gap:6px;padding:0 12px 0 8px}
   #tip .txt {text-align:right;font-size:12px;line-height:1.08}
-  .modes button {padding:0 7px}
+  .modes {margin-left:auto}
+  .modes button {padding:0 4px;margin-left:4px}
+  .clear span {padding:5px 8px}
   #stage {grid-area:2 / 2 / 3 / 5}
   .seq {grid-template-columns:58px repeat(8,1fr) 10px repeat(8,1fr)}
   .seq .nm {grid-column:1;align-self:center}
   .cell::before,.cell::after {top:50%}
+}
+@media (orientation: landscape) and (max-height: 520px) and (max-width: 740px) {
+  body {grid-template-columns:74px 118px auto 1fr}
+  #tip .txt:not(.rest):not(:only-child),#bpm {display:none}
+  #tip .txt.rest {font-size:11.5px}
 }
 @media (prefers-reduced-motion: reduce) {*, ::before, ::after {animation:none !important;transition:none !important}}
   </style>
@@ -276,10 +289,10 @@ const fx = (() => {
     for (const p of taps) {
       const ms = Math.max(0, now - p.t0), f = ms / 460, w = ms / 800;
       if (!p.only) {
-        if (f < 1) stamp('glow', p.x, p.y, (70 + 75 * Math.sqrt(f)) * p.big, (1 - f) ** 1.5 * 1.1);
+        if (f < 1 && p.dim === 1) stamp('glow', p.x, p.y, (70 + 75 * Math.sqrt(f)) * p.big, (1 - f) ** 1.5 * 1.1);
         if (w < 1) {
           const r = (24 + 92 * (1 - (1 - w) ** 2)) * p.big;
-          g.globalAlpha = (1 - w) ** 1.6; g.strokeStyle = `rgb(${hi})`; g.lineWidth = 2.6 * (1 - w) + .4;
+          g.globalAlpha = (1 - w) ** 1.6 * p.dim; g.strokeStyle = `rgb(${hi})`; g.lineWidth = 2.6 * (1 - w) + .4;
           for (const q of [1, .45]) { g.beginPath(); g.ellipse(p.x, p.y + 6, r * q, r * q * p.flat, 0, 0, Math.PI * 2); g.stroke(); }
         }
       }
@@ -292,7 +305,7 @@ const fx = (() => {
   size();
   return {
     tint,
-    tap(x, y, o = {}) { if (taps.length > 28) taps.shift(); taps.push({ x, y, t0: performance.now(), lean: (x / W - .5) * -1.4, big: 1, flat: .42, ...o }); wake(); },
+    tap(x, y, o = {}) { if (taps.length > 28) taps.shift(); taps.push({ x, y, t0: performance.now(), lean: (x / W - .5) * -1.4, big: 1, flat: .42, dim: 1, ...o }); wake(); },
     down(id, x, y, kind = '', u = 0, v = 0) { const t = performance.now(); holds.set(id, { x, y, x0: x, u, v, kind, t0: t, fed: t, end: 0 }); wake(); },
     move(id, x, y, u = 0, v = 0) { const h = holds.get(id); if (!h || h.end) return; if (h.kind) trail.push({ x, y, t: performance.now() }); h.x = x; h.y = y; h.u = u; h.v = v; },
     up(id) { const h = holds.get(id); if (h) h.end = performance.now(); },
@@ -338,7 +351,7 @@ function setRest(bars) {
 }
 function tipText(inst, txt) {
   const seq = inst.id === 'drums' && drumMode === 'seq';
-  txt.textContent = restLeft ? `new song · drums back in ${restLeft}` : seq ? 'a two-bar loop' : `${inst.tip} · grows ${inst.plant}`;
+  txt.textContent = restLeft ? `${inst.id === 'drums' ? '' : 'new song · '}drums back in ${restLeft}` : seq ? 'tap to sow a loop' : `${inst.tip} · grows ${inst.plant}`;
   txt.classList.toggle('rest', restLeft > 0);
 }
 function showTip(inst) {
@@ -358,13 +371,29 @@ function showTip(inst) {
       showTip(inst);
       teardown = m === 'seq' ? buildSeq(inst) : buildGrid(inst);
     };
-    if (drumMode === 'seq') btn('Clear', false, () => { vnc.send({ k: 'seq', i: 'drums', clear: 1 }); onPattern(new Array(16).fill(0), true); });
     btn('Pads', drumMode === 'pads', () => setMode('pads'));
     btn('Sequence', drumMode === 'seq', () => setMode('seq'));
+    if (drumMode === 'seq') parts.unshift(clearButton());
     parts.push(modes);
   }
   $('#tip').replaceChildren(...parts);
 }
+// Clear empties the loop, and for the next 5 s the same button puts it back.
+function clearButton() {
+  const b = document.createElement('button');
+  let old = null, timer = null;
+  const say = p => { old = p; b.className = p ? 'clear undo' : 'clear'; b.innerHTML = `<span>${p ? 'Undo' : 'Clear'}</span>`; };
+  b.addEventListener('click', () => {
+    clearTimeout(timer);
+    if (old) { onUndo(old); return say(null); }
+    const was = onPattern(new Array(16).fill(0), true);
+    vnc.send({ k: 'seq', i: 'drums', clear: 1 });
+    if (was?.some(Boolean)) { say(was); timer = setTimeout(say, 5000, null); }
+  });
+  say(null);
+  return b;
+}
+
 // what every playing surface does with fingers
 function touchable(el, down, move, up) {
   el.addEventListener('pointerdown', e => { e.preventDefault(); down(e); });
@@ -385,6 +414,7 @@ function setStage(surface, amount) {
 // Rows top to bottom; the most played drums sit at the bottom, under the thumb.
 const SEQ_ROWS = [7, 6, 8, 5, 2, 4, 3, 1, 0];   // indexes into the drums' labels
 const SHORT = ['Kick', 'Snare', 'Clap', 'Hat', 'Open hat', 'Shaker', 'Low tom', 'High tom', 'Rim'];
+let onUndo = () => {};  // put a cleared pattern back
 let onPattern = () => {};  // a pattern arrived from the screen (or was cleared here)
 let onStep = () => {};  // the playhead moved to step s (0..15)
 function buildSeq(inst) {
@@ -423,24 +453,34 @@ function buildSeq(inst) {
     pattern = p.map(v => Number(v) | 0);
     render();
   };
-  onPattern = (p, force) => { if (force) quietUntil = 0; show(p); };
+  onPattern = (p, force) => { const was = pattern; if (force) quietUntil = 0; show(p); return was; };
   let lit = -1;
   onStep = s => {
     if (lit >= 0) for (const d of SEQ_ROWS) cells[lit][d].classList.remove('now');
     lit = s;
     for (const d of SEQ_ROWS) cells[s][d].classList.add('now');
   };
-  const set = (c, on, x, y) => {
+  const set = (c, on) => {
     const s = Number(c.dataset.s), d = Number(c.dataset.d);
-    if (!!(pattern[s] & (1 << d)) === on) return;
-  // three drums a step at most (the screen keeps the same cap)
-    if (on) { let n = 0; for (let b = pattern[s]; b; b &= b - 1) n++; if (n >= 3) return; }
+    if (!!(pattern[s] & (1 << d)) === on) return false;
+    // three drums a step at most (the screen keeps the same cap)
+    if (on) { let n = 0; for (let b = pattern[s]; b; b &= b - 1) n++; if (n >= 3) return false; }
     pattern[s] = on ? pattern[s] | (1 << d) : pattern[s] & ~(1 << d);
-    c.classList.toggle('on', on);
     vnc.send({ k: 'seq', i: 'drums', s, d, on: on ? 1 : 0 });
+    c.classList.toggle('on', on);
+    return true;
+  };
+  const sow = (c, on, x, y) => {
+    if (!set(c, on)) return;
     if (on) vnc.vibrate(6);
     fx.tap(x, y, { big: on ? 0.6 : 0.35, rise: on });
   };
+  const hush = () => {
+    quietUntil = performance.now() + 400;
+    clearTimeout(echoTimer);
+    echoTimer = setTimeout(() => { if (pendingEcho) show(pendingEcho); }, 450);
+  };
+  onUndo = old => { hush(); for (let s = 0; s < 16; s++) for (const d of SEQ_ROWS) if (old[s] & (1 << d)) set(cells[s][d], true); };
   // tap a cell to flip it; drag to paint the rest the same way
   const fingers = new Map();
   const cellAt = (x, y) => document.elementFromPoint(x, y)?.closest?.('.cell');
@@ -451,20 +491,17 @@ function buildSeq(inst) {
     const on = !c.classList.contains('on');
     fingers.set(e.pointerId, on);
     quietUntil = Infinity;
-    set(c, on, e.clientX, e.clientY);
+    sow(c, on, e.clientX, e.clientY);
   }, e => {
     if (!fingers.has(e.pointerId)) return;
     const c = cellAt(e.clientX, e.clientY);
-    if (c) set(c, fingers.get(e.pointerId), e.clientX, e.clientY);
+    if (c) sow(c, fingers.get(e.pointerId), e.clientX, e.clientY);
   }, e => {
     fingers.delete(e.pointerId);
-    if (fingers.size) return;
-    quietUntil = performance.now() + 400;
-    clearTimeout(echoTimer);
-    echoTimer = setTimeout(() => { if (pendingEcho) show(pendingEcho); }, 450);
+    if (!fingers.size) hush();
   });
   vnc.send({ k: 'seq', i: 'drums' });   // ask the screen for this player's pattern
-  return () => { clearTimeout(echoTimer); onPattern = () => {}; onStep = () => {}; };
+  return () => { clearTimeout(echoTimer); onUndo = onPattern = onStep = () => {}; };
 }
 
 // ---- grid pads: tap, or slide a finger across for a run
@@ -485,13 +522,20 @@ function buildGrid(inst) {
       const size = (inst.labels ? 0.84 : 1.04 - k * 0.4) + some(idx + 9) * 0.12;
       const vars = { '--size': size, '--flip': some(idx + 20) > 0 ? size : -size, '--x': `${some(idx) * 7}%`, '--y': `${inst.labels ? -5 : some(idx + 3) * 5 - k * 9}%`, '--turn': `${some(idx + 40) * 18}deg`, '--swing': some(idx + 20) > 0 ? '-13deg' : '13deg' };
       for (const [v, to] of Object.entries(vars)) pad.style.setProperty(v, to);
-      pad.innerHTML = `<i class="pool"></i><i class="halo"></i>${['e', 'f'].map(g => `<svg class="${g === 'f' ? 'lit' : ''}" viewBox="0 0 100 100"><use href="#${plant}-${g}"/></svg>`).join('')}${inst.labels ? `<b>${inst.labels[idx]}</b>` : ''}`;
+      pad.innerHTML = `<i class="pool"></i>${['e', 'f'].map(g => `<svg class="${g === 'f' ? 'lit' : ''}" viewBox="0 0 100 100"><use href="#${plant}-${g}"/></svg>`).join('')}${inst.labels ? `<b>${inst.labels[idx]}</b>` : ''}`;
       grid.append(pad);
     }
   }
   setStage(grid, 0.6);
   const fingers = new Map();
-  const padAt = (x, y) => document.elementFromPoint(x, y)?.closest?.('.pad');
+  // Which pad is under a finger comes from sums, not from asking the page: that would make it finish the last tap's drawing first.
+  let area = null;
+  new ResizeObserver(() => { area = null; }).observe(grid);
+  const padAt = (x, y) => {
+    if (!area) { const a = grid.firstChild.getBoundingClientRect(), z = grid.lastChild.getBoundingClientRect(); area = { x: a.left, y: a.top, w: (z.right - a.left) / inst.cols, h: (z.bottom - a.top) / inst.rows }; }
+    const col = Math.floor((x - area.x) / area.w), row = Math.floor((y - area.y) / area.h);
+    return col >= 0 && col < inst.cols && row >= 0 && row < inst.rows ? grid.children[row * inst.cols + col] : null;
+  };
   const hit = (pad, x, y) => {
     vnc.send({ k: 'n', i: inst.id, p: Number(pad.dataset.idx) });
     vnc.vibrate(8);
@@ -500,21 +544,24 @@ function buildGrid(inst) {
     pad._t = setTimeout(() => pad.classList.remove('hit'), 110);
     fx.tap(x, y);
   };
-  // the pad under a finger stays lit until the finger leaves it
-  const rest = (id, pad) => { fingers.get(id)?.classList.remove('held'); if (pad) { fingers.set(id, pad); pad.classList.add('held'); } };
+  // a pad stays lit while any finger is on it
+  const over = (id, pad) => {
+    const old = fingers.get(id);
+    if (pad === undefined) fingers.delete(id); else fingers.set(id, pad);
+    for (const p of [old, pad]) p?.classList.toggle('held', [...fingers.values()].includes(p));
+  };
   touchable(grid, e => {
-    grid.setPointerCapture?.(e.pointerId);
     const pad = padAt(e.clientX, e.clientY);
-    fingers.set(e.pointerId, pad);
     if (pad) hit(pad, e.clientX, e.clientY);
-    rest(e.pointerId, pad);
+    grid.setPointerCapture?.(e.pointerId);
+    over(e.pointerId, pad);
     fx.down(e.pointerId, e.clientX, e.clientY);
   }, e => {
     if (!fingers.has(e.pointerId)) return;
     const pad = padAt(e.clientX, e.clientY);
-    if (pad && pad !== fingers.get(e.pointerId)) { hit(pad, e.clientX, e.clientY); rest(e.pointerId, pad); }
+    if (pad && pad !== fingers.get(e.pointerId)) { hit(pad, e.clientX, e.clientY); over(e.pointerId, pad); }
     fx.move(e.pointerId, e.clientX, e.clientY);
-  }, e => { rest(e.pointerId); fingers.delete(e.pointerId); fx.up(e.pointerId); });
+  }, e => { over(e.pointerId); fx.up(e.pointerId); });
   return () => fx.clear();
 }
 
@@ -524,7 +571,7 @@ const arrow = way => `<svg viewBox="0 0 14 14" aria-hidden="true"><path d="${ARR
 const LABELS = {
   pads: { left: 'dark', right: 'bright', hint: 'Hold and drift' },
   choir: { vowels: ['oo', 'oh', 'ah', 'eh', 'ee'], hint: 'Hold to sing' },
-  arp: { left: 'slow', right: 'fast', hint: 'Hold to arpeggiate' },
+  arp: { left: 'slow', right: 'fast', hint: 'Hold for a run of notes' },
 };
 // Motes show what each way does: finer going up, and to the right brighter (pads) or closer together (arp).
 function motes(id) {
@@ -559,7 +606,7 @@ function buildXY(inst) {
     vnc.send({ k: 'xy', i: inst.id, ph, x: +x.toFixed(3), y: +y.toFixed(3) });
   };
   touchable(box, e => {
-    if (finger) return fx.tap(e.clientX, e.clientY, { flat: 1 });      // one finger sounds; others only make light
+    if (finger) return fx.tap(e.clientX, e.clientY, { flat: 1, rise: false, dim: .3 });  // one finger sounds; another leaves only a faint ring
     box.setPointerCapture?.(e.pointerId);
     const [x, y] = pos(e);
     finger = { id: e.pointerId, x, y };
@@ -638,14 +685,14 @@ vnc.onMessage(d => {
   else if (d.k === 'beat') {
     const dots = document.querySelectorAll('#dots span');
     dots.forEach((s, i) => s.classList.toggle('on', i === d.b));
-  // off unless asked for: it never felt in step with the sound
+    // off unless asked for: it never felt in step with the sound
     if (PULSE && d.live !== false) onPulse(d.b === 0 ? 1 : 0.5);   // live: the screen's sound is running
     showChord(String(d.chord ?? '').slice(0, 12), String(d.next ?? '').slice(0, 12));
-  // which progression is playing, and how fast
+    // which progression is playing, and how fast
     write($('#prog'), String(d.prog ?? '').slice(0, 16));
     write($('#bpm'), Number(d.bpm) > 0 ? `${Math.round(d.bpm)} bpm` : '');
     setRest(Number.isInteger(d.rest) ? d.rest : 0);
-  // the sequencer's playhead: two pattern steps per beat, the second half a beat later
+    // the sequencer's playhead: two pattern steps per beat, the second half a beat later
     if (Number.isInteger(d.bar) && Number.isInteger(d.b)) {
       const s = (d.bar % 2) * 8 + d.b * 2;
       onStep(s);

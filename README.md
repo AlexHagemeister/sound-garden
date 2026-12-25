@@ -132,7 +132,10 @@ Changes from the original:
   that floods with light under a finger, a held finger grows a stem and a flower, and every touch sends a seed of light up
   the phone. One canvas draws the light, only while something is alive. The messages it sends are unchanged.
   The countdown after a song change shows on every instrument, not only the sequencer.
-- `game/shared.js`: the drums' tip names what they really grow (puffballs, stars and grass).
+  Clear in the sequencer turns into Undo for 5 s. The night drifts slowly and comes to rest 6 s after the last touch,
+  so an idle phone draws nothing.
+- `game/shared.js`: the tips say what to do ("tap or slide"), and the drums' names what they
+  really grow (puffballs, stars and grass).
 - `game/controller.html`: the playing surface (pads and hold-and-drag alike)
   can pulse softly in the player's colour on each beat, stronger on beat 1, and
   stays still while the screen's sound is off. Off by default, since it never

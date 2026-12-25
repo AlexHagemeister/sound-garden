@@ -8,7 +8,7 @@ const [out = '/tmp/sg-phone-shots', only = ''] = process.argv.slice(2);
 fs.mkdirSync(out, { recursive: true });
 const srv = await startServer();
 const browser = await chromium.launch({ channel: 'chrome' });
-const SIZES = { p: [390, 844, 47, 34], safari: [390, 664, 0, 0], small: [375, 667, 0, 0], tiny: [375, 553, 0, 0], big: [430, 932, 59, 34], land: [844, 390, 0, 21, 47], landsafari: [750, 340, 0, 21] };
+const SIZES = { p: [390, 844, 47, 34], safari: [390, 664, 0, 0], small: [375, 667, 0, 0], tiny: [375, 553, 0, 0], big: [430, 932, 59, 34], land: [844, 390, 0, 21, 47], landsafari: [750, 340, 0, 21], landsmall: [667, 375, 0, 0] };
 const COLORS = { red: '#ff5d5d', blue: '#4dabff', yellow: '#ffd23f', green: '#4ce08a', violet: '#c77dff', white: '#f8fafc', cyan: '#00d2d3', pink: '#ff6bcb', lime: '#a3e635', orange: '#ff9f43' };
 const say = new Set();
 
@@ -19,6 +19,7 @@ async function open([w, h, top, bottom, side = 0], hold) {
   if (hold) await page.routeWebSocket(/role=phone/, () => {});
   // headless Chrome has no notch: pretend one
   await page.addInitScript(([t, b, s]) => { if (parent === window) addEventListener('DOMContentLoaded', () => document.documentElement.style.cssText += `;--t:${t}px;--b:${b}px;--l:${s}px;--r:${s}px`); }, [top, bottom, side]);
+  if (w > h) await page.addInitScript(() => localStorage.setItem('sg-name', 'Bartholomew WWWW'));     // the longest name, where there is least room
   await page.goto(`${srv.url}/play`);
   return page;
 }
@@ -38,6 +39,7 @@ async function shot(name, size, color, inst, touch, o = {}) {
   if (o.seq) { await pf.click('.modes button:has-text("Sequence")'); await tell(page, { t: 'msg', d: { k: 'pat', p: PAT } }); }
   await beat(page, o.beat);
   await page.waitForTimeout(2300);
+  if (o.tap) await pf.click(o.tap);
   if (touch) {
     const cdp = await page.context().newCDPSession(page), [w, h] = SIZES[size];
     const pts = touch.map(([x, y], id) => ({ x: x * w, y: y * h, id }));
@@ -75,5 +77,10 @@ await shot('land-bells', 'land', 'violet', 'bells', two);
 await shot('land-seq', 'landsafari', 'cyan', 'drums', null, { seq: true, beat: { rest: 2, chord: 'F♯m7♭5', next: 'C♯7sus4', prog: 'Pendulum', bpm: 140 } });
 await shot('land-drums', 'landsafari', 'lime', 'drums');
 await shot('land-choir', 'land', 'blue', 'choir', [[0.6, 0.55]], { drag: true });
+await shot('landsmall-seq', 'landsmall', 'pink', 'drums', null, { seq: true, beat: { rest: 4, chord: 'F♯m7♭5', next: 'C♯7sus4', prog: 'Pendulum', bpm: 140 } });
+await shot('landsmall-drums', 'landsmall', 'red', 'drums', two, { beat: { chord: 'F♯m7♭5', next: 'C♯7sus4', prog: 'Pendulum', bpm: 140 } });
+await shot('landsmall-arp', 'landsmall', 'cyan', 'arp', [[0.6, 0.6], [0.35, 0.4]]);
+await shot('undo', 'small', 'violet', 'drums', null, { seq: true, tap: '.clear' });
+await shot('seq-small', 'small', 'violet', 'drums', null, { seq: true });
 await browser.close();
 await srv.stop();

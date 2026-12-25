@@ -26,16 +26,16 @@ html, body {margin:0;height:100%;background:#081522;color:#eef3ff;overflow:hidde
 #land {top:0;height:160%;transform:translateY(calc(var(--H) * .74))}
 html.away[data-view="down"] #land {transform:translateY(var(--shore))}
 html.away[data-view="down"] #sky {transform:translateY(var(--tilt))}
-.aurora {left:-30%;width:160%;top:8%;height:58%;animation:drift 47s ease-in-out infinite alternate}
-.aurora + .aurora {animation-duration:31s;animation-direction:alternate-reverse}
-.mist {left:-40%;width:180%;height:22vmax;top:-10vmax;animation:drift 61s ease-in-out infinite alternate;
+.aurora {left:-30%;width:160%;top:8%;height:58%;animation:drift 90s ease-in-out infinite alternate}
+.aurora + .aurora {animation-duration:70s;animation-direction:alternate-reverse}
+.mist {left:-40%;width:180%;height:22vmax;top:-10vmax;animation:drift 110s ease-in-out infinite alternate;
   background:radial-gradient(32% 42% at 30% 50%, rgba(120,155,205,.3), transparent), radial-gradient(38% 34% at 72% 56%, rgba(130,168,215,.36), transparent)}
-.sway {left:0;right:0;bottom:0;height:170px;transform-origin:50% 100%;animation:sway 9s ease-in-out infinite alternate}
-.sway + .sway {animation-duration:6.5s;animation-delay:-3s}
+.sway {left:0;right:0;bottom:0;height:170px;transform-origin:50% 100%;animation:sway 18s ease-in-out infinite alternate}
+.sway + .sway {animation-duration:14s;animation-delay:-5s}
 .fly {width:26px;height:26px;border-radius:50%;opacity:0;
-  background:radial-gradient(circle,#f7ffc0 0 7%, rgba(214,255,122,.4) 16%, transparent 66%);animation:fly 14s ease-in-out infinite}
+  background:radial-gradient(circle,#f7ffc0 0 7%, rgba(214,255,122,.4) 16%, transparent 66%);animation:fly 24s ease-in-out infinite}
 @keyframes drift {from {transform:translateX(-5%)} to {transform:translateX(6%)}}
-@keyframes sway {from {transform:skewX(-1.8deg)} to {transform:skewX(2.2deg)}}
+@keyframes sway {from {transform:skewX(-1deg)} to {transform:skewX(1.3deg)}}
 @keyframes fly {0%,100% {opacity:0;transform:none} 20% {opacity:.9} 45% {opacity:.25} 60% {opacity:.9;transform:translate(34px, -46px)} 85% {opacity:0;transform:translate(-12px, -80px)}}
 
 #dusk {inset:0;background:radial-gradient(92% 74% at 56% 28%, transparent 50%, rgba(2,6,18,.6))}  /* the edges stay night */
@@ -48,16 +48,19 @@ html.away #pad, html.away #name {opacity:1}
 #name {opacity:0;transition:opacity .8s .1s;pointer-events:auto;display:flex;align-items:center;height:44px;max-width:62vw;padding:0 10px 0 30px;border:0;background:
     radial-gradient(circle at 16px 50%,#fff 0 2px,var(--me) 3px 5px, transparent 6px);color:inherit;font:650 16px/1 ui-rounded, system-ui, sans-serif;letter-spacing:.01em;
   white-space:nowrap;text-shadow:0 1px 6px rgba(4,10,30,.8);touch-action:manipulation}
+#name span {overflow:hidden;text-overflow:ellipsis;line-height:1.4}
 /* a pencil: this button renames you */
 #name::after {content:'';flex:none;width:14px;height:14px;margin-left:8px;opacity:.7;background: center/contain no-repeat
   url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23dfe8ff' stroke-width='1.5' stroke-linejoin='round'%3E%3Cpath d='M2.5 13.5l.8-3.300 7.700-7.700 2.5 2.5-7.700 7.700zM9.5 4l2.5 2.5'/%3E%3C/svg%3E") }
 #conn {margin-left:auto;font-size:13px;font-weight:600;color:#dfe8ff;text-align:right}
 #conn:not(:empty) {padding:5px 11px;border-radius:99px;background:rgba(8,18,44,.72)}
 @media (orientation: landscape) and (max-height: 520px) {
-  #name {max-width:142px}
+  #name {max-width:146px;margin-left:66px;padding-right:4px}
   #conn {position:absolute;right:0;top:48px}
   .sway {height:110px}
 }
+
+@media (orientation: landscape) and (max-height: 520px) and (max-width: 740px) {#name {max-width:114px}}
 
 /* the first second: a seed, then your flower */
 #hello {position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none;text-align:center;
@@ -88,7 +91,7 @@ html.gone #hello {display:none}
     <div id="dusk"></div>
   </div>
   <iframe id="pad" title="Your instrument"></iframe>
-  <div id="top"><button id="name">joining…</button><span id="conn" role="status"></span></div>
+  <div id="top"><button id="name"><span>joining…</span></button><span id="conn" role="status"></span></div>
   <div id="hello"><svg viewBox="-50 -50 100 100"></svg><h1>Sound Garden</h1><p>finding your place in the meadow</p></div>
   <script>
 // The world behind the instrument: the same night every time (a fixed seed), built before the first frame
@@ -168,13 +171,13 @@ html.gone #hello {display:none}
     $('#land').innerHTML = svg(W, H, `<defs><path id="fir" d="M0-100L7-76 4-77 13-52 8-54 18-28 11-30 23-4 3-6V0H-3V-6L-23-4-11-30-18-28-8-54-13-52-4-77-7-76Z"/>${grad('m1', '0 #1c2c58,.5 #263b6c,1 #4a6698')}${grad('m2', '0 #101c40,.4 #182850,1 #3d5887')}${grad('rim', '0 #a9c6ff .1,.75 #c9dcff .75,1 #a9c6ff .4', 'x2="1" y2="0"')}${grad('lk', '0 #4a679a 0,.45 #6f90c2,1 #95b2dc', 'x2="1" y2="0"')}${grad('gr', '0 #3c5685 0,.02 #344e78,.08 #17364d,.2 #0a232d,.5 #04131a')}</defs>
         ${ridge(m * .15, 6, 'm1')}${ridge(m * .075, 8, 'm2')}<g fill="#0b1834">${firs}</g><path d="M${f(W * .3)} 5H${W + 20}V${f(top * 2)}H${f(W * .2)}Z" fill="url(#lk)"/><path d="${glints}" stroke="#f6faff" stroke-width="1" stroke-linecap="round" opacity=".7"/>
         <rect x="-20" y="${f(top * .7)}" width="${W + 40}" height="${f(H * 1.5)}" fill="url(#gr)"/><g transform="translate(0 ${f(top * 1.5)})">${rows}</g>`)
-      + `<div class="mist"></div><div class="mist" style="animation-duration:43s;opacity:.6;top:${f(-m * .06)}px"></div>`;
+      + `<div class="mist"></div><div class="mist" style="animation-duration:80s;opacity:.6;top:${f(-m * .06)}px"></div>`;
 
     // the grass at your feet, which moves in the wind
     const fh = W > H ? 110 : 170;
     $('#fore').style.cssText = 'inset:0';
     $('#fore').innerHTML = [0, 1].map(i => `<div class="sway">${svg(W, fh, `<defs>${grad(`f${i}`, i ? '0 #1c5553 .9,.5 #0a2a2e,1 #020b10' : '0 #28666b .9,.5 #103a42,1 #020b10')}</defs><path fill="url(#f${i})" d="${blades(fh + 6, Math.round(W / (i ? 7 : 5)), fh * (i ? .62 : .9), i ? 4.5 : 3, .16)}"/>`)}</div>`).join('')
-      + [[.12, .72], [.66, .8], [.86, .62], [.38, .88]].map(([x, y], i) => `<div class="fly" style="left:${x * 100}%;top:${y * 100}%;animation-delay:${-i * 3.7}s;animation-duration:${12 + i * 2.3}s"></div>`).join('');
+      + [[.12, .72], [.66, .8], [.86, .62], [.38, .88]].map(([x, y], i) => `<div class="fly" style="left:${x * 100}%;top:${y * 100}%;animation-delay:${-i * 3.7}s;animation-duration:${22 + i * 3}s"></div>`).join('');
   }
   // the flower that opens when you join
   const petal = (n, r, w, o, turn) => Array.from({ length: n }, (_, i) => `<path transform="rotate(${turn + i * 360 / n})" d="M0-5C${w}-${r * .4} ${w}-${r * .85} 0-${r}C-${w}-${r * .85}-${w}-${r * .4} 0-5" opacity="${o}"/>`).join('');
@@ -202,9 +205,10 @@ const piece = { slug: 'sound-garden', title: 'Sound Garden', buttons: [] };
 let sentInit = false;
 
 function showMe() {
-  $('name').textContent = me.name;
+  $('name').firstChild.textContent = me.name;
   document.documentElement.style.setProperty('--me', me.color);
   arrive();
+  stir();
 }
 // The first join: your flower opens and says who you are. The instrument already plays under it, and the first
 // touch sends the flower away.
@@ -222,6 +226,20 @@ function leave() {
   document.documentElement.classList.add('away');
   setTimeout(() => document.documentElement.classList.add('gone'), 800);
 }
+// The night drifts while someone plays and settles to a stop 6 s after the last touch, so a phone left alone does nothing.
+let settle = null, asleep = false;
+const drifting = () => [document, pad.contentDocument].flatMap(d => d?.getAnimations?.() ?? []).filter(a => a.effect.getTiming().iterations === Infinity);
+function stir() {
+  clearTimeout(settle);
+  if (asleep) for (const a of drifting()) { a.playbackRate = 1; a.play(); }
+  asleep = false;
+  settle = setTimeout(function slow(rate = 0.9) {
+    asleep = true;
+    for (const a of drifting()) if (rate > 0.05) a.playbackRate = rate; else a.pause();
+    if (rate > 0.05) settle = setTimeout(slow, 120, rate - 0.1);
+  }, 6000);
+}
+addEventListener('resize', () => setTimeout(stir, 200));  // the night was drawn again
 function tellPad() {
   if (!padHello || !me) return;
   if (!sentInit) { sentInit = true; toPad({ t: 'init', player: me, phase: 'playing', piece }); }
@@ -235,7 +253,7 @@ addEventListener('message', ev => {
   if (!m || m.vnc !== 1) return;
   if (m.t === 'hello') { padHello = true; sentInit = false; tellPad(); }
   else if (m.t === 'input' && m.d && ['pad', 'touch', 'custom'].includes(m.d.type)) net({ t: 'in', d: m.d });
-  else if (m.t === 'alive' && m.touch && arrived) leave();
+  else if (m.t === 'alive' && m.touch && arrived) { leave(); stir(); }
   else if (m.t === 'vibrate') navigator.vibrate?.(Math.min(500, Number(m.ms) || 30));
 });
 
@@ -251,7 +269,7 @@ const showDbg = () => { if (DEBUG) $('conn').textContent = `in ${dbg.recv} out $
 function fromPiece(d) {
   const due = d?.k === 'beat' && typeof d.st === 'number' && clock.offset != null ? d.st - clock.offset - Date.now() : 0;
   if (d?.k === 'beat') { dbg.recv++; dbg.due = due; showDbg(); }
-  const go = () => { toPad({ t: 'msg', d }); if (d?.k === 'beat') { dbg.sent++; showDbg(); } };
+  const go = () => { toPad({ t: 'msg', d }); if (d?.k === 'hi') stir(); if (d?.k === 'beat') { dbg.sent++; showDbg(); } };
   if (due > 0 && due < 2000) setTimeout(go, due);
   else go();
 }
