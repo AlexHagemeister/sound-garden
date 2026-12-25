@@ -179,6 +179,8 @@ if (own) {
   console.log('after a server restart, colours on the phones', seen.map(s => s[1]).join(), 'and in the garden', grown.join());
   away = false;
   if (seen.some((s, i) => s[1] !== grown[i])) errs.push('after a server restart the garden has a player in the wrong colour');
+  const pads = await Promise.all(phones.map(ph => ph.frames().find(f => f.url().includes('controller.html')).evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--me').trim())));
+  if (seen.some((s, i) => s[1] !== pads[i])) errs.push(`after a server restart a phone's instrument is in the wrong colour (${pads})`);
 }
 if (after.stats.notes <= before.stats.notes) errs.push('no new notes: the taps never reached the game');
 console.log('errors:', errs.length ? errs : 'none');
