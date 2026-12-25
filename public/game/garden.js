@@ -12,7 +12,7 @@
 //
 // Places are fractions: x across the picture, z from 0 (far) to 1 (near).
 // Players' plants live a short while once grown, then fold away, so new notes always
-// show. The ambient meadow's plants stay (`old` once settled), and pile up through a song.
+// show. The ambient meadow's plants stay (`old` once settled), and gather through a song, up to MAX_OLD.
 // Every few minutes the garden fades out and starts again from its first meadow.
 import { createWords } from './words.js';
 
@@ -116,7 +116,12 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, wind = 1,
     if (!pl) return { ...(from > 0.10 ? roomy(() => ({ ...wander(), z: from + rng() * (Math.min(to, 0.90) - from) })) : wild()), color: MOON[Math.floor(rng() * MOON.length)] };
     from = Math.max(from, 0.46); to = Math.min(to, rest && updated < rest.to ? 0.68 : 0.87);                // near enough to see which one is yours, and not cut off by the edge
     const wide = clamp(0.42 / players.size, 0.06, 0.21);                 // alone, someone can fill the meadow; the more people, the closer each one's plants
-    return { ...roomy(() => { const z = from + rng() * (to - from); return { x: clamp(pl.home + gauss() * wide, 0.08 + 0.07 * z, 0.92 - 0.11 * z), z }; }), color: pl.color };      // (the QR code covers the near right corner)
+    const place = roomy(() => {
+      const z = from + rng() * (to - from), lo = 0.08 + 0.07 * z, hi = 0.92 - 0.11 * z, half = wide * 0.5;      // (the QR code covers the near right corner)
+      const x = clamp(pl.home, lo + half, hi - half) + gauss() * wide;
+      return { x: x < lo ? 2 * lo - x : x > hi ? 2 * hi - x : x, z };      // folded back in: held at the edge, they would stand in a row
+    });
+    return { ...place, color: pl.color };
   }
   // Of a few places, the one with the most room round it, so a crowd stays separate plants. A lane of open grass is
   // left through the meadow, from the middle of the near edge to the lake, for the eye to walk down.
@@ -317,7 +322,7 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, wind = 1,
     while (lights.length && lights[0].t > LIGHT) lights.shift();
     for (const r of ripples) r.t += dt;
     while (ripples.length && ripples[0].t > RIPPLE) ripples.shift();
-    // players' plants: once settled they live PLANT_LIFE, then fade over PLANT_FADE and go
+    // players' plants: once settled they live PLANT_LIFE (DRUM_LIFE for a drum's), then fade over PLANT_FADE and go
     let mine = 0;                              // players' plants not yet fading
     for (const p of plants) {
       if (p.ambient && p.fadeAt == null) continue;
@@ -334,7 +339,7 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, wind = 1,
 
     // the meadow's plants have settled in once grown: from here they count as the background
     for (const p of plants) if (!p.old && p.ambient && p.fadeAt == null && settled(p, now)) p.old = true;
-    if (plants.reduce((n, p) => n + p.old, 0) > MAX_OLD) {   // an endless song: the oldest folds away like a player's plant
+    if (plants.reduce((n, p) => n + p.old, 0) > MAX_OLD) {   // the oldest folds away like a player's plant
       const p = plants.reduce((a, b) => (b.old && (!a || b.born < a.born) ? b : a), null);
       p.old = false;
       p.fadeAt = now;
@@ -456,7 +461,7 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, wind = 1,
     set progress(v) { progress = v; },
     set hud(v) { showHud = v; },
     // where things stand, as screen fractions (for the tests)
-    get feet() { return plants.map(({ type, x, z }) => ({ type, x, z })); },
+    get feet() { return plants.map(({ type, pid, x, z }) => ({ type, pid, x, z })); },
     get lit() { return lights.map(({ x, z }) => ({ x, z })); },
     get stats() { return { live: plants.filter(p => !p.old).length, baked: plants.filter(p => p.old).length, particles: view?.particles ?? 0, notes, growth }; },
   };

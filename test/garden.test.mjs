@@ -138,7 +138,30 @@ test('a song that never ends keeps a full meadow without piling up', () => {
   let most = 0;
   for (let i = 0; i < 600; i++) { sing(); run(1); most = Math.max(most, garden.stats.live + garden.stats.baked); }
   assert.ok(garden.stats.baked > 60, `still a full meadow (${garden.stats.baked})`);
-  assert.ok(most < 320, `at most ${most} plants at once`);
+  assert.ok(most < 100, `at most ${most} plants at once`);
+});
+
+test("a drum's plant makes way sooner than a flower grown at the same moment", () => {
+  const { garden, run } = setup(0);
+  const mine = () => garden.feet.slice(0).filter(f => f.pid === 'p1').map(f => f.type).sort().join();
+  run(1);
+  garden.event({ kind: 'drum', pid: 'p1', inst: 'drums', drum: 'kick', at: 0 });
+  garden.event({ kind: 'note', pid: 'p1', inst: 'bells', pitch: 0.5, at: 0 });
+  run(3);
+  assert.equal(mine(), 'bell,puff');
+  run(9);
+  assert.equal(mine(), 'bell');
+});
+
+test('while the camera is lifted for a new song, what people play comes up where it can be seen', () => {
+  const { garden, run } = setup(0);
+  run(1);
+  garden.event({ kind: 'song', at: 4, rest: 8 });            // the old meadow goes, and the drums rest till 12 s
+  run(6);
+  for (let i = 0; i < 40; i++) garden.event({ kind: 'note', pid: 'p1', inst: 'bells', pitch: 0.5, at: 0 });
+  run(0.2);
+  const near = Math.max(...garden.feet.filter(f => f.pid === 'p1').map(f => f.z));
+  assert.ok(near < 0.7, `the nearest came up ${near.toFixed(2)} of the way towards us`);
 });
 
 test('an arp player who pauses and plays again grows a fresh fern', () => {
