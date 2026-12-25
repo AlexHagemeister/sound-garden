@@ -1,18 +1,13 @@
 // Puffballs: dandelion clocks on a clear, pale stem. A closed brush of seeds rises, then bows open into a ball, from the
 // top down. Every seed is a thread from the heart with a point of light at its end, under a parachute of fine hairs.
 // Some have lost a side to the wind, and now and then one of those lets a seed drift off.
-import { Shape, LEAFY } from './kit.js';
+import { Shape, LEAFY, EMBER } from './kit.js';
 
 // Threads: strips that always face the eye and never get thinner than about a pixel (used by the tufts too).
 export const THREAD = /* glsl */`
 vec3 eyeAt;              // the eye as the plant sees it, before it is turned
 void look() { eyeAt = (uEye - iPos.xyz) * rotY(iPos.w); }
 vec3 beside(vec3 p, vec3 along) { vec3 c = cross(along, eyeAt - p); return c / max(length(c), 1e-5); }
-`;
-// Light in a plant, k bright. A little of it is deep in colour and a lot is clear, as with an ember: so yellow fades through
-// gold and amber, and never goes mustard or olive. Yellow needs it most, and blue only a touch.
-export const EMBER = /* glsl */`
-vec3 ember(vec3 c, float k) { return c * pow(max(c / max(max(c.r, max(c.g, c.b)), 1e-3), vec3(0.02)), vec3((0.8 + 1.5 * max(min(c.r, c.g) - c.b, 0.0)) * exp(-1.1 * k))) * k; }
 `;
 const SEEDS = 104, HAIRS = 8;
 
@@ -99,7 +94,7 @@ void form(inout Pt q) {
 uniform float uBeat;
 void surface(inout vec3 alb, inout vec3 emit, inout float thin, inout float gloss, inout vec3 n, vec3 v, bool back) {
   // on a sliver smaller than a pixel these can come out far past their ends, and would blaze: hold them in range
-  vec2 uv = clamp(vUv, 0.0, 1.0); float my = clamp(vM.y, 0.0, 3.0), mz = sat(vM.z), mw = sat(vM.w);
+  vec2 uv = clamp(vUv, 0.0, 1.0); float my = clamp(vM.y, 0.0, 4.5), mz = sat(vM.z), mw = sat(vM.w);
   float live = my * (0.80 + 0.6 * uBeat), calm = live / (0.72 + 0.30 * live);       // as it arrives the lights blaze, and the rest keeps its colour
   if (vM.x < 0.5) { alb = green(0.5 - 0.3 * mz); emit = ember(vCol, (0.04 + 0.95 * mz * mz * mz) * (0.25 + 0.75 * sat(dot(n, v))) * calm); gloss = 0.3; return; }      // a hollow stem lets the light run down it
   if (vM.x > 4.5) {

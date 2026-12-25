@@ -32,6 +32,12 @@ export class Shape {
   }
 }
 
+// Light in a plant, k bright. A little of it is deep in colour and a lot is clear, as with an ember: so yellow fades through
+// gold and amber, and never goes mustard or olive. Yellow needs it most, and blue only a touch.
+export const EMBER = /* glsl */`
+vec3 ember(vec3 c, float k) { return c * pow(max(c / max(max(c.r, max(c.g, c.b)), 1e-3), vec3(0.02)), vec3((0.8 + 1.5 * max(min(c.r, c.g) - c.b, 0.0)) * exp(-1.1 * k))) * k; }
+`;
+
 // ---- shader pieces every kind uses ----------------------------------------------------------------
 export const VERT = /* glsl */`
 in vec4 aP; in vec2 aUv;

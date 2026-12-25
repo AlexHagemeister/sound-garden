@@ -1,7 +1,7 @@
 // Tufts: a fountain of fine grass, strung with light. Each stalk arches over into a loose plume of hair-thin threads, and
 // every thread carries a drop of light at its end, as dew does. The plumes come up furled, then spill open and droop.
-import { Shape, LEAFY } from './kit.js';
-import { THREAD, EMBER } from './puff.js';
+import { Shape, LEAFY, EMBER } from './kit.js';
+import { THREAD } from './puff.js';
 
 const STALKS = 6, HAIRS = 22, BLADES = 6, BENDS = 5;
 
@@ -76,7 +76,7 @@ uniform float uBeat;
 in float vOwn;
 void surface(inout vec3 alb, inout vec3 emit, inout float thin, inout float gloss, inout vec3 n, vec3 v, bool back) {
   // on a sliver smaller than a pixel these can come out far past their ends, and would blaze: hold them in range
-  vec2 uv = clamp(vUv, 0.0, 1.0); float my = clamp(vM.y, 0.0, 3.0), mz = sat(vM.z);
+  vec2 uv = clamp(vUv, 0.0, 1.0); float my = clamp(vM.y, 0.0, 4.5), mz = sat(vM.z);
   float live = my * (0.80 + 0.6 * uBeat) * mix(1.0, 1.5, step(vLit.y, 0.8)), t = uv.y, x = abs(uv.x * 2.0 - 1.0);
   float calm = live / (0.72 + 0.30 * live);                          // as it arrives the drops blaze, and the rest keeps its colour
   gloss = 0.05;

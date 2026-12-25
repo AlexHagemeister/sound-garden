@@ -1,7 +1,6 @@
 // Star flowers: one stem that parts into short branches, a leaf at every fork, and a loose dome of five-petalled stars
 // held close together at the top. The highest opens first and the rest follow round it; the last stays in bud.
-import { Shape, LEAFY } from './kit.js';
-import { EMBER } from './puff.js';
+import { Shape, LEAFY, EMBER } from './kit.js';
 
 const STARS = 6;
 
@@ -72,9 +71,9 @@ uniform float uBeat;
 flat in vec2 vWhich;
 void surface(inout vec3 alb, inout vec3 emit, inout float thin, inout float gloss, inout vec3 n, vec3 v, bool back) {
   // on a sliver smaller than a pixel these can come out far past their ends, and would blaze: hold them in range
-  float my = clamp(vM.y, 0.0, 3.0), mz = sat(vM.z), live = my * (0.80 + 0.6 * uBeat), calm = live / (0.72 + 0.30 * live), own = step(vLit.y, 0.8);          // calm: as it arrives the hearts blaze, and the petals keep their colour. own: the meadow's are paler and dimmer, so they need more
+  float my = clamp(vM.y, 0.0, 4.5), mz = sat(vM.z), live = my * (0.80 + 0.6 * uBeat), calm = live / (0.72 + 0.30 * live), own = step(vLit.y, 0.8);          // calm: as it arrives the hearts blaze, and the petals keep their colour. own: the meadow's are paler and dimmer, so they need more
   if (vM.x < 0.5) { alb = green(0.5); emit = ember(vCol, (0.04 + 0.85 * mz * mz * mz) * (0.3 + 0.7 * sat(dot(n, v))) * calm); gloss = 0.1; return; }      // the stem takes a little of its flowers' light
-  if (vM.x < 1.5) { leafSurface(alb, thin, gloss, n); float x = abs(vUv.x * 2.0 - 1.0); alb *= 0.7; emit = ember(vCol, (0.015 + 0.05 * vUv.y + 0.18 * smoothstep(0.16, 0.0, x)) * calm); gloss = 0.1; return; }
+  if (vM.x < 1.5) { leafSurface(alb, thin, gloss, n); float x = abs(vUv.x * 2.0 - 1.0); alb *= 0.7; emit = ember(vCol, (0.015 + 0.05 * sat(vUv.y) + 0.18 * smoothstep(0.16, 0.0, x)) * calm); gloss = 0.1; return; }
   if (vM.x > 3.5) { float t = sat(vUv.y); alb = vCol * 0.1; gloss = 0.0; emit = mix(vCol, vec3(1.0, 0.84, 0.55), 0.25 + 0.4 * t) * (1.5 + 2.6 * t * t) * live; return; }
   if (vM.x > 2.5) { alb = vCol * 0.05; gloss = 0.0; float f = sat(dot(n, v)); emit = mix(vCol, vec3(1.0, 0.84, 0.55), 0.10 + 0.65 * f * f) * (2.2 + 2.8 * f * f) * live; return; }
   float x = min(abs(vUv.x * 2.0 - 1.0), 1.0), t = sat(vUv.y), tone = hash1(vWhich.x + vWhich.y * 7.0 + 3.3);

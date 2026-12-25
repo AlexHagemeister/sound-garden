@@ -107,7 +107,7 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, wind = 1,
     if (pl) {     // patches wander, so the garden fills, and ease away from each other, so each stays someone's
       const apart = 0.70 / Math.max(3, players.size);
       let push = 0;
-      for (const o of players.values()) { const d = pl.home - o.home; if (o !== pl && Math.abs(d) < apart) push += Math.sign(d || 1) * (1 - Math.abs(d) / apart); }
+      for (const o of players.values()) { const d = pl.home - o.home; if (o !== pl && Math.abs(d) < apart) push += (d ? Math.sign(d) : pl.id < o.id ? -1 : 1) * (1 - Math.abs(d) / apart); }
       pl.home = clamp(pl.home + (rng() - 0.5) * 0.012 + push * 0.012, 0.12, 0.86);
     }
     if (!pl) return { ...(from > 0.10 ? roomy(() => ({ ...wander(), z: from + rng() * (Math.min(to, 0.90) - from) })) : wild()), color: MOON[Math.floor(rng() * MOON.length)] };
