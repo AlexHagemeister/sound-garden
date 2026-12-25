@@ -185,7 +185,7 @@ const KEY = new THREE.Vector3(0.85, 0.45, 0.12).normalize();
 /** The mountains, and a paler range beyond, which is the same one turned round and seen through more air. */
 function createRange(shared, fine) {
   const { h, w, n } = heights(fine ? 281 : 141, fine ? 104 : 52, fine);
-  const pos = new Float32Array(w * n * 3), nor = new Float32Array(w * n * 3), lit = new Float32Array(w * n * 4), seen = new Uint8Array(w * n);
+  const pos = new Float32Array(w * n * 3), nor = new Float32Array(w * n * 3), lit = new Float32Array(w * n * 4);
   const deep = (FAN.d1 - FAN.d0) / (n - 1), wide = 2 * FAN.u * FAN.mid / (w - 1);
   for (let j = 0, i = 0; j < n; j++) for (let k = 0; k < w; k++, i++) {
     const d = FAN.d0 + deep * j, u = (k / (w - 1) * 2 - 1) * FAN.u, l = k ? i - 1 : i, r = k < w - 1 ? i + 1 : i, a = j ? i - w : i, b = j < n - 1 ? i + w : i;
@@ -193,7 +193,6 @@ function createRange(shared, fine) {
     const s = 1 / Math.sqrt(nx * nx + 1 + nz * nz);
     pos[i * 3] = u * d; pos[i * 3 + 1] = h[i]; pos[i * 3 + 2] = EYE.z - d;
     nor[i * 3] = nx * s; nor[i * 3 + 1] = s; nor[i * 3 + 2] = nz * s;
-    seen[i] = -nx * u + nz - h[i] / d > -0.6 ? 1 : 0;                // leave out the slopes that look well away from us
     // is there a ridge between here and the light, and is this a hollow or a crest?
     let block = -1;
     for (let q = 1; q < 11; q++) { const go = q * (q + 3) * 0.75, x = Math.round(k + go / wide), y = Math.max(0, Math.round(j - go * 0.14 / deep)); if (x >= w) break; block = Math.max(block, (h[y * w + x] - h[i]) / go); }
@@ -207,11 +206,11 @@ function createRange(shared, fine) {
     let c = 0;
     for (let j = 0; j + step < n; j += step) for (let k = 0; k + step < w; k += step) {
       const p = j * w + k, q = p + step, r = p + w * step, s = r + step;
-      if (seen[p] | seen[q] | seen[r] | seen[s]) { ix[c] = p; ix[c + 1] = q; ix[c + 2] = r; ix[c + 3] = q; ix[c + 4] = s; ix[c + 5] = r; c += 6; }
+      ix[c] = p; ix[c + 1] = q; ix[c + 2] = r; ix[c + 3] = q; ix[c + 4] = s; ix[c + 5] = r; c += 6;          // all of it: leave out the slopes that look away, and as the camera wanders the sky shows through
     }
     const g = new THREE.BufferGeometry();
     ['position', 'normal', 'aLit'].forEach((name, i) => g.setAttribute(name, at[i]));
-    g.setIndex(new THREE.BufferAttribute(ix.slice(0, c), 1));
+    g.setIndex(new THREE.BufferAttribute(ix, 1));
     const m = new THREE.ShaderMaterial({
       glslVersion: THREE.GLSL3, side: THREE.DoubleSide, uniforms: { ...shared, uBack: { value: back }, uKey: { value: KEY } },
       vertexShader: /* glsl */`uniform float uBack; in vec4 aLit; out vec3 vP, vN; out vec4 vL;
@@ -240,7 +239,7 @@ void main() {
   vec2 tilt = n.xz / max(n.y, 0.2), fall = vL.zw; float rib = 0.0;
   float bare = smoothstep(4.0, 26.0, vP.y);
   float size = 0.075, deep = 0.85;
-  for (int i = 0; i < ${fine && !back ? 3 : 1}; i++) {
+  if (bare > 0.0) for (int i = 0; i < ${fine && !back ? 3 : 1}; i++) {
     vec2 across = vec2(-fall.y, fall.x) / (length(fall) + 0.25);
     vec3 g = gullies(vP.xz * size + float(i) * 7.3, across);
     tilt -= g.yz * deep * bare; fall -= g.yz * deep * 0.8; rib += g.x * deep;
@@ -253,15 +252,15 @@ void main() {
   float lit = smoothstep(0.24, 0.52, dot(n, uKey) + b * 0.10) * (1.0 - smoothstep(0.50, 0.55, vL.x + a * 0.05));
   // snow lies high up, where it isn't too steep, and deepest in the gullies; ribs, crags and bands of cliff stand out of it
   float cliff = smoothstep(0.62, 0.80, texture(uNoise, vec2(q.x * 0.0035 + 0.2, (vP.y + vP.x * 0.16 + a * 9.0) * 0.045)).g);
-  float hold = (n.y - 0.56) * 1.15 - rib * 0.55 - vL.y * 0.06 + a * 0.70 + b * 0.55 - cliff * 0.6 + smoothstep(6.0, 60.0, vP.y) * 0.75 - 0.21;
+  float hold = (n.y - 0.56) * 1.15 - rib * 0.55 - vL.y * 0.06 + a * 0.80 + b * 0.62 - cliff * 0.7 + smoothstep(6.0, 60.0, vP.y) * 0.75 - 0.21;
   float edge = max(fwidth(hold), 0.02);
   float snow = smoothstep(-edge, edge, hold);
   vec3 alb = mix(vec3(0.020, 0.026, 0.038) * (1.0 + b), vec3(0.135, 0.160, 0.200), snow);
   // woods climb the lowest slopes, thinning out to single trees: specks, and by them the eye reads how big the rest is
-  float woods = texture(uNoise, q * vec2(0.060, 0.034)).a - 0.5 + 0.55 * smoothstep(36.0, 10.0, vP.y + a * 34.0 + rib * 9.0) - 0.42;
+  float woods = texture(uNoise, q * vec2(0.060, 0.034)).a - 0.5 + 0.55 * smoothstep(44.0, 14.0, vP.y + a * 40.0 + rib * 12.0) - 0.42;
   alb = mix(alb, vec3(0.010, 0.017, 0.022), smoothstep(0.0, 0.10, woods) * ${back ? '0.0' : '1.0'});
   float open = 0.74 + 0.38 * clamp(rib, -1.0, 1.0) + 0.03 * clamp(vL.y, -4.0, 4.0);
-  vec3 c = alb * (MOONLIGHT * 2.0 * lit * (0.45 + 0.4 * open) + vec3(0.12, 0.20, 0.36) * (0.10 + 1.55 * sat(dot(n, vec3(0.30, 0.55, 0.62)))) * open);      // the sky's own light: a dark face still has its ribs
+  vec3 c = alb * (MOONLIGHT * 1.9 * lit * (0.45 + 0.4 * open) + vec3(0.12, 0.20, 0.36) * (0.06 + 2.1 * sq(sat(dot(n, vec3(0.12, 0.40, 0.90))))) * open);      // the sky's own light: a dark face still has its ribs
   c += uWaveCol * washAt(vP) * 0.03;
   c = haze(c, vP);
   // the feet stand in mist, and so does all of the far range
@@ -537,7 +536,7 @@ vec3 embers(vec3 p, float clump) {
     if (t <= 0.0 || t > 60.0) continue;
     sum += e.rgb * smoothstep(0.0, 2.0, t) * exp(-t / 6.0) * exp(-far * far * 5.0);
   }
-  return sum * (0.08 + 0.10 * uCrowd);                   // with nobody here, the meadow's own notes light it only faintly
+  return sum * uKeep * (0.08 + 0.10 * uCrowd);                   // with nobody here, the meadow's own notes light it only faintly
 }
 // How a clump takes the moon: its upper right edge is lit, and it is dark below and where it faces the rest of the crown.
 vec2 shape(vec3 n, vec3 p) {
@@ -572,9 +571,9 @@ void main() {
     int i = int(iOut.w - 99.5); vec4 e = uEmber[i];
     float t = uTime - e.w - length(iAt.xyz - uSpot[i]) * 2.6 - iWay.w * 0.8;
     if (t > 0.0 && t < 400.0) {
-      float rise = smoothstep(0.0, 1.6, t), shut = smoothstep(26.0, 11.0, t + iWay.z * 7.0), trace = 0.07 * exp(-t / 70.0) * uKeep;
-      float open = rise * max(shut, 0.45 * uKeep * exp(-t / 70.0));
-      vF.rgb = e.rgb * rise * (shut * (0.35 + 0.65 * exp(-t / 7.0)) + trace) * (0.42 + 0.58 * uCrowd);
+      float rise = smoothstep(0.0, 1.6, t), shut = smoothstep(26.0, 11.0, t + iWay.z * 7.0), trace = 0.07 * exp(-t / 70.0);
+      float open = rise * max(shut, 0.45 * exp(-t / 70.0)) * uKeep;
+      vF.rgb = e.rgb * rise * (shut * (0.35 + 0.65 * exp(-t / 7.0)) + trace) * uKeep * (0.42 + 0.58 * uCrowd);      // uKeep takes it all out with the song
       vec3 face = normalize(iOut.xyz * 0.7 + normalize(uEye - uFoot) * 0.8), fs = normalize(cross(vec3(0.0, 1.0, 0.0), face)), fu = cross(face, fs);
       float g = iWay.x; vec2 r = mat2(cos(g), sin(g), -sin(g), cos(g)) * aPetal.xy;
       way = mix(way, (fs * r.x + fu * r.y + face * (aPetal.z + 0.8)) * (0.66 + 0.75 * iWay.z * iWay.z), open);
