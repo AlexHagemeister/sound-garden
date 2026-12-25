@@ -122,7 +122,8 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
   let placed = -1;
   function moveCamera(t, s, dt) {
     if (placed !== song) { [next.x, next.z, next.yaw] = PLACES[song % PLACES.length]; if (placed < 0) Object.assign(stand, next); placed = song; }
-    lift.to = s.fading ? 1 : s.rest && t < s.rest.to ? 0.55 * (1 - clamp01((t - s.rest.from) / (s.rest.to - s.rest.from))) : 0;
+    lift.to = s.fading ? (t - leaving > 1.4 ? 1 : 0) :      // the camera waits to see the lights leave, then looks up after them
+      s.rest && t < s.rest.to ? 0.55 * (1 - clamp01((t - s.rest.from) / (s.rest.to - s.rest.from))) : 0;
     lift.v += (lift.to - lift.v) * (1 - Math.exp(-dt * 0.75));
     const ease = 1 - Math.exp(-dt * 0.22);
     for (const k in stand) stand[k] += (next[k] - stand[k]) * ease;
@@ -201,7 +202,7 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
   };
   const wildOf = p => (p.ambient ? 0.78 : 1);        // the meadow's own keep lower than what people play
   const bellTall = p => (0.36 + p.h * TALL * 1.0) * wildOf(p), daisyTall = p => (0.24 + p.h * TALL * 0.92) * wildOf(p), lilyTall = p => p.hC * TALL * 1.12 + 0.22 * Math.min(1, p.hC * 8);
-  const grandOf = p => (p.ambient ? 1 : 1.45);      // the drums' plants are small ones: a player's stand out from the meadow's
+  const grandOf = p => (p.ambient ? 1 : 2.1);      // the drums' plants are small ones: a player's stand out from the meadow's
   const topOf = p => {
     switch (p.type) {
       case 'bell': return bellTall(p) * 0.85;
@@ -270,7 +271,7 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
       }
     }
     const up = p.type === 'vine' && !p.growing ? 1 : Math.min(1, age / 0.5);     // (letting go of a vine counts as its birth)
-    light.pool(w.x, w.z, r * (0.8 + 0.2 * up), c, (glow * ember * (p.ambient ? 1 : 1.5) + 0.30 * S * ember + 0.35 * fresh) * left * up, 0.30 * left * up);
+    light.pool(w.x, w.z, r * (0.8 + 0.2 * up), c, (glow * ember * (p.ambient ? 1 : 1.15) + 0.30 * S * ember + 0.35 * fresh) * left * up, 0.30 * left * up);
     // a player's plant comes up in light that runs out through the grass from its foot
     if (!p.ambient && age < 3.2) light.pool(w.x, w.z, 0.35 + 2.5 * (1 - Math.exp(-age * 1.8)), c, 2.6 * (1 - age / 3.2) ** 2 * Math.min(1, age * 6) * left);
     light.shade(w.x, w.z, tall * up, wide * 1.5, 0.55 * left);
@@ -398,8 +399,8 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
     // the meadow's own plants fold away where a player's stand, and come back when those have gone
     const theirs = s.plants.filter(p => !p.ambient && p.alpha > 0.5);
     for (const p of s.plants) if (p.ambient) {
-      const to = theirs.some(q => ((q.x - p.x) * 5) ** 2 + ((q.z - p.z) * 1.6) ** 2 < 0.09) ? 1 : 0;
-      p.aside = (p.aside ?? 0) + (to - (p.aside ?? 0)) * (1 - Math.exp(-dt * 0.7));
+      const to = theirs.some(q => ((q.x - p.x) * 5) ** 2 + ((q.z - p.z) * 1.6) ** 2 < 0.15) ? 1 : 0;
+      p.aside = (p.aside ?? 0) + (to - (p.aside ?? 0)) * (1 - Math.exp(-dt * 1.1));
     }
     for (let i = s.plants.length - 1; i >= 0; i--) plantInto(s.plants[i], now, s, show);      // near ones first, for the same reason
     for (let i = 0; i < rows.length; i++) if (rows[i] && rows[i].kept !== now) rows[i] = null;

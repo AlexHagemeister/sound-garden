@@ -81,8 +81,9 @@ void main() {
   col += vec3(0.10, 0.14, 0.20) * glint * shade * (0.35 + 3.0 * road);
   col += vec3(0.030, 0.046, 0.066) * road * pow(vT, 3.0) * shade * (0.3 + vTone);
   float tipped = vT * vT * vT;
-  vec3 petalLight = vGlow.rgb / (1.0 + 0.55 * max(vGlow.r, max(vGlow.g, vGlow.b)));
-  col += (alb * (0.8 + 4.6 * tipped) + 0.060 * tipped) * petalLight;      // lit by the flowers
+  float most = max(vGlow.r, max(vGlow.g, vGlow.b));
+  vec3 petalLight = vGlow.rgb / (1.0 + 0.55 * most) * most / (most + 0.32);      // strong at a plant's foot, soon gone: the night stays between them
+  col += (alb * (0.45 + 3.9 * tipped) + 0.050 * tipped) * petalLight;      // lit by the flowers
   col += uWaveCol * washAt(vP) * (0.03 + 0.30 * vT * vT) * (0.4 + patch_);
   o = vec4(haze(col, vP), 1.0);
 }`,
