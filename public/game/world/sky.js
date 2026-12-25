@@ -113,7 +113,7 @@ void main() {
     vertexShader: dirVert,
     fragmentShader: GLSL + /* glsl */`
 in vec3 vDir; in vec2 vUv; out vec4 o;
-uniform sampler2D uAurora, uMoonMap; uniform vec4 uRing, uMeteor; uniform vec2 uMeteorWay; uniform float uPx;
+uniform sampler2D uAurora, uMoonMap; uniform mat4 uInvView; uniform vec4 uRing, uMeteor; uniform vec2 uMeteorWay; uniform float uPx;
 const float MOON_R = 0.037;
 vec2 h22(vec2 p) { vec3 a = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973)); a += dot(a, a.yzx + 33.33); return fract((a.xx + a.yz) * a.zy); }
 vec3 stars(vec2 p, float scale, float some, float bright) {
@@ -158,7 +158,8 @@ void main() {
   vec3 lit = vec3(0.007, 0.011, 0.024) + vec3(0.10, 0.14, 0.21) * pow(md, 14.0) * 0.6 + vec3(0.8, 0.95, 1.2) * pow(md, 90.0) * 0.5;
   c = mix(c, c * 0.45 + lit, cl * 0.75);
   // the moon
-  vec2 m = (p - uMoonDir.xy / -uMoonDir.z) * -uMoonDir.z / (MOON_R * 1.06);      // measured on the picture, so it is round wherever the lens puts it
+  vec3 there = uMoonDir * mat3(uInvView), here = d * mat3(uInvView);      // as the camera sees them
+  vec2 m = (here.xy / -here.z - there.xy / -there.z) * -there.z / (MOON_R * 1.06);      // measured on the picture, so it is round wherever the lens puts it
   float r = length(m);
   if (md > 0.5) {
     float edge = 1.0 - smoothstep(1.0 - 1.4 * uPx / MOON_R, 1.0, r);
