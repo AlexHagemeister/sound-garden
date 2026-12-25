@@ -13,13 +13,13 @@ export default {
     const s = new Shape();
     // a trumpet in three pieces that overlap, each with only as many sides as it needs: a slim tube, a funnel, and a round thin face
     const piece = (n, rows, t, k, last) => s.sheet(n, rows.length - 1, (u, v) => [0, 0, 0, 2, t, k, last, u, rows[Math.round(v * (rows.length - 1))]]);
-    const trumpet = (t, k, last) => { piece(8, [0, 0.14, 0.30], t, k, last); piece(20, [0.28, 0.48, 0.66], t, k, last); piece(45, [0.64, 0.79, 0.91, 1], t, k, last); };
-    s.tube(5, 68, 0);
-    s.tube(3, 58, 0, 1);                 // the thinner one, wound round it
+    const trumpet = (t, k, last) => { piece(10, [0, 0.16, 0.36], t, k, last); piece(20, [0.28, 0.48, 0.66], t, k, last); piece(45, [0.64, 0.79, 0.91, 1], t, k, last); };
+    s.tube(5, 62, 0);
+    s.tube(3, 44, 0, 1);                 // the thinner one, wound round it
     for (let k = 0; k < LEAVES; k++) s.blade(4, LEAF, 1, (k * 3.1 + 2.6) / 80, k, 0);
     for (let k = 0; k < FLOWERS; k++) { trumpet((k * APART + FIRST) / 80, k, 0); s.tube(3, 3, 3, k); }
     trumpet(1, FLOWERS, 1);              // the one at the tip
-    for (let k = 0; k < THREADS; k++) s.tube(3, 26, 5, k);
+    for (let k = 0; k < THREADS; k++) s.tube(3, 24, 5, k);
     s.ball(7, 5, 4, 0, 0, 0);
     return s;
   },
@@ -46,7 +46,7 @@ float ruffle;
 vec3 trumpet(float a, float v, float open) {
   float l = cos(a * 5.0) * 0.5 + 0.5, v2 = v * v, v3 = v2 * v, edge_ = v3 * v3;
   float shut = (0.060 + 0.11 * sin(v * PI) * (0.6 + 0.4 * l)) * (1.0 - 0.90 * smoothstep(0.45, 1.0, v));
-  float wide = 0.050 + 0.07 * v + 0.66 * pow(v, 3.5) * (0.965 + 0.040 * l * l + 0.012 * sin(a * 2.0 + ruffle));
+  float wide = 0.050 + 0.07 * v + 0.66 * pow(v, 3.5) * (0.986 + 0.014 * l + 0.012 * sin(a * 2.0 + ruffle));
   float r = mix(shut, wide, open) * step(0.01, v);                // closed at the foot
   float wave = 0.040 * sin(a * 3.0 + ruffle * 1.7) + 0.022 * sin(a * 7.0 - ruffle) + 0.050 * (l - 0.5);
   float y = 1.50 * v * (1.0 - 0.25 * v3 * open) + open * (wave * edge_ - 0.13 * edge_ * v3);
@@ -91,14 +91,15 @@ void form(inout Pt q) {
   q.p = c + b + q.n * max(0.0020 * (1.0 - 0.60 * t), 0.5 * px()); vM = vec4(5.0, 0.0, 0.0, 1.0); return;
   }
   if (PART(1)) {      // heart-shaped, hung from a short stalk with its face to the light: folded shut at first, then it opens and droops
-  float s = pow(max((position.y * ${LEAF}.0 - 1.0) / ${LEAF - 1}.0, 0.0), 1.7), x = position.x, ax = abs(x), L = (0.088 + 0.050 * rnd(5.0 + aP.z)) * g * mix(1.0, 0.45, tip);
+  float s = max((position.y * ${LEAF}.0 - 1.0) / ${LEAF - 1}.0, 0.0), x = position.x, ax = abs(x), L = (0.088 + 0.050 * rnd(5.0 + aP.z)) * g * mix(1.0, 0.45, tip);
   vec3 o_ = vec3(cos(a), 0.0, sin(a)), up = vec3(0.0, 1.0, 0.0);
   o_ = nz(o_ - us * (0.35 + sat(dot(o_, us))));
   vec3 F = nz(us * (0.35 + 0.8 * rnd(100.0 + aP.z)) + up * (0.35 + 0.6 * rnd(120.0 + aP.z)) + o_ * 0.55), M_ = nz(o_ * (0.5 + 0.7 * rnd(110.0 + aP.z)) - up * 0.8);
   M_ = nz(M_ - F * dot(M_, F)); vec3 sd = cross(M_, F);
-  // the outline runs back round two lobes before it comes forward to a drawn-out point
-  float w = L * 0.50 * pow(max(sin(PI * min(pow(s, 0.55), 0.999)), 0.0), 0.75) * (1.0 - 0.30 * smoothstep(0.55, 1.0, s)) + 0.0014 * g;
-  float along = s - 0.36 * ax * smoothstep(0.0, 0.10, s) * (1.0 - smoothstep(0.08, 0.50, s));
+  // the outline: half of it goes round the lobe behind the stalk, the rest comes forward to a drawn-out point
+  float r_ = PI * min(s * 2.0, 1.0), on = max(s * 2.0 - 1.0, 0.0);
+  vec2 edge_ = s < 0.5 ? vec2(0.25 - 0.24 * cos(r_), -0.02 - 0.23 * sin(r_)) : vec2(0.49 * (1.0 - on * on) * (1.0 - 0.45 * on * on), -0.02 + 1.02 * on);
+  float w = L * edge_.x + 0.0014 * g, along = mix(s * (0.5 + 0.5 * s), edge_.y, ax);
   float fold_ = mix(1.45, 0.42, there), arch = 0.42 * there, droop = 0.20 + 0.35 * rnd(130.0 + aP.z);
   float ripple = 0.10 * sin(s * 17.0 + sign(x) * 1.3 + aP.z) * ax * ax * there;
   vec3 stalk = (o_ * 0.6 + up * 0.55 - us * 0.12) * L * min(position.y * ${LEAF}.0, 1.0);
@@ -125,7 +126,7 @@ void form(inout Pt q) {
   if (v < 0.01) N = vec3(0.0, -1.0, 0.0);
   q.p = foot + R * P * size; q.n = R * N; // it flares as it opens, and settles as the tip climbs on, or in a few seconds once the vine is as long as it gets
   float fresh = last ? 0.0 : iB.y * sat(open) * exp(-max(iB.x - i - 6.0, 0.0) * 0.09 - max(age - 4.0, 0.0) * 0.6);
-  vM = vec4(2.0, 0.25 + 0.75 * sat(open), fresh, 1.0);
+  vM = vec4(2.0, (0.25 + 0.75 * sat(open)) * (0.82 + 0.36 * rnd(150.0 + aP.z)), fresh, 1.0);
 }`,
   frag: LEAFY + /* glsl */`
 uniform float uBeat;
@@ -136,7 +137,7 @@ void surface(inout vec3 alb, inout vec3 emit, inout float thin, inout float glos
   if (vM.x < 0.5) { alb = green(0.55); gloss = 0.12; emit = deep * vM.y * vM.y * 0.35 * beat; return; }       // only the growing tip takes a little light
   if (vM.x < 1.5) {
   // the leaf: a pale rib and veins that sweep forward from it, the skin a little swollen between them; dull and dark beneath
-  float x = abs(vUv.x * 2.0 - 1.0), s = pow(sat((vUv.y * ${LEAF}.0 - 1.0) / ${LEAF - 1}.0), 1.7), ph = s * 6.5 - x * 1.5, l = abs(fract(ph) - 0.5) * 2.0;
+  float x = abs(vUv.x * 2.0 - 1.0), s = sat((vUv.y * ${LEAF}.0 - 1.0) / ${LEAF - 1}.0), ph = s * 6.0 - x * 0.7, l = abs(fract(ph) - 0.5) * 2.0;
   float seen = 1.0 - smoothstep(0.15, 0.5, fwidth(ph)), rib = smoothstep(0.07, 0.0, x) * (1.0 - 0.5 * s), vein = smoothstep(0.80, 1.0, l) * smoothstep(1.0, 0.5, x) * seen;
   float skin = texture(uNoise, vec2(vUv.x * 0.9, s) + vCol.rg).g;
   alb = green(0.40 + 0.45 * s) * (0.80 + 0.55 * skin) * (1.0 + 1.1 * rib + 0.55 * vein - 0.25 * l * l * seen) * (1.0 - 0.25 * smoothstep(0.85, 1.0, x));
@@ -160,7 +161,7 @@ void surface(inout vec3 alb, inout vec3 emit, inout float thin, inout float glos
   thin = 0.75; gloss = 0.14;
   if (!gl_FrontFacing) {
   float skin = (0.035 + limb * mix(1.15, 0.36, far)) * (0.55 + 0.90 * grain) * (1.0 - 0.22 * veins) * (0.35 + 0.65 * face_) * (0.80 + 0.50 * n.y);
-  emit = mix(rich, vCol, 0.45 * limb * (1.0 - far)) * skin + mix(vCol, vec3(1.0, 0.95, 0.88), 0.22) * (star * (0.25 + 1.65 * limb) + 0.35 * rib * limb)
+  emit = mix(rich, vCol, 0.45 * limb * (1.0 - far)) * skin + mix(vCol, vec3(1.0, 0.95, 0.88), 0.10) * (star * (0.25 + 2.3 * limb) + 0.35 * rib * limb)
     + mix(vCol, vec3(1.0, 0.88, 0.62), 0.55 * throat) * 7.0 * throat;
   } else {
   // from outside, the tube is a small lantern and the folds are drawn in shadow
@@ -169,7 +170,7 @@ void surface(inout vec3 alb, inout vec3 emit, inout float thin, inout float glos
   }
   float own = step(vLit.y, 0.8);                                     // the meadow's own are paler and dimmer, so they need more
   alb *= 1.0 + 1.3 * own;
-  emit = (1.35 + 0.9 * own) * (emit + vCol * 0.22 * smoothstep(0.955, 1.0, t)) * beat * vM.y * (1.0 + 2.2 * fresh);
+  emit = (1.55 + 0.7 * own) * (emit + vCol * 0.22 * smoothstep(0.955, 1.0, t)) * beat * vM.y * (1.0 + 2.2 * fresh);
   emit /= 1.0 + 0.24 * max(emit.r, max(emit.g, emit.b));               // at its brightest it keeps its colour
 }`,
 };
