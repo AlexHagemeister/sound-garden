@@ -27,6 +27,7 @@ const MEADOW = ['daisy', 'daisy', 'bell', 'bell', 'mushroom', 'fern', 'lily', 't
 // The band plays on while the screen is hidden. What was played then isn't grown when it's back: half an hour of it at
 // once would stall the music.
 const STALE = 2;                        // seconds
+const NAMED = 7;                        // seconds without a plant after which the next one shows its player's name
 const PLAYED = new Set(['note', 'drum', 'hold']);
 const WAVE = 1.8;                       // seconds the light takes to cross the meadow when the drums come back
 const MOON_X = 0.8;                     // where the moon hangs, across the screen (world/common.js puts it there)
@@ -85,6 +86,9 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, wind = 1,
       p.leaves = []; p.growing = true; p.bloom = 0; p.tx = p.x; p.len = 0; p.grow = 0.01;
     }
     if (preGrown && type === 'vine') { p.growing = false; }
+    // someone's first plant, or the first after a pause, carries their name for a moment
+    const pl = pid != null ? players.get(pid) : null;
+    if (pl) { if (now - (pl.grewAt ?? -99) > NAMED) pl.tag = { p, at: now }; pl.grewAt = now; }
     // keep the list sorted far → near
     let i = plants.length;
     while (i > 0 && plants[i - 1].z > z) i--;
@@ -336,7 +340,7 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, wind = 1,
     ripples.length = 0;
     lights.length = 0;
     for (const { pl, vine, lily } of held) {
-      pl.vine = pl.lily = pl.fern = pl.shroom = null;
+      pl.vine = pl.lily = pl.fern = pl.shroom = pl.tag = null;
       if (vine) Object.assign(pl.vine = addPlant('vine', { ...spot(pl.id, 0.35, 0.95), pid: pl.id, at: now }), vine);
       if (lily) Object.assign(pl.lily = addPlant('lily', { ...spot(pl.id), pid: pl.id, pitch: (lily.hT - 0.15) / 0.3, at: now }), lily, { held: true });
     }
@@ -408,7 +412,7 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, wind = 1,
     ctx.setTransform(c.dpr, 0, 0, c.dpr, 0, 0);
     ctx.globalCompositeOperation = 'source-over';
     ctx.clearRect(0, 0, Wd, Hd);
-    if (showHud) words(Wd, Hd, now, { chord, beat, pulse, players, about: [progression, keyName, bpm && `${bpm} bpm`, nextChord && `next ${nextChord}`].filter(Boolean).join('  ·  ') });
+    if (showHud) words(Wd, Hd, now, { chord, beat, pulse, players, where: view?.where, about: [progression, keyName, bpm && `${bpm} bpm`, nextChord && `next ${nextChord}`].filter(Boolean).join('  ·  ') });
   }
 
   // ---- public ------------------------------------------------------------------------------

@@ -101,7 +101,7 @@ void main() {
   sum *= 0.62;
   float el = smoothstep(0.015, 0.10, d.y);
   float moonward = 1.0 - 0.55 * smoothstep(0.90, 1.0, dot(d, uMoonDir));   // washed out round the moon
-  o = vec4(0.0); vec3 lit = sum * el * moonward * (uGlow + 0.9 * (1.0 - exp(-held * 1.2)));
+  o = vec4(0.0); vec3 lit = sum * el * moonward * (uGlow + 1.15 * (1.0 - exp(-held * 1.2)));
   o = vec4(lit / (1.0 + 0.55 * max(lit.r, max(lit.g, lit.b))), 1.0);      // never so bright that its colour is lost
 }`,
   });
@@ -166,7 +166,7 @@ void main() {
     float g = texture(uMoonMap, su * 0.5 + 0.5).r;
     vec3 face = mix(vec3(0.52, 0.62, 0.78), vec3(1.06, 1.03, 0.97), smoothstep(0.18, 0.80, g)) * (0.48 + 0.72 * g);
     face *= 0.70 + 0.30 * sqrt(max(0.0, 1.0 - r * r));
-    c = mix(c, face * 2.1 * (1.0 - 0.35 * cl), edge);
+    c = mix(c, face * 2.7 * (1.0 - 0.35 * cl), edge);
     c += vec3(0.42, 0.55, 0.80) * (0.55 * exp(-max(r - 1.0, 0.0) * 3.2) + 0.17 * exp(-max(r - 1.0, 0.0) * 0.8)) * (1.0 - edge);
     c += vec3(0.30, 0.40, 0.66) * 0.045 * exp(-sq((r - 6.4) * 1.1));                  // a faint ice halo
     // while the drums rest, a ring of light fills round it (uRing: how full, how strong, how far opened)

@@ -239,7 +239,7 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
     const w = standing(p);
     if (!p.ambient && !p.arrived) { p.arrived = true; if (age < 1.5 && !s.fading) arrive(p, 1); }
     const fresh = Math.max(flash, clamp01(1 - age / 2.2));
-    const ember = p.ambient ? 0.42 : 0.40 + 0.60 * Math.exp(-age * 0.35);
+    const ember = p.ambient ? 0.26 : 0.40 + 0.60 * Math.exp(-age * 0.35);
     const grand = p.ambient ? 1 : 1.45;               // the drums' plants are small ones: a player's stand out from the meadow's
     let glow = 0.30, r = 0.7, wide = 0.10, tall = topOf(p);
     const put = (h, a, b, e, d) => plants.put(p.type, w.x, w.y - 0.012, w.z, w.turn, petal(p.color), p.seed * 0.999 + (p.ambient ? 1 : 0), h, age, left, flash, a, b, e, d);
@@ -316,7 +316,7 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
 
     // the aurora: always breathing, and a curtain for each player holding pads, choir or arp
     const cu = sky.aurora.uniforms;
-    cu.uGlow.value = 0.44 + 0.10 * Math.sin(now * 0.23) + 0.50 * s.chordGlow + 0.05 * s.pulse;
+    cu.uGlow.value = 0.31 + 0.07 * Math.sin(now * 0.15) + 0.32 * s.chordGlow + 0.05 * s.pulse;
     const dt = Math.min(0.1, Math.max(0, now - before));
     shared.uCrowd.value += (Math.min(1, s.players.size / 3) - shared.uCrowd.value) * (1 - Math.exp(-dt * 0.4));
     skyClock += dt * (0.55 + 9 * lift.v);                 // the aurora hurries between songs, and hangs differently over each
@@ -496,6 +496,12 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
     get frames() { return frames; },
     get particles() { return sparks.alive(clock) + comets.alive(clock); },
     get size() { return [W, H]; },
+    /** Where the top of a plant is in the picture: across and down, 0 to 1. Null if it is out of it. */
+    where(p) {
+      const s = standing(p);
+      spot.set(s.x, s.y + topOf(p) + 0.10, s.z).project(camera);
+      return Math.abs(spot.x) < 0.97 && spot.z < 1 ? [spot.x * 0.5 + 0.5, 0.5 - spot.y * 0.5] : null;
+    },
     /** Hold the camera at `eye` looking at `to` (arrays), or let it go with null. */
     hold(eye, to) { held = eye ? { eye, at: to } : null; },
     /** Hold the camera close to the nearest plant of a kind, `far` away. */
