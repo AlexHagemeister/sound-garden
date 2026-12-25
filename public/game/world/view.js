@@ -244,7 +244,7 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
     const w = standing(p);
     if (!p.ambient && !p.arrived) { p.arrived = true; if (age < 1.5 && !s.fading) arrive(p, 1); }
     const fresh = Math.max(flash, clamp01(1 - age / 2.2));
-    const ember = p.ambient ? 0.20 : 0.62 + 0.38 * Math.exp(-age * 0.35);
+    const ember = p.ambient ? 0.42 - 0.24 * shared.uCrowd.value : 0.62 + 0.38 * Math.exp(-age * 0.35);
     const grand = grandOf(p);
     let glow = 0.30, r = 0.7, wide = 0.10, tall = topOf(p);
     const put = (h, a, b, e, d) => plants.put(p.type, w.x, w.y - 0.012, w.z, w.turn, petal(p.color), p.seed * 0.999 + (p.ambient ? 1 : 0), h, age, left, flash, a, b, e, d);
@@ -397,10 +397,11 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
     }
     if (s.kick > 0.02) { place(0.5, 0.8, at); light.pool(at.x, at.z, 9, white, s.kick * 0.022); }
     const show = s.show;
-    // the meadow's own plants fold away where a player's stand, and come back when those have gone
+    // the meadow's own plants fold away where a player's stand, and right in front, where they'd be larger than
+    // anything played, and come back when those have gone
     const theirs = s.plants.filter(p => !p.ambient && p.alpha > 0.5);
     for (const p of s.plants) if (p.ambient) {
-      const to = theirs.some(q => ((q.x - p.x) * 5) ** 2 + ((q.z - p.z) * 1.6) ** 2 < 0.15) ? 1 : 0;
+      const to = playing && p.z > 0.76 || theirs.some(q => ((q.x - p.x) * 5) ** 2 + ((q.z - p.z) * 1.6) ** 2 < 0.15) ? 1 : 0;
       p.aside = (p.aside ?? 0) + (to - (p.aside ?? 0)) * (1 - Math.exp(-dt * 1.1));
     }
     for (let i = s.plants.length - 1; i >= 0; i--) plantInto(s.plants[i], now, s, show);      // near ones first, for the same reason
