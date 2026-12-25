@@ -324,6 +324,9 @@ void main() {
   const foliage = new THREE.Mesh(lg, leaf);
   for (const m of [wood, foliage]) { m.frustumCulled = false; m.renderOrder = 4; group.add(m); }
   // where its leaves are, for things that fly to them or fall from them
+  const boughs = [...clumps.values()].filter(c => c.n > 5);
+  /** A bough for a light to fly to: its middle goes in `out`, and its number (the uEmber that lights it) is returned. */
+  const bough = out => { const c = boughs[Math.floor(rng() * boughs.length)]; out.copy(c.c).add(foot); return c.slot; };
   const somewhere = out => { const t = tips[Math.floor(rng() * tips.length)]; return out.copy(t).add(foot); };
-  return { group, somewhere, uniforms: leaf.uniforms };
+  return { group, bough, somewhere, uniforms: leaf.uniforms };
 }

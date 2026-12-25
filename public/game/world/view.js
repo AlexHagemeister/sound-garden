@@ -19,9 +19,9 @@ import { createSteady } from './steady.js';
 import { createForeground } from './foreground.js';
 import { createPost } from './post.js';
 
-// pixels: the most the scene is drawn at (a bigger window is scaled up). fps: how often at most.
+// pixels: the most the scene is drawn at (a bigger window is scaled up). fps: how often at most, where the processor draws it.
 const QUALITY = {
-  high: { pixels: 1920 * 1080 * 1.5, fps: 90, samples: 4, mist: true, bloom: 6, aurora: 3, steps: 28, grass: 1, land: [250, 260], trees: 2600, light: [512, 352] },
+  high: { pixels: 1920 * 1080 * 1.5, samples: 4, mist: true, bloom: 6, aurora: 3, steps: 28, grass: 1, land: [250, 260], trees: 2600, light: [512, 352] },
   low: { pixels: 480 * 270, fps: 12, samples: 0, mist: false, bloom: 3, aurora: 6, steps: 6, grass: 0.035, land: [90, 80], trees: 200, light: [128, 88] },
 };
 const WIDEST = 2.1;                                    // width over height
@@ -162,16 +162,15 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
   const arrivals = [];                              // lights on their way: { when, go }
   const spot = new THREE.Vector3(), from_ = new THREE.Vector3();
   const toldTree = new Map();                       // colour → when it last sent a light to the tree
-  let ember = 0;
   const mote = (p, bright) => {
     const s = standing(p), c = col(p.color), top = s.y + topOf(p) * 0.92, toTree = clock - (toldTree.get(p.color) ?? -9) > 1.6, chance = rng();
-    let life = 2.6;
-    if (toTree) { toldTree.set(p.color, clock); oldTree.somewhere(spot); life = 1.9 + 0.035 * Math.hypot(spot.x - s.x, spot.z - s.z); }
+    let life = 2.6, slot = 0;
+    if (toTree) { toldTree.set(p.color, clock); slot = oldTree.bough(spot); life = 1.9 + 0.035 * Math.hypot(spot.x - s.x, spot.z - s.z); }
     else spot.set(s.x * 1.7 + (rng() - 0.5) * 3, 9 + rng() * 2, s.z - 13 - rng() * 6);
     from_.set(s.x, top, s.z);
     comets.send(from_, spot, life, c, bright * 1.5 / (1 + (arrivals.length / 6) ** 1.5), clock, chance);   // a busy sky stays a quiet one
     arrivals.push({ when: clock + life * 0.93, go: toTree
-      ? () => { oldTree.uniforms.uEmber.value[ember++ % EMBERS].set(c.r, c.g, c.b, clock); }
+      ? () => { oldTree.uniforms.uEmber.value[slot].set(c.r, c.g, c.b, clock); }
       : () => { const g = sky_.get(p.color) ?? { at: 0.5, v: 0 }; g.at += (clamp01(0.5 + (s.x * 1.7) / 26) - g.at) * (g.v > 0.02 ? 0.3 : 1); g.v = Math.min(0.55, g.v + 0.20 * bright); sky_.set(p.color, g); } });
   };
   const bellTall = p => 0.36 + p.h * TALL * 1.0, daisyTall = p => 0.24 + p.h * TALL * 0.92, lilyTall = p => p.hC * TALL * 1.12 + 0.22 * Math.min(1, p.hC * 8);
@@ -440,7 +439,7 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
   }
 
   const steady = createSteady();
-  let last = -1, frames = 0, lastScene = null;
+  let last = -1, frames = 0, lastScene = null, called = 0, every = 1 / 60, passed = 0;
   const now_ = () => performance.now() / 1000;
   let lost = false;
   canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); lost = true; console.warn('the 3D picture was lost'); });
@@ -450,7 +449,12 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
     burst, seed, blown, mode, card, renderer, scene, camera, post, shared, plants, grass, sky,
     draw(s, now) {
       if (lost || !innerWidth || !innerHeight) return;
-      if (ready && now - last < 1 / Q.fps - 0.002) return;      // a fast display needn't make the card work for frames nobody can tell apart
+      if (mode === 'low') { if (ready && now - last < 1 / Q.fps - 0.002) return; }
+      else {      // a fast display needn't make the card work for frames nobody can tell apart: 120 a second draws every other one
+        every += (Math.min(0.05, now - called) - every) * 0.02; called = now;
+        if (ready && ++passed < Math.floor(0.0175 / every)) return;
+        passed = 0;
+      }
       last = now; lastScene = s;
       if (!ready) return warm(s, now);
       settle(now);
