@@ -75,6 +75,7 @@ npm run frame-timing # does drawing ever make the music late? run it alone, abou
 - `?wind=<0 to 2>` on the screen sets how far the slow swells of air lean things over (default 1, 0 for none). Alex wants the
   whole scene mellow: idle motion slow enough to miss, and nothing bright or quick but a player's own plant arriving.
 - `/play?pulse` on a phone brings back the playing surface's beat pulse (off by default: it read as out of step).
+- `/play?steps=down` on a phone held upright runs the drum sequencer down the screen, a column to a drum: steps about 40 points wide, not 22 (off by default).
 - Keys on the screen: Q toggles the QR code, F toggles fullscreen.
 - `.claude/launch.json` has a `sound-garden` preview entry for the desktop app.
 - Debugging beat timing on a real phone: open `/play?debug` for a readout (beats in, beats passed to the dots,
