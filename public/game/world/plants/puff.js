@@ -1,7 +1,7 @@
 // Puffballs: dandelion clocks on a clear, pale stem. A closed brush of seeds rises, then bows open into a ball, from the
 // top down. Every seed is a thread from the heart with a point of light at its end, under a parachute of fine hairs.
 // Some have lost a side to the wind, and now and then one of those lets a seed drift off.
-import { Shape, LEAFY, EMBER } from './kit.js';
+import { Shape, LEAFY, EMBER, TALL, grandOf } from './kit.js';
 
 // Threads: strips that always face the eye and never get thinner than about a pixel (used by the tufts too).
 export const THREAD = /* glsl */`
@@ -10,6 +10,8 @@ void look() { eyeAt = (uEye - iPos.xyz) * rotY(iPos.w); }
 vec3 beside(vec3 p, vec3 along) { vec3 c = cross(along, eyeAt - p); return c / max(length(c), 1e-5); }
 `;
 const SEEDS = 104, HAIRS = 8;
+
+const tall = p => (0.12 + p.h * TALL * 2.8) * grandOf(p);
 
 export default {
   shape() {
@@ -27,6 +29,8 @@ export default {
     }
     return s;
   },
+  top: p => (tall(p) + p.r * TALL * 2.0 * grandOf(p)) * 1.15 + 0.20,
+  show(p, o) { o.h = tall(p); o.a = p.r * TALL * 3.3 * grandOf(p); o.r = 0.42; o.glow = 0.26; o.wide = 0.05; },
   sway: 0.9,
   vert: THREAD + /* glsl */`
 void form(inout Pt q) {

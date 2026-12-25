@@ -18,7 +18,7 @@ function bladeShape(segs) {
 
 export function createGrass(shared, { rng, bands }) {
   const group = new THREE.Group();
-  const material = new THREE.ShaderMaterial({
+  const material = new THREE.ShaderMaterial({ name: 'grass',
     glslVersion: THREE.GLSL3, side: THREE.DoubleSide, uniforms: { ...shared, uGrow: { value: 0.3 } },
     vertexShader: GLSL + /* glsl */`
 in vec4 iPos;      // foot x y z, facing
@@ -89,7 +89,6 @@ void main() {
   o = vec4(haze(col, vP), 1.0);
 }`,
   });
-  let blades = 0;
   for (const { from, to, n, segs, tall, wide } of bands) {
     const shape = bladeShape(segs);
     const g = new THREE.InstancedBufferGeometry();
@@ -118,9 +117,8 @@ void main() {
     m.frustumCulled = false;
     m.renderOrder = 5;
     group.add(m);
-    blades += n;
   }
-  return { group, material, blades };
+  return { group, material };
 }
 
 /**
@@ -156,7 +154,7 @@ export function createFlorets(shared, { rng, many }) {
     to.P.push(x, ground(x, z), z, rng() * 6.283);
     to.F.push(0.13 + 0.19 * rng(), 0.014 + 0.010 * rng(), rng(), (kind < 0.37 ? 0 : kind < 0.45 ? 1 : 2) + rng() * 0.98);
   }
-  const m = new THREE.ShaderMaterial({
+  const m = new THREE.ShaderMaterial({ name: 'small flowers',
     glslVersion: THREE.GLSL3, side: THREE.DoubleSide, uniforms: { ...shared },
     vertexShader: GLSL + /* glsl */`in vec4 iPos, iForm; in float aPart; uniform float uPxAt;
 out vec3 vP, vN; out vec2 vAt; flat out vec3 vK; out vec4 vGlow;      // vAt: across and along a petal; vK: part, kind, its own number

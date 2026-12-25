@@ -1,6 +1,8 @@
 // What every kind of plant is built with: a shape builder, and the shader pieces its two shaders may use.
 import * as THREE from 'three';
-import { GLSL } from '../common.js';
+import { GLSL, TALL } from '../common.js';
+
+export { TALL };
 
 // ---- building shapes ---------------------------------------------------------------------------
 // Every vertex carries where it is on its own part (position), and aP = which part, how far along the
@@ -31,6 +33,13 @@ export class Shape {
     return g;
   }
 }
+
+// Each kind says two things about a plant p, next to the shader that has to agree with them:
+//   top(p)     how high it stands in the world: names, arriving light and shade go by it
+//   show(p, o) what to draw: o.h, o.a and o.b are the shader's H, iB.x and iB.y; o.glow is the light it lays on the
+//              grass, o.r how far that reaches, o.wide how broad a shade it casts
+export const wildOf = p => (p.ambient ? 0.78 : 1);      // the meadow's own keep lower than what people play
+export const grandOf = p => (p.ambient ? 1 : 2.1);      // the drums' plants are small ones: a player's stand out from the meadow's
 
 // Light in a plant, k bright. A little of it is deep in colour and a lot is clear, as with an ember: so yellow fades through
 // gold and amber, and never goes mustard or olive. Yellow needs it most, and blue only a touch.

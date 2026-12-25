@@ -1,8 +1,10 @@
 // Bellflowers: a slender stem that arches over, with narrow bells hung along it on hair-thin stalks. The lowest
 // bell swells and opens first, then the next one up, each lit from its throat; the ones near the tip stay smallest.
-import { Shape, LEAFY } from './kit.js';
+import { Shape, LEAFY, TALL, wildOf } from './kit.js';
 
 const BELLS = 6;
+
+const tall = p => (0.36 + p.h * TALL) * wildOf(p);
 
 export default {
   shape() {
@@ -19,6 +21,8 @@ export default {
     }
     return s;
   },
+  top: p => tall(p) * 0.85,
+  show(p, o) { o.h = tall(p); o.a = Math.round(p.bells * 1.5 + 1.5); o.r = 0.75 + 0.35 * p.h * TALL; o.glow = 0.34; },
   sway: 1.0,
   vert: /* glsl */`
 out float vIn;       // how far this bell has opened

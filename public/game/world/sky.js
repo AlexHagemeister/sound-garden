@@ -19,7 +19,7 @@ export function createSky(shared, { steps = 18 } = {}) {
   tri.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
   const view = { uInvView: { value: new THREE.Matrix4() }, uTan: { value: new THREE.Vector2() } };
 
-  const aurora = new THREE.ShaderMaterial({
+  const aurora = new THREE.ShaderMaterial({ name: 'aurora',
     glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false,
     uniforms: {
       ...shared, ...view,
@@ -107,7 +107,7 @@ void main() {
 }`,
   });
 
-  const sky = new THREE.ShaderMaterial({
+  const sky = new THREE.ShaderMaterial({ name: 'sky',
     glslVersion: THREE.GLSL3, depthWrite: false, depthFunc: THREE.LessEqualDepth,
     uniforms: { ...shared, ...view, uAurora: { value: null }, uRing: { value: new THREE.Vector4() }, uPx: { value: 0.0006 }, uMoonMap: { value: moonTexture() }, uMeteor: { value: new THREE.Vector4(0, 0, 0, 9) }, uMeteorWay: { value: new THREE.Vector2(1, -0.4) } },
     vertexShader: dirVert,

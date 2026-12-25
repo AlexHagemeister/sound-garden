@@ -19,7 +19,7 @@ export function createForeground(shared, { rng, many = 38 }) {
   g.setAttribute('iAt', new THREE.InstancedBufferAttribute(at, 4));
   g.setAttribute('iB', new THREE.InstancedBufferAttribute(b, 4));
   g.instanceCount = many;
-  const m = new THREE.ShaderMaterial({
+  const m = new THREE.ShaderMaterial({ name: 'near blades',
     glslVersion: THREE.GLSL3, side: THREE.DoubleSide, depthTest: false, depthWrite: false, transparent: true,
     uniforms: { ...shared, uTan: { value: new THREE.Vector2(0.58, 0.32) }, uDrift: { value: new THREE.Vector3() }, uShow: { value: 1 } },
     vertexShader: GLSL + /* glsl */`
@@ -40,7 +40,7 @@ void main() {
   gl_Position = projectionMatrix * vec4(c, 1.0);
 }`,
     fragmentShader: /* glsl */`precision highp float;
-in vec2 vQ; in vec3 vK; in float vSoft; out vec4 o; uniform float uShow, uPulse;
+in vec2 vQ; in vec3 vK; in float vSoft; out vec4 o; uniform float uShow;
 void main() {
   float e = abs(vQ.x), a = smoothstep(1.0, max(0.0, 1.0 - 2.0 * vSoft), e) * (1.0 - 0.35 * vSoft) * smoothstep(1.0, 0.93, vQ.y);
   float rim = smoothstep(0.1, 1.0, vQ.x) * smoothstep(0.15, 1.0, vQ.y);        // moonlight along its right side

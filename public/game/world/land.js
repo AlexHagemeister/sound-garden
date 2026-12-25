@@ -44,7 +44,7 @@ export function createLand(shared, { rows = 230, cols = 240 } = {}) {
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
   g.setIndex(new THREE.BufferAttribute(idx, 1));
-  const m = new THREE.ShaderMaterial({
+  const m = new THREE.ShaderMaterial({ name: 'land',
     glslVersion: THREE.GLSL3, uniforms: { ...shared }, side: THREE.DoubleSide,
     vertexShader: /* glsl */`out vec3 vP, vN; void main() { vP = position; vN = normal; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`,
     fragmentShader: GLSL + /* glsl */`
@@ -211,7 +211,7 @@ function createRange(shared, fine) {
     const g = new THREE.BufferGeometry();
     ['position', 'normal', 'aLit'].forEach((name, i) => g.setAttribute(name, at[i]));
     g.setIndex(new THREE.BufferAttribute(ix, 1));
-    const m = new THREE.ShaderMaterial({
+    const m = new THREE.ShaderMaterial({ name: 'mountains',
       glslVersion: THREE.GLSL3, side: THREE.DoubleSide, uniforms: { ...shared, uBack: { value: back }, uKey: { value: KEY } },
       vertexShader: /* glsl */`uniform float uBack; in vec4 aLit; out vec3 vP, vN; out vec4 vL;
 void main() {
@@ -280,7 +280,7 @@ export function createLake(shared, aurora) {
   const g = new THREE.PlaneGeometry(420, 200);
   g.rotateX(-Math.PI / 2);
   g.translate(60, WATER, -142);
-  const m = new THREE.ShaderMaterial({
+  const m = new THREE.ShaderMaterial({ name: 'lake',
     glslVersion: THREE.GLSL3, uniforms: { ...shared, uAurora: { value: aurora }, uSize: { value: new THREE.Vector2(1, 1) }, uHorizon: { value: 0.5 } },
     vertexShader: /* glsl */`out vec3 vP; void main() { vP = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`,
     fragmentShader: GLSL + /* glsl */`
@@ -337,7 +337,7 @@ export function createTrees(shared, { many = 2600, rng }) {
   }
   g.setAttribute('iAt', new THREE.InstancedBufferAttribute(at, 4));
   g.instanceCount = n;
-  const m = new THREE.ShaderMaterial({
+  const m = new THREE.ShaderMaterial({ name: 'trees',
     glslVersion: THREE.GLSL3, side: THREE.DoubleSide, uniforms: { ...shared },
     vertexShader: GLSL + /* glsl */`in vec4 iAt; out vec3 vP; out vec3 vL;
 void main() {
@@ -371,7 +371,7 @@ export function createBanks(shared) {
   g.setAttribute('iAt', new THREE.InterleavedBufferAttribute(inter, 3, 0));
   g.setAttribute('iSize', new THREE.InterleavedBufferAttribute(inter, 2, 3));
   g.instanceCount = banks.length;
-  const m = new THREE.ShaderMaterial({
+  const m = new THREE.ShaderMaterial({ name: 'banks of mist',
     glslVersion: THREE.GLSL3, uniforms: { ...shared }, transparent: true, depthWrite: false, side: THREE.DoubleSide,
     blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendEquation: THREE.AddEquation,
     vertexShader: /* glsl */`in vec3 iAt; in vec2 iSize; out vec3 vP; out vec2 vQ; void main() { vQ = position.xy * 2.0; vP = iAt + vec3(position.xy * iSize, 0.0); gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0); }`,
@@ -453,7 +453,7 @@ export function createOldTree(shared, { rng, leaves = 8000 }) {
   wood.setIndex(ix);
   const uFoot = { value: foot };
   const sway = /* glsl */`vec3 lean(vec3 p) { vec2 w = windAt(uFoot + p * 0.3); float k = p.y * p.y; p.xz += w * k * 0.0050 + vec2(sin(uTime * 0.38 + p.x), cos(uTime * 0.31 + p.z)) * k * 0.0006; return p; }`;
-  const bark = new THREE.ShaderMaterial({
+  const bark = new THREE.ShaderMaterial({ name: 'old tree bark',
     glslVersion: THREE.GLSL3, side: THREE.DoubleSide, uniforms: { ...shared, uFoot },
     vertexShader: GLSL + `uniform vec3 uFoot; out vec3 vP, vN, vL; ${sway} void main() { vL = position; vP = uFoot + lean(position); vN = normal; gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0); }`,
     fragmentShader: GLSL + /* glsl */`in vec3 vP, vN, vL; out vec4 o;
@@ -549,14 +549,14 @@ vec2 shape(vec3 n, vec3 p) {
 vec3 crown(vec3 alb, vec2 shape, vec3 lit, vec3 p) {
   return alb * (MOONLIGHT * shape.x * 2.3 + vec3(0.13, 0.22, 0.40) * shape.y + uWaveCol * washAt(p) * 1.6 * shape.y) + lit * (0.05 + 1.05 * shape.y * shape.y) * 0.80;
 }`;
-  const inside = new THREE.ShaderMaterial({
+  const inside = new THREE.ShaderMaterial({ name: 'old tree heart',
     glslVersion: THREE.GLSL3, uniforms, side: THREE.DoubleSide,
     vertexShader: crownLight + /* glsl */`in vec4 aOut; out vec3 vP, vLit; out vec2 vS;
 void main() { vP = uFoot + lean(position); vS = shape(aOut.xyz, position); vLit = embers(position, aOut.w); gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0); }`,
     fragmentShader: crownColour + /* glsl */`in vec3 vP, vLit; in vec2 vS; out vec4 o;
 void main() { o = vec4(haze(crown(vec3(0.010, 0.022, 0.024), vS, vLit * 0.10, vP), vP), 1.0); }`,
   });
-  const leaf = new THREE.ShaderMaterial({
+  const leaf = new THREE.ShaderMaterial({ name: 'old tree leaves',
     glslVersion: THREE.GLSL3, side: THREE.DoubleSide, uniforms,
     vertexShader: crownLight + /* glsl */`in vec4 iAt, iWay, iOut, aPetal; out vec3 vP, vN, vLit; out vec4 vF; out vec2 vS; out float vK;
 void main() {

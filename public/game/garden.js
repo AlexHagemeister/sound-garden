@@ -34,7 +34,8 @@ const WAVE = 1.8;                       // seconds the light takes to cross the 
 const MOON_X = 0.8;                     // where the moon hangs, across the screen (world/common.js puts it there)
 const GUST_EVERY = 31;                  // seconds between gusts of wind, give or take
 const GUST_CROSS = 11;                  // seconds one takes to cross the meadow
-const LIGHT = 1.9;                      // seconds a note's light stays on the grass
+export const LIGHT = 1.9;                     // seconds a note's light stays on the grass
+export const RIPPLE = 2.2;              // seconds a ring takes to run out over the grass (world/view.js draws both by these)
 const MAX_OLD = 260;                    // old meadow plants kept; past that the oldest fold away. More than one song grows
 
 export function createGarden(c, { rng = Math.random, clearEvery = 300, wind = 1, view = null } = {}) {
@@ -69,22 +70,22 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, wind = 1,
   function addPlant(type, { pid = null, color, x, z, pitch = 0.5, preGrown = false, loop = false, at }) {
     const now = at ?? performance.now() / 1000;
     const p = {
-      type, pid, color, x: clamp(x, 0.02, 0.98), z, pitch, seed: rng(), lean: (rng() - 0.5) * 1.6,
+      type, pid, color, x: clamp(x, 0.02, 0.98), z, pitch, seed: rng(),
       born: preGrown ? now - 40 : now, grow: 1.1, ambient: pid == null, old: false, alpha: 1,
     };
     if (type === 'bell') { p.h = 0.1 + 0.24 * pitch; p.bells = 1 + Math.floor(rng() * 3); p.grow = 1.3; }
-    else if (type === 'daisy') { p.h = 0.07 + 0.2 * pitch; p.petals = 7 + Math.floor(rng() * 5); p.size = 0.6 + rng() * 0.6; }
+    else if (type === 'daisy') { p.h = 0.07 + 0.2 * pitch; p.size = 0.6 + rng() * 0.6; }
     else if (type === 'mushroom') {
       p.h = 0.045 + 0.06 * (1 - pitch); p.capW = 0.045 + 0.055 * (1 - pitch); p.grow = 0.9;
-      p.cluster = Array.from({ length: 1 + Math.floor(rng() * 3) }, (_, i) => ({ dx: i ? (rng() - 0.5) * 0.05 : 0, k: i ? 0.45 + rng() * 0.35 : 1 }));
+      p.caps = 2 + Math.floor(rng() * 3);
     } else if (type === 'puff') { p.h = 0.008 + rng() * 0.018; p.r = 0.005 + rng() * 0.006; p.grow = 0.5; }
     else if (type === 'star') { p.h = 0.02 + rng() * 0.035; p.r = 0.007 + rng() * 0.005; p.grow = 0.6; }
-    else if (type === 'tuft') { p.h = 0.015 + rng() * 0.025; p.blades = 3 + Math.floor(rng() * 3); p.grow = 0.5; }
+    else if (type === 'tuft') { p.h = 0.015 + rng() * 0.025; p.grow = 0.5; }
     else if (type === 'lily') { p.hT = 0.15 + 0.3 * pitch; p.hC = preGrown ? p.hT : 0.02; p.sing = preGrown ? 0 : 1; p.held = false; p.grow = 1.5; }
     else if (type === 'fern') { p.L = 0.16 + rng() * 0.1; p.max = 24; p.count = preGrown ? 24 : 0; p.active = !preGrown; p.lastAdd = now; }
     else if (type === 'vine') {
       p.pts = [[p.x, 0]];                 // [x fraction, height fraction above base]
-      p.leaves = []; p.growing = true; p.bloom = 0; p.tx = p.x; p.len = 0; p.grow = 0.01;
+      p.growing = true; p.tx = p.x; p.len = 0; p.grow = 0.01;
     }
     if (preGrown && type === 'vine') { p.growing = false; }
     // someone's first plant, or the first after a pause, carries their name for a moment
@@ -113,7 +114,7 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, wind = 1,
     if (!pl) return { ...(from > 0.10 ? roomy(() => ({ ...wander(), z: from + rng() * (Math.min(to, 0.90) - from) })) : wild()), color: MOON[Math.floor(rng() * MOON.length)] };
     from = Math.max(from, 0.46); to = Math.min(to, 0.87);                // near enough to see which one is yours, and not cut off by the edge
     const wide = clamp(0.42 / players.size, 0.06, 0.21);                 // alone, someone can fill the meadow; the more people, the closer each one's plants
-    return { ...roomy(() => { const z = from + rng() * (to - from); return { x: clamp(pl.home + gauss() * wide, 0.09, 0.93 - 0.08 * z), z }; }), color: pl.color };      // (the QR code covers the near right corner)
+    return { ...roomy(() => { const z = from + rng() * (to - from); return { x: clamp(pl.home + gauss() * wide, 0.08 + 0.07 * z, 0.93 - 0.08 * z), z }; }), color: pl.color };      // (the QR code covers the near right corner)
   }
   // Of a few places, the one with the most room round it, so a crowd stays separate plants. A lane of open grass is
   // left through the meadow, from the middle of the near edge to the lake, for the eye to walk down.
@@ -313,7 +314,7 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, wind = 1,
     for (const l of lights) l.t += dt;
     while (lights.length && lights[0].t > LIGHT) lights.shift();
     for (const r of ripples) r.t += dt;
-    while (ripples.length && ripples[0].t > 2.2) ripples.shift();
+    while (ripples.length && ripples[0].t > RIPPLE) ripples.shift();
     // players' plants: once settled they live PLANT_LIFE, then fade over PLANT_FADE and go
     let mine = 0;                              // players' plants not yet fading
     for (const p of plants) {
@@ -395,7 +396,6 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, wind = 1,
     const nx = last[0] + clamp(v.tx - last[0], -0.005, 0.005) + Math.sin(age * 2.4 + v.seed * 9) * 0.0035;
     v.len += Math.hypot((nx - last[0]) * 16 / 9, ny - last[1]);
     v.pts.push([nx, ny]);
-    if (v.pts.length % 3 === 0) v.leaves.push({ i: v.pts.length - 1, side: v.leaves.length % 2 ? 1 : -1, born: now, size: 0.7 + rng() * 0.5 });
   }
 
   /** A singing lily sheds a glowing seed. */
@@ -408,22 +408,24 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, wind = 1,
 
   // ---- drawing -------------------------------------------------------------------------
   const words = createWords(ctx);
-  const scene = { plants, lights, ripples, players, moonX: MOON_X };
+  const scene = { plants, lights, ripples, players };
+  let failed = false, told = false;                 // the last frame of the picture failed; and we have said so
   function draw(now) {
     const Wd = c.width, Hd = c.height;
     if (view) {
       Object.assign(scene, {
-        pulse, kick, chord, chordGlow, growth, rest, wave: WAVE, gusts: gustsAt(now), fading: fade > 0 && fade < FADE,
+        pulse, kick, chord, chordGlow, growth, rest, gusts: gustsAt(now), fading: fade > 0 && fade < FADE,
         dawn: clamp(progress ?? (now - started) / 90, 0, 1),
         show: fade ? clamp(Math.abs(fade - FADE) / FADE, 0, 1) : 1,   // the whole meadow goes and comes as one
       });
-      view.draw(scene, now);
+      // if the picture fails, the words go on without it
+      try { view.draw(scene, now); failed = false; } catch (e) { if (!told) console.error('the picture failed', e); failed = told = true; }
     }
     if (!c.canvas.width || !c.canvas.height) return;   // a window with no room: nothing to draw on
     ctx.setTransform(c.dpr, 0, 0, c.dpr, 0, 0);
     ctx.globalCompositeOperation = 'source-over';
     ctx.clearRect(0, 0, Wd, Hd);
-    if (showHud) words(Wd, Hd, now, { chord, beat, pulse, players, where: view?.where, about: [progression, keyName, bpm && `${bpm} bpm`, nextChord && `next ${nextChord}`].filter(Boolean).join('  ·  ') });
+    if (showHud) words(Wd, Hd, now, { chord, beat, pulse, players, where: failed ? null : view?.where, trouble: !view || failed || view.broken, about: [progression, keyName, bpm && `${bpm} bpm`, nextChord && `next ${nextChord}`].filter(Boolean).join('  ·  ') });
   }
 
   // ---- public ------------------------------------------------------------------------------
@@ -447,7 +449,7 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, wind = 1,
       if (pl.fern) pl.fern.active = false;
       players.delete(id);
     },
-    setInstrument(id, inst) { const pl = players.get(id); if (pl) pl.inst = inst; },
+    setInstrument(id, inst) { const pl = players.get(id); if (pl && pl.inst !== inst) { pl.inst = inst; pl.grewAt = null; } },     // a new instrument's first plant carries their name again
     renamePlayer(id, name) { const pl = players.get(id); if (pl) pl.name = String(name).slice(0, 16); },
     set progress(v) { progress = v; },
     set hud(v) { showHud = v; },

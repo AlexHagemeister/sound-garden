@@ -1,8 +1,10 @@
 // Star flowers: one stem that parts into short branches, a leaf at every fork, and a loose dome of five-petalled stars
 // held close together at the top. The highest opens first and the rest follow round it; the last stays in bud.
-import { Shape, LEAFY, EMBER } from './kit.js';
+import { Shape, LEAFY, EMBER, TALL, grandOf } from './kit.js';
 
 const STARS = 6;
+
+const tall = p => (0.10 + p.h * TALL * 1.5) * grandOf(p);
 
 export default {
   shape() {
@@ -16,6 +18,8 @@ export default {
     for (let k = 0; k < 2; k++) s.blade(2, 6, 1, 0, STARS + k, 0);
     return s;
   },
+  top: p => tall(p) * 1.02 + 0.17,
+  show(p, o) { o.h = tall(p); o.a = p.r * TALL * 1.75 * grandOf(p); o.r = 0.42; o.glow = 0.24; o.wide = 0.06; },
   sway: 1.0,
   vert: /* glsl */`
 flat out vec2 vWhich;       // which flower, and which petal

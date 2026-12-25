@@ -25,7 +25,7 @@ export function createSparks(shared, { max = 8192, flies = 170, rng }) {
   for (let i = 0; i < max; i++) at.array[i * 4 + 3] = -1e6;
   g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(max * 3), 3));
   g.setAttribute('aAt', at); g.setAttribute('aVel', vel); g.setAttribute('aCol', col); g.setAttribute('aKind', kind);
-  const m = new THREE.ShaderMaterial({
+  const m = new THREE.ShaderMaterial({ name: 'sparks',
     glslVersion: THREE.GLSL3, uniforms: { ...shared, uPxH: px }, ...additive,
     vertexShader: GLSL + /* glsl */`
 in vec4 aAt, aVel, aCol; in vec2 aKind;     // where and when; which way and how long; colour and size; kind, chance
@@ -80,7 +80,7 @@ void main() {
   }
   fg.setAttribute('position', new THREE.BufferAttribute(fp, 3));
   fg.setAttribute('aR', new THREE.BufferAttribute(fr, 4));
-  const fm = new THREE.ShaderMaterial({
+  const fm = new THREE.ShaderMaterial({ name: 'fireflies',
     glslVersion: THREE.GLSL3, uniforms: { ...shared, uPxH: px, uMany: { value: 0.3 }, uKick: { value: 0 } }, ...additive,
     vertexShader: GLSL + /* glsl */`
 in vec4 aR; uniform float uPxH, uMany, uKick; out vec4 vC; out float vSoft;

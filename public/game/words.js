@@ -14,7 +14,7 @@ export function createWords(ctx) {
     ctx.shadowBlur = 0;
     return w;
   }
-  return function words(Wd, Hd, now, { chord, about, beat, pulse, players, where }) {
+  return function words(Wd, Hd, now, { chord, about, beat, pulse, players, where, trouble }) {
     const u = Hd / 1080, px = n => `${Math.round(n * u * 10) / 10}px`;
     ctx.textBaseline = 'alphabetic';
     const soft = 14 * u * (ctx.getTransform().a || 1);
@@ -45,6 +45,7 @@ export function createWords(ctx) {
     ctx.textAlign = 'right';
     say(about, edge, 80 * u, `500 ${px(15)} ${SANS}`, '#dde5fc', 0.52, soft, px(0.3));
     ctx.textAlign = 'left';
+    if (trouble) say('This machine can\'t draw all of the picture. Another browser may do better.', 44 * u, Hd - 40 * u, `500 ${px(17)} ${SANS}`, '#d5defa', 0.7, soft);
     const list = [...players.values()];
     if (!list.length) {
       say('Sound Garden', 44 * u, 82 * u, `400 ${px(46)} ${SERIF}`, '#f4f6ff', 0.95, soft);

@@ -14,7 +14,7 @@ const freePort = () => new Promise((resolve, reject) => {
 });
 
 export async function startServer(env = {}) {
-  const port = await freePort();
+  const port = env.PORT ?? await freePort();
   const child = spawn(process.execPath, [SERVER], {
     env: { ...process.env, PORT: String(port), HOST: 'localhost', SG_DEBUG: '', ...env },
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -34,7 +34,7 @@ export async function startServer(env = {}) {
     url: `http://localhost:${port}`,
     get log() { return log; },
     stop: () => new Promise(resolve => {
-      if (child.exitCode != null) return resolve();
+      if (child.exitCode != null || child.signalCode != null) return resolve();
       child.once('exit', () => resolve());
       child.kill();
     }),

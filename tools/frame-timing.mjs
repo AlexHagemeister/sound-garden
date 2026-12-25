@@ -4,7 +4,7 @@
 //   CROWD=20 npm run frame-timing   (adds twenty players, each tapping six times a second)
 //   QUERY='demo&quality=low' SECONDS=30 SIZE=2560x1440 DPR=2 npm run frame-timing
 // The full size is held (quality=high): left to itself, a slow picture is drawn smaller, and that would hide it.
-// Exits 1 if a sound was scheduled after its time, or if nothing was drawn.
+// Exits 1 if a sound was scheduled after its time, if none was, if nothing was drawn, or if there was too much to draw.
 import { chromium } from 'playwright';
 import { startServer } from './test-server.mjs';
 const [width, height] = (process.env.SIZE ?? '1920x1080').split('x').map(Number);
@@ -13,7 +13,8 @@ const own = process.env.URL ? null : await startServer();
 const browser = await chromium.launch({ channel: 'chrome', headless: !process.env.HEADED, args: ['--autoplay-policy=no-user-gesture-required', '--mute-audio', ...(process.env.ARGS?.split(' ') ?? [])] });
 const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: Number(process.env.DPR ?? 1) });
 page.on('pageerror', e => console.log('page error:', e.message));
-page.on('console', m => { if (['error', 'warning'].includes(m.type())) console.log(m.text().slice(0, 600)); });
+let over = false;                     // the picture ran out of room, and something wasn't drawn (world/limits.js)
+page.on('console', m => { if (/^no room/.test(m.text())) over = true; if (['error', 'warning'].includes(m.type())) console.log(m.text().slice(0, 600)); });
 await page.goto(`${process.env.URL ?? own.url}/?${process.env.QUERY ?? 'demo&seed=3&clear=1&progressions=lament&tempos=140'}${/quality=/.test(process.env.QUERY ?? '') || process.env.ARGS ? '' : '&quality=high'}`);
 const game = page.frames().find(f => f.url().includes('/game/index.html'));
 await page.mouse.click(width / 2, height / 2);
@@ -25,7 +26,8 @@ await game.evaluate(() => {
   // every sound the band asks for says when it should start; what is left until then is the time in hand
   for (const [k, i] of [['bell', 1], ['pluck', 1], ['bass', 1], ['lead', 1], ['drum', 1], ['padVoice', 1], ['choirVoice', 2]]) {
     const f = e[k];
-    if (f) e[k] = (...a) => { if (typeof a[i] === 'number') T.hand.push([Math.round(performance.now() - T.t0), k, a[i] - ac.currentTime]); return f(...a); };
+    if (!f) throw new Error(`audio.js has no ${k}: this tool has to know every sound`);
+    e[k] = (...a) => { if (typeof a[i] === 'number') T.hand.push([Math.round(performance.now() - T.t0), k, a[i] - ac.currentTime]); return f(...a); };
   }
   let last = performance.now();
   const tick = () => { const n = performance.now(); T.frames.push(n - last); if (n - last > 50) T.long.push([Math.round(n - T.t0), Math.round(n - last)]); last = n; requestAnimationFrame(tick); };
@@ -80,6 +82,7 @@ console.log('longest gaps [at ms, for ms]:', JSON.stringify(r.long.sort((a, b) =
 const hand = r.hand.map(h => h[2]);
 const late = hand.filter(h => h <= 0);
 console.log(`time in hand for ${hand.length} sounds (ms): least ${(Math.min(...hand) * 1000).toFixed(0)}, 1% ${(pct(hand, 0.01) * 1000).toFixed(0)}, half ${(pct(hand, 0.5) * 1000).toFixed(0)} · late: ${late.length}`);
-process.exitCode = late.length || (r.mode && !r.frames3d) ? 1 : 0;
+if (!hand.length) console.log('no sound was scheduled, so nothing was measured');
+process.exitCode = over || !hand.length || late.length || (r.mode && !r.frames3d) ? 1 : 0;
 await browser.close();
 await own?.stop();

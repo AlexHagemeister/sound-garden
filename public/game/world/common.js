@@ -135,7 +135,6 @@ export function sharedUniforms() {
     uCrowd: { value: 0 },                  // 0 when nobody is here, 1 with a few players: the meadow's own steps back for theirs
     uEye: { value: EYE.clone() },
     uPxAt: { value: 0.0006 },              // a pixel's width, a step away from the eye; set from the real drawing height
-    uFar: { value: 1 },                    // 0 while the meadow is hidden
   };
 }
 
@@ -206,4 +205,3 @@ float washAt(vec3 p) {
 }
 `;
 
-export const colour = (hex, k = 1) => { const c = new THREE.Color(hex); return c.multiplyScalar(k); };

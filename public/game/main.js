@@ -43,14 +43,16 @@ const dim = parseFloat(params.get('dim'));
 // ?wind=<0 to 2> sets how far the swells of air lean things (1 as usual, 0 for a still night).
 const wind = parseFloat(params.get('wind'));
 // ?quality=high|low picks how much is drawn; left out, a machine with no graphics card gets low.
-const view = createView(picture, { quality: params.get('quality'), dim: dim >= 0 && dim <= 0.8 ? dim : undefined });
+let view = null;                // without a picture the music, the words and the joining go on
+try { view = createView(picture, { quality: params.get('quality'), dim: dim >= 0 && dim <= 0.8 ? dim : undefined }); } catch (e) { console.error('no 3D picture:', e); }
 const garden = createGarden(c, { clearEvery: 0, wind: wind >= 0 && wind <= 2 ? wind : undefined, view });
 garden.seedGarden();
 
+let restoring = false;          // a loop is being given back: nobody tapped it, so nothing grows
 const band = createBand({
   engine, clock, song,
   restBars: transition.bars, riseBars: transition.rise, riseLevel: transition.riseLevel,
-  onVisual: ev => garden.event(ev),
+  onVisual: ev => { if (!restoring) garden.event(ev); },
   onChord: ch => garden.event({ kind: 'chord', ...ch }),
   onSong: sg => garden.event({ kind: 'song', ...sg }),
   onBeat: b => {
@@ -65,15 +67,25 @@ const band = createBand({
 
 // ---- players --------------------------------------------------------------------
 const STARTERS = ['bells', 'pads', 'drums', 'pluck', 'bass', 'choir', 'arp'];
+const KEEP = 20 * 60;           // seconds a drum loop waits for its player: a locked phone leaves, and comes back when it wakes
+const loops = new Map();        // player id → { pattern, at }, for those who have left
 vn.onJoin(p => {
   const inst = STARTERS[(p.index ?? 0) % STARTERS.length];
   band.addPlayer(p, inst);
   garden.addPlayer(p, inst);
   vn.toPhone(p.id, { k: 'hi', i: inst });
-  // a fresh player has no drum loop: tell the phone, which may still show one from before (screen reload, a rejoin)
+  const was = loops.get(p.id);
+  loops.delete(p.id);
+  restoring = true;
+  if (was && clock.now() - was.at < KEEP) was.pattern.forEach((bits, s) => { for (let d = 0; bits >> d; d++) if (bits >> d & 1) band.seqSet(p.id, s, d, true); });
+  restoring = false;
+  // tell the phone what its loop is now: it may still show one from before this screen was reloaded
   vn.toPhone(p.id, { k: 'pat', p: band.pattern(p.id) });
 });
 vn.onLeave(p => {
+  const now = clock.now(), pattern = band.pattern(p.id);
+  for (const [id, l] of loops) if (now - l.at > KEEP) loops.delete(id);
+  if (pattern.some(Boolean)) loops.set(p.id, { pattern, at: now });
   band.removePlayer(p.id);
   garden.removePlayer(p.id);
 });
