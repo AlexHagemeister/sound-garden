@@ -143,7 +143,7 @@ function wear(h, w, n, cell, steps, bite, least, soften) {
     area.fill(cell * cell);
     for (let k = end - 1; k >= 0; k--) { const i = order[k]; if (to[i] !== i) area[to[i]] += area[i]; }
     for (let k = 0; k < end; k++) { const i = order[k], r = to[i]; if (r !== i) { const f = bite * Math.max(0, Math.sqrt(area[i]) - least) * far[i]; h[i] = (h[i] + f * h[r]) / (1 + f); } }
-    for (let y = 1; y < n - 1; y++) for (let i = y * w + 1; i < y * w + w - 1; i++) h[i] += soften * (h[i - 1] + h[i + 1] + h[i - w] + h[i + w] - 4 * h[i]);
+    if (soften) for (let y = 1; y < n - 1; y++) for (let i = y * w + 1; i < y * w + w - 1; i++) h[i] += soften * (h[i - 1] + h[i + 1] + h[i - w] + h[i + w] - 4 * h[i]);
   }
 }
 
@@ -172,7 +172,8 @@ function heights(w, n, fine) {
       H[j * W + i] = (h[a] + h[b] + h[c] + h[e]) / 4 + ((noise2(i * 0.31, j * 0.31) - 0.5) * 1.8 + (noise2(i * 0.13 + 9, j * 0.13) - 0.5) * 2.6) * smooth(-6, 40, h[a]);
     }
     h = H; w = W; n = M;
-    wear(h, w, n, cell / 2, 6, 0.040, 3, 0.022);
+    wear(h, w, n, cell / 2, 4, 0.045, 2.5, 0.016);
+    wear(h, w, n, cell / 2, 2, 0.045, 2, 0);          // the last of it cuts without softening, so ridges end up sharp
   }
   return { h, w, n };
 }
@@ -183,7 +184,7 @@ const KEY = new THREE.Vector3(0.85, 0.45, 0.12).normalize();
 /** The mountains, and a paler range beyond, which is the same one turned round and seen through more air. */
 function createRange(shared, fine) {
   const { h, w, n } = heights(fine ? 281 : 141, fine ? 104 : 52, fine);
-  const pos = new Float32Array(w * n * 3), nor = new Float32Array(w * n * 3), lit = new Float32Array(w * n * 2), seen = new Uint8Array(w * n);
+  const pos = new Float32Array(w * n * 3), nor = new Float32Array(w * n * 3), lit = new Float32Array(w * n * 4), seen = new Uint8Array(w * n);
   const deep = (FAN.d1 - FAN.d0) / (n - 1), wide = 2 * FAN.u * FAN.mid / (w - 1);
   for (let j = 0, i = 0; j < n; j++) for (let k = 0; k < w; k++, i++) {
     const d = FAN.d0 + deep * j, u = (k / (w - 1) * 2 - 1) * FAN.u, l = k ? i - 1 : i, r = k < w - 1 ? i + 1 : i, a = j ? i - w : i, b = j < n - 1 ? i + w : i;
@@ -195,11 +196,11 @@ function createRange(shared, fine) {
     // is there a ridge between here and the light, and is this a hollow or a crest?
     let block = -1;
     for (let q = 1; q < 11; q++) { const go = q * (q + 3) * 0.75, x = Math.round(k + go / wide), y = Math.max(0, Math.round(j - go * 0.14 / deep)); if (x >= w) break; block = Math.max(block, (h[y * w + x] - h[i]) / go); }
-    lit[i * 2] = 1 - smooth(0.47, 0.60, block);
-    const o = Math.max(1, Math.round(9 / wide)), v = Math.max(1, Math.round(9 / deep));
-    lit[i * 2 + 1] = h[i] - (h[j * w + Math.max(0, k - o)] + h[j * w + Math.min(w - 1, k + o)] + h[Math.max(0, j - v) * w + k] + h[Math.min(n - 1, j + v) * w + k]) / 4;
+    const o = Math.max(1, Math.round(7 / wide)), v = Math.max(1, Math.round(7 / deep));
+    const west = h[j * w + Math.max(0, k - o)], east = h[j * w + Math.min(w - 1, k + o)], front = h[Math.max(0, j - v) * w + k], behind = h[Math.min(n - 1, j + v) * w + k];
+    lit.set([block, h[i] - (west + east + front + behind) / 4, (east - west) / 14, (front - behind) / 14], i * 4);      // and the lie of the slope at large, which small gullies follow
   }
-  const at = [new THREE.BufferAttribute(pos, 3), new THREE.BufferAttribute(nor, 3), new THREE.BufferAttribute(lit, 2)];
+  const at = [new THREE.BufferAttribute(pos, 3), new THREE.BufferAttribute(nor, 3), new THREE.BufferAttribute(lit, 4)];
   return [[1, 0], [3, 1]].map(([step, back]) => {
     const ix = new Uint32Array(Math.floor((w - 1) / step) * Math.floor((n - 1) / step) * 6);
     let c = 0;
@@ -212,23 +213,51 @@ function createRange(shared, fine) {
     g.setIndex(new THREE.BufferAttribute(ix.slice(0, c), 1));
     const m = new THREE.ShaderMaterial({
       glslVersion: THREE.GLSL3, side: THREE.DoubleSide, uniforms: { ...shared, uBack: { value: back }, uKey: { value: KEY } },
-      vertexShader: /* glsl */`uniform float uBack; in vec2 aLit; out vec3 vP, vN; out vec2 vL;
+      vertexShader: /* glsl */`uniform float uBack; in vec4 aLit; out vec3 vP, vN; out vec4 vL;
 void main() {
   vP = position; vN = normal; vL = aLit;
-  if (uBack > 0.5) { vP = vec3(60.0 - vP.x * 1.7, vP.y * 1.25, vP.z * 1.2 - 200.0); vN = normalize(vN * vec3(-0.75, 1.0, 1.0)); vL.x = 1.0; }
+  if (uBack > 0.5) { vP = vec3(60.0 - vP.x * 1.7, vP.y * 1.25, vP.z * 1.2 - 200.0); vN = normalize(vN * vec3(-0.75, 1.0, 1.0)); vL.x = 0.0; vL.z *= -1.0; }
   gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0);
 }`,
       fragmentShader: GLSL + /* glsl */`
-in vec3 vP, vN; in vec2 vL; out vec4 o; uniform float uBack; uniform vec3 uKey;
+in vec3 vP, vN; in vec4 vL; out vec4 o; uniform float uBack; uniform vec3 uKey;
+vec2 hash2(vec2 p) { return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453) - 0.5; }
+// Gullies running down a slope: waves laid across it, cell by cell, each cell turned to its own fall line.
+// x is the height, 1 on a rib and -1 in a gully; yz is how it tilts.
+vec3 gullies(vec2 p, vec2 across) {
+  vec2 c = floor(p), f = p - c; vec3 sum = vec3(0.0); float all = 1e-4;
+  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+    vec2 q = vec2(i, j), r = f - q - 0.5 - hash2(c + q) * 0.9;
+    float w = exp(-dot(r, r) * 2.6), a = dot(r, across) * 2.0 * PI;
+    sum += vec3(cos(a), -sin(a) * across) * w; all += w;
+  }
+  return sum / all;
+}
 void main() {
   vec3 n = normalize(vN), v = normalize(vP - uEye);
-  float a = texture(uNoise, vec2(vP.x + vP.z * 0.3, vP.y * 1.3 - vP.z * 0.4) * 0.023).a - 0.5;       // a little roughness, no more: the shape does the talking
-  n = normalize(n + vec3(a, 0.0, 0.0) * 0.22);
-  float lit = smoothstep(0.08, 0.86, dot(n, uKey)) * vL.x, crest = smoothstep(-2.5, 3.5, vL.y);
-  // snow lies high up, where it isn't too steep, and deepest in the hollows; the rest is bare rock
-  float snow = smoothstep(0.42, 0.60, n.y + a * 0.09 - vL.y * 0.014) * smoothstep(8.0, 36.0, vP.y + a * 8.0);
-  vec3 alb = mix(vec3(0.022, 0.029, 0.042), vec3(0.135, 0.160, 0.200), snow);
-  vec3 c = alb * (MOONLIGHT * 2.3 * lit * (0.65 + 0.5 * crest) + vec3(0.12, 0.20, 0.36) * (0.15 + 0.35 * n.y) * (0.45 + 0.55 * crest));
+  // everything small is worked out here, pixel by pixel: no grid is fine enough to give a ridge an edge from this far
+  vec2 tilt = n.xz / max(n.y, 0.2), fall = vL.zw; float rib = 0.0;
+  float bare = smoothstep(4.0, 26.0, vP.y);
+  float size = 0.075, deep = 0.85;
+  for (int i = 0; i < ${fine && !back ? 3 : 1}; i++) {
+    vec2 across = vec2(-fall.y, fall.x) / (length(fall) + 0.25);
+    vec3 g = gullies(vP.xz * size + float(i) * 7.3, across);
+    tilt -= g.yz * deep * bare; fall -= g.yz * deep * 0.8; rib += g.x * deep;
+    size *= 2.1; deep *= 0.70;
+  }
+  n = normalize(vec3(tilt.x, 1.0, tilt.y));
+  // roughness is laid on as it is seen from the front: from above it would be drawn out down every cliff
+  vec2 q = vec2(vP.x + vP.z * 0.3, vP.y - vP.z * 0.2);
+  float a = texture(uNoise, q * 0.0125).a - 0.5, b = texture(uNoise, q * vec2(0.041, 0.055) + 0.4).a - 0.5;
+  float lit = smoothstep(0.24, 0.52, dot(n, uKey) + b * 0.10) * (1.0 - smoothstep(0.50, 0.55, vL.x + a * 0.05));
+  // snow lies high up, where it isn't too steep, and deepest in the gullies; ribs, crags and bands of cliff stand out of it
+  float cliff = smoothstep(0.62, 0.80, texture(uNoise, vec2(q.x * 0.0035 + 0.2, (vP.y + vP.x * 0.16 + a * 9.0) * 0.045)).g);
+  float hold = (n.y - 0.60) * 1.6 - rib * 0.42 - vL.y * 0.05 + a * 0.70 + b * 0.55 - cliff * 0.6 + smoothstep(6.0, 60.0, vP.y) * 0.75 - 0.18;
+  float edge = max(fwidth(hold), 0.02);
+  float snow = smoothstep(-edge, edge, hold);
+  vec3 alb = mix(vec3(0.020, 0.026, 0.038) * (1.0 + b), vec3(0.135, 0.160, 0.200), snow);
+  float open = 0.72 + 0.20 * clamp(rib, -1.0, 1.0) + 0.02 * clamp(vL.y, -4.0, 4.0);
+  vec3 c = alb * (MOONLIGHT * 2.0 * lit * open + vec3(0.12, 0.20, 0.36) * (0.12 + 0.75 * sat(dot(n, vec3(0.30, 0.55, 0.62)))) * open);      // the sky's own light: a dark face still has its ribs
   c += uWaveCol * washAt(vP) * 0.03;
   c = haze(c, vP);
   // the feet stand in mist, and so does all of the far range
