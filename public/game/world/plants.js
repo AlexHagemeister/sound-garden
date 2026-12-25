@@ -38,12 +38,15 @@ export function createPlants(shared, { dim }) {
     group.add(mesh);
     kinds[name] = { g, at, mesh, n: 0, triangles: g.index.count / 3 };
   }
+  let over = false;
   return {
     group, kinds, extra, paths,
+    top: p => KINDS[p.type].top(p),
+    show: (p, o) => KINDS[p.type].show?.(p, o),
     begin() { for (const k of Object.values(kinds)) k.n = 0; },
     put(type, x, y, z, turn, col, seed, h, age, left, flash, b0, b1, b2, b3) {
       const k = kinds[type];
-      if (!k || k.n >= MAX) return;
+      if (k.n >= MAX) { if (!over) console.warn(`no room to draw another ${type}`); over = true; return; }      // (limits.js)
       const i = k.n++ * 4, { iPos, iCol, iA, iB } = k.at;
       iPos.array[i] = x; iPos.array[i + 1] = y; iPos.array[i + 2] = z; iPos.array[i + 3] = turn;
       iCol.array[i] = col.r; iCol.array[i + 1] = col.g; iCol.array[i + 2] = col.b; iCol.array[i + 3] = seed;

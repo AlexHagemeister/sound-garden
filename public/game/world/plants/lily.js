@@ -1,6 +1,8 @@
 // Lantern lilies: six papery petals closed round a light on a slim stem. As they sing the tips fall back,
 // and long lit stamens reach out.
-import { Shape, LEAFY } from './kit.js';
+import { Shape, LEAFY, TALL } from './kit.js';
+
+const tall = p => p.hC * TALL * 1.12 + 0.22 * Math.min(1, p.hC * 8);
 
 export default {
   shape() {
@@ -13,6 +15,8 @@ export default {
     for (let k = 0; k < 6; k++) { s.tube(3, 6, 4, k); s.ball(5, 4, 6, 0, k, 0); }
     return s;
   },
+  top: p => tall(p) + 0.15,
+  show(p, o) { o.h = tall(p); o.a = p.sing; o.r = 0.9 + 0.5 * p.sing; o.glow = 0.22 + 0.60 * p.sing; o.wide = 0.13; },
   sway: 0.9,
   vert: /* glsl */`
 out float vIn;       // which ring of petals: 0 outer, 1 inner

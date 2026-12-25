@@ -24,7 +24,7 @@ export function createBirds(shared, { rng, many = 11 }) {
   }
   g.setAttribute('iAt', new THREE.InstancedBufferAttribute(at, 4));
   g.instanceCount = many;
-  const m = new THREE.ShaderMaterial({
+  const m = new THREE.ShaderMaterial({ name: 'birds',
     glslVersion: THREE.GLSL3, side: THREE.DoubleSide, uniforms: { ...shared, uFrom: { value: new THREE.Vector4(0, -200, 0, 1) } },
     vertexShader: GLSL + /* glsl */`
 in vec4 iAt; in float aWing; uniform vec4 uFrom; out vec3 vP;      // where the first bird is, and which way they fly

@@ -55,6 +55,9 @@ for (const [what, args] of [
   ['twenty players on everything', [20, 3, MIX]],
   ['twelve players all on bells', [12, 4, ['bells']]],
   ['twelve players tapping pads', [12, 1.7, ['pads']]],
+  ['thirty players on everything, in a song that never ends', [30, 3, MIX, { seconds: 200, query: 'clear=0' }]],
+  ['thirty players all on bells', [30, 4, ['bells']]],
+  ['thirty players all on pads', [30, 3, ['pads']]],
   ['a song that never ends', [12, 3, MIX, { seconds: 600, query: 'clear=0' }]],
 ]) {
   test(`${what} fit in the picture`, () => {

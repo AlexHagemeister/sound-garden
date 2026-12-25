@@ -1,7 +1,9 @@
 // Mushrooms: a closed button shoots up on its stem, then the cap opens like an umbrella, too far, and settles.
 // Four builds (bell, parasol, dome, shallow), no two the same. The meadow's own are smaller and softer. The cap is dark and moist, with the moon on it; the light
 // is in the gills, spills down the pale stem, and shows through the thin edge of the cap as a glowing rim, so it reads from above too.
-import { Shape, LEAFY } from './kit.js';
+import { Shape, LEAFY, TALL } from './kit.js';
+
+const tall = p => 0.09 + p.h * TALL * 1.45;
 
 export default {
   shape() {
@@ -15,6 +17,8 @@ export default {
     s.sheet(16, 2, (u, v) => [u, v, 0, 5, 0, 0, 0, u, v]);                   // a torn skirt, for the builds that have one
     return s;
   },
+  top: p => tall(p) * 1.55 + p.capW * TALL * 0.5,
+  show(p, o) { o.h = tall(p); o.a = p.caps; o.b = p.capW * TALL * 0.98; o.r = 0.55 + p.capW * TALL * 1.6; o.glow = 0.62; o.wide = p.capW * TALL; },
   sway: 0.16,
   vert: /* glsl */`
 float cH, cP, cUmbo, cLip, cWave;      // the cap's build: height, squareness, the point on top, how far the edge turns up, how wavy

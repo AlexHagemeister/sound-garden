@@ -1,7 +1,9 @@
 // Daisies: a tight bud that lifts, then two rings of fine petals fold back one after another from a seeded gold heart.
-import { Shape, LEAFY } from './kit.js';
+import { Shape, LEAFY, TALL, wildOf } from './kit.js';
 
 const OUTER = 14, INNER = 9;
+
+const tall = p => (0.24 + p.h * TALL * 0.92) * wildOf(p);
 
 export default {
   shape() {
@@ -14,6 +16,8 @@ export default {
     s.lathe(12, 3, 4, 0, 0, 0, v => [v, 0]);                        // the green cup under the petals
     return s;
   },
+  top: tall,
+  show(p, o) { o.h = tall(p); o.b = p.size * wildOf(p); o.r = 0.62; o.glow = 0.20; },
   sway: 1.1,
   vert: /* glsl */`
 flat out vec2 vPet;       // which petal, and which ring

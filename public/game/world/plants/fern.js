@@ -1,7 +1,7 @@
 // Ferns: a crown of fiddleheads that unroll into tapering fronds as the arp plays. Each leaflet is cut into
 // small lobes. A player's fern is a dark leaf with the light in it: along the spine, out the midribs, and brightest at the
 // tip of every leaflet and in the unrolled heads. The meadow's own stay quiet.
-import { Shape, LEAFY } from './kit.js';
+import { Shape, LEAFY, TALL } from './kit.js';
 
 const FRONDS = 7, PAIRS = 24;
 
@@ -14,6 +14,8 @@ export default {
     }
     return s;
   },
+  top: p => p.L * TALL * 0.9,
+  show(p, o) { o.h = p.L * TALL * 1.12; o.a = p.count / p.max; o.glow = p.active ? 0.35 : 0.10; o.wide = 0.26; },
   sway: 0.8,
   vert: /* glsl */`
 float crease;          // some fronds are bent over partway along

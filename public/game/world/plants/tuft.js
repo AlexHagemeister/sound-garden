@@ -1,9 +1,11 @@
 // Tufts: a fountain of fine grass, strung with light. Each stalk arches over into a loose plume of hair-thin threads, and
 // every thread carries a drop of light at its end, as dew does. The plumes come up furled, then spill open and droop.
-import { Shape, LEAFY, EMBER } from './kit.js';
+import { Shape, LEAFY, EMBER, TALL, grandOf } from './kit.js';
 import { THREAD } from './puff.js';
 
 const STALKS = 6, HAIRS = 22, BLADES = 6, BENDS = 5;
+
+const tall = p => (0.20 + p.h * TALL * 2.4) * grandOf(p);
 
 export default {
   shape() {
@@ -22,6 +24,8 @@ export default {
     }
     return s;
   },
+  top: p => tall(p) * 0.92 + 0.16,
+  show(p, o) { o.h = tall(p); o.r = 0.4; o.glow = 0.10; o.wide = 0.12; },
   sway: 1.1,
   vert: THREAD + /* glsl */`
 out float vOwn;

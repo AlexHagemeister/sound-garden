@@ -18,7 +18,7 @@ export function createComets(shared, { max = 640 }) {
   for (let i = 0; i < max; i++) { from.array[i * 4 + 3] = -1e6; to.array[i * 4 + 3] = 1; }
   g.setAttribute('aFrom', from); g.setAttribute('aTo', to); g.setAttribute('aCol', col);
   const px = { value: 1080 };
-  const m = new THREE.ShaderMaterial({
+  const m = new THREE.ShaderMaterial({ name: 'comets',
     glslVersion: THREE.GLSL3, uniforms: { ...shared, uPxH: px }, side: THREE.DoubleSide,
     transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
     vertexShader: GLSL + /* glsl */`

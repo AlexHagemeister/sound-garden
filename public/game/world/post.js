@@ -9,7 +9,7 @@ export function createPost(shared, { mist = true, bloom = 6, samples = 4 }) {
   tri.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
   const cam = new THREE.Camera(), scene = new THREE.Scene(), quad = new THREE.Mesh(tri);
   quad.frustumCulled = false; scene.add(quad);
-  const make = (uniforms, frag, more = {}) => new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false, uniforms, vertexShader: VERT, fragmentShader: 'precision highp float;\n' + frag, ...more });
+  const make = (name, uniforms, frag, more = {}) => new THREE.ShaderMaterial({ name, glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false, uniforms, vertexShader: VERT, fragmentShader: 'precision highp float;\n' + frag, ...more });
   const half = { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter };
 
   const main = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
@@ -19,7 +19,7 @@ export function createPost(shared, { mist = true, bloom = 6, samples = 4 }) {
   const mips = Array.from({ length: bloom }, () => new THREE.WebGLRenderTarget(4, 4, half));
   const ups = Array.from({ length: Math.max(0, bloom - 1) }, () => new THREE.WebGLRenderTarget(4, 4, half));
 
-  const mistMat = make({
+  const mistMat = make('mist', {
     ...shared, uDepth: { value: main.depthTexture }, uInvView: { value: new THREE.Matrix4() }, uTan: { value: new THREE.Vector2() }, uClip: { value: new THREE.Vector2() }, uThick: { value: 1 },
   }, GLSL + /* glsl */`
 in vec2 vUv; out vec4 o;
@@ -57,7 +57,7 @@ void main() {
   }
   o = vec4(sum, through);
 }`);
-  const down = make({ uSrc: { value: null }, uPx: { value: new THREE.Vector2() }, uFirst: { value: 0 } }, /* glsl */`
+  const down = make('bloom, down', { uSrc: { value: null }, uPx: { value: new THREE.Vector2() }, uFirst: { value: 0 } }, /* glsl */`
 in vec2 vUv; out vec4 o; uniform sampler2D uSrc; uniform vec2 uPx; uniform float uFirst;
 vec3 s(float x, float y) { vec3 c = textureLod(uSrc, vUv + vec2(x, y) * uPx, 0.0).rgb; return uFirst > 0.5 ? clamp(c, 0.0, 24.0) : c; }
 float w(vec3 c) { return uFirst > 0.5 ? 1.0 / (1.0 + max(c.r, max(c.g, c.b))) : 1.0; }
@@ -69,14 +69,14 @@ void main() {
   float w0 = 0.5 * w(q0), w1 = 0.125 * w(q1), w2 = 0.125 * w(q2), w3 = 0.125 * w(q3), w4 = 0.125 * w(q4);
   o = vec4((q0 * w0 + q1 * w1 + q2 * w2 + q3 * w3 + q4 * w4) / (w0 + w1 + w2 + w3 + w4), 1.0);
 }`);
-  const up = make({ uSrc: { value: null }, uBase: { value: null }, uPx: { value: new THREE.Vector2() }, uK: { value: 0.7 } }, /* glsl */`
+  const up = make('bloom, up', { uSrc: { value: null }, uBase: { value: null }, uPx: { value: new THREE.Vector2() }, uK: { value: 0.7 } }, /* glsl */`
 in vec2 vUv; out vec4 o; uniform sampler2D uSrc, uBase; uniform vec2 uPx; uniform float uK;
 vec3 s(float x, float y) { return textureLod(uSrc, vUv + vec2(x, y) * uPx, 0.0).rgb; }
 void main() {
   vec3 c = s(0.0, 0.0) * 4.0 + (s(1.0, 0.0) + s(-1.0, 0.0) + s(0.0, 1.0) + s(0.0, -1.0)) * 2.0 + s(1.0, 1.0) + s(-1.0, 1.0) + s(1.0, -1.0) + s(-1.0, -1.0);
   o = vec4(mix(textureLod(uBase, vUv, 0.0).rgb, c / 16.0, uK), 1.0);
 }`);
-  const final = make({
+  const final = make('final grade', {
     uScene: { value: main.texture }, uFog: { value: fog.texture }, uBloom: { value: null }, uFogPx: { value: new THREE.Vector2() }, uDepth: { value: main.depthTexture }, uClip: mistMat.uniforms.uClip, uMist: { value: mist ? 1 : 0 },
     uBloomK: { value: bloom ? 0.13 : 0 }, uExposure: { value: 1.02 }, uShow: { value: 1 }, uTime: shared.uTime, uAspect: { value: 1.78 },
   }, /* glsl */`

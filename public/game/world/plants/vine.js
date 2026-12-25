@@ -2,11 +2,13 @@
 // the lit tip heart-shaped leaves unfold, curling threads feel for a hold, and furled buds unwind into glowing trumpets.
 // The light is the flowers': deep funnels, bright down the throat, turned every way. A little of it runs through the stem and leaves.
 // The tip carries an open one from the first moment, so a player sees at once where their finger is. Let go, and the rest open but for the youngest. Where it has been is written to a small texture, one row for each vine.
-import { Shape, LEAFY } from './kit.js';
+import { Shape, LEAFY, TALL } from './kit.js';
 import { VINE_POINTS } from '../limits.js';
 
 const LEAVES = 20, FLOWERS = 13, THREADS = 5, LEAF = 10;      // LEAF: rows in a leaf, the first of them its stalk
 const FIRST = 6, APART = 4.4;          // where on the vine the flowers sit, give or take, in points along it: close enough that a short vine has a few
+
+export const RISE = TALL * 1.15;         // world height of a vine that climbs the whole picture
 
 export default {
   shape() {
@@ -23,6 +25,7 @@ export default {
     s.ball(7, 5, 4, 0, 0, 0);
     return s;
   },
+  top: p => p.pts[p.pts.length - 1][1] * RISE,
   sway: 0.5,
   vert: /* glsl */`
 uniform sampler2D uPaths;

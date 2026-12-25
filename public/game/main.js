@@ -43,7 +43,8 @@ const dim = parseFloat(params.get('dim'));
 // ?wind=<0 to 2> sets how far the swells of air lean things (1 as usual, 0 for a still night).
 const wind = parseFloat(params.get('wind'));
 // ?quality=high|low picks how much is drawn; left out, a machine with no graphics card gets low.
-const view = createView(picture, { quality: params.get('quality'), dim: dim >= 0 && dim <= 0.8 ? dim : undefined });
+let view = null;                // without a picture the music, the words and the joining go on
+try { view = createView(picture, { quality: params.get('quality'), dim: dim >= 0 && dim <= 0.8 ? dim : undefined }); } catch (e) { console.error('no 3D picture:', e); }
 const garden = createGarden(c, { clearEvery: 0, wind: wind >= 0 && wind <= 2 ? wind : undefined, view });
 garden.seedGarden();
 
