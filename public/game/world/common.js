@@ -200,9 +200,9 @@ vec4 glowAt(vec3 p) { vec2 u = mapUv(p); return textureLod(uLight, u, 0.0) * vec
 vec2 pushAt(vec3 p) { vec2 u = mapUv(p); return textureLod(uPush, u, 0.0).rg * mapEdge(u); }
 // A chord change washes over the land from the hills towards us.
 float washAt(vec3 p) {
-  float d = length(p.xz - uEye.xz) + (texture(uNoise, p.xz * 0.03).r - 0.5) * 7.0;
-  float s = (d - uWave.x) / 2.0;
-  return uWave.y * exp(-s * s * (s > 0.0 ? 0.35 : 1.6));
+  float d = length(p.xz - uEye.xz) + (texture(uNoise, p.xz * 0.03).r - 0.5) * 16.0;
+  float s = (d - uWave.x) / 4.5;                          // a wide, broken front: light passing over, not a stripe
+  return 0.55 * uWave.y * exp(-s * s * (s > 0.0 ? 0.35 : 1.6));
 }
 `;
 

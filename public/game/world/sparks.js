@@ -34,14 +34,15 @@ void main() {
   float t = uTime - aAt.w, k = t / aVel.w;
   if (k < 0.0 || k > 1.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 0.0; vC = vec4(0.0); vSoft = 0.0; return; }
   vec3 p = aAt.xyz; float a = 1.0, size = aCol.a; vSoft = 0.22;
-  float ph = aKind.y * 6.28;
+  float ph = aKind.y * 6.28, hot = 0.0;
   if (aKind.x < 0.5) {            // pollen: thrown, slowed by the air, falling
     float s = (1.0 - exp(-2.2 * t)) / 2.2;
     p += aVel.xyz * s; p.y -= 0.30 * t * t * 0.5;
     p.xz += windAt(p).xy * t * 0.35;
     a = min(1.0, t * 14.0) * (1.0 - k) * (0.65 + 0.35 * sin(t * 7.0 + ph));
-  } else if (aKind.x > 3.5) {     // a plant arrives: one soft bloom of light round it, there at once and slow to go
-    a = min(1.0, t * 9.0) * sq(1.0 - k); size *= 0.75 + 0.5 * k; vSoft = 0.30;
+  } else if (aKind.x > 3.5) {     // a plant arrives: a white-hot point of light that climbs its stem and opens out at the top
+    p.y += aVel.y * (1.0 - exp(-t * 2.6)) / (1.0 - exp(-2.6 * aVel.w));
+    a = min(1.0, t * 6.0) * sq(1.0 - k); size *= 0.55 + 0.55 * smoothstep(0.1, 0.6, k); vSoft = 0.12; hot = 1.0;
   } else if (aKind.x > 2.5) {     // and motes of its colour wind up round it from the grass (aVel: how wide, how high)
     float e = 1.0 - sq(1.0 - k), turn = ph + t * (1.5 + 0.7 * fract(ph * 3.7));
     p += vec3(cos(turn), 0.0, sin(turn)) * aVel.x * (1.0 - 0.45 * e + 0.5 * k * k);
@@ -62,7 +63,7 @@ void main() {
   gl_Position = projectionMatrix * v;
   float s = size * uPxH * projectionMatrix[1][1] / max(-v.z, 0.4);
   gl_PointSize = clamp(s, 2.0, aKind.x > 3.5 ? 420.0 : 160.0);
-  vC = vec4(aCol.rgb, a * min(1.0, s * s / 4.0));
+  vC = vec4(mix(aCol.rgb, vec3(dot(aCol.rgb, vec3(0.6))), 0.30 * hot), a * min(1.0, s * s / 4.0));
 }`,
     fragmentShader: 'precision highp float;' + FRAG,
   });

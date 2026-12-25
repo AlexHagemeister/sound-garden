@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { createGarden } from '../public/game/garden.js';
 import { createBand } from '../public/game/band.js';
 import { createConductor, readSong, seeded } from '../public/game/song.js';
-import { OF_A_KIND, LIGHTS, LIGHTS_PER_PLANT, VINES, VINE_POINTS } from '../public/game/world/limits.js';
+import { OF_A_KIND, LIGHTS, LIGHTS_PER_PLANT, ARRIVING, VINES, VINE_POINTS } from '../public/game/world/limits.js';
 
 const ctx = new Proxy({ measureText: () => ({ width: 0 }) }, { get: (t, k) => (k in t ? t[k] : () => ({ addColorStop() {} })), set: (t, k, v) => { t[k] = v; return true; } });
 const silent = new Proxy({}, { get: () => () => ({ release() {}, setNotes() {} }) });
@@ -23,7 +23,7 @@ function room(count, rate, instruments, { seconds = 90, query = '' } = {}) {
       const vines = kinds.vine ?? 0;
       most.kind = Math.max(most.kind, ...Object.values(kinds));
       most.vines = Math.max(most.vines, vines);
-      most.lights = Math.max(most.lights, s.plants.length * LIGHTS_PER_PLANT + vines + s.players.size + s.lights.length * 2 + s.ripples.length + 1);
+      most.lights = Math.max(most.lights, s.plants.length * LIGHTS_PER_PLANT + s.plants.filter(p => !p.ambient && now - p.born < ARRIVING).length + vines + s.players.size + s.lights.length * 2 + s.ripples.length + 1);
     },
   };
   const garden = createGarden({ ctx, width: 1920, height: 1080, dpr: 1, canvas: { width: 1, height: 1 } }, { rng, clearEvery: 0, view });

@@ -30,10 +30,12 @@ export function createBirds(shared, { rng, many = 11 }) {
 in vec4 iAt; in float aWing; uniform vec4 uFrom; out vec3 vP;      // where the first bird is, and which way they fly
 void main() {
   vec3 p = position; float w = aWing;
-  float t = uTime * 5.0 + iAt.w * 6.0 - iAt.x * 0.4, beat = sin(t), lag = sin(t - 1.0);
+  float t = uTime * 3.8 + iAt.w * 6.0 - iAt.x * 0.4, beat = sin(t), lag = sin(t - 1.0);
   p.y += w * 0.55 * beat * (0.75 + 0.25 * w) + w * w * 0.22 * lag;
   p.z *= 1.0 - 0.14 * w * abs(beat);
   p.y += -0.03 * beat;
+  vec4 seen = projectionMatrix * viewMatrix * vec4(uFrom.xyz + iAt.xyz * vec3(uFrom.w, 1.0, 1.0), 1.0);
+  p *= smoothstep(-0.92, -0.70, seen.x / seen.w);          // they come out of the distance beside the players' names, not through them
   p += iAt.xyz + vec3(0.0, 0.18 * sin(uTime * 0.5 + iAt.w * 9.0), 0.0);
   p.x *= uFrom.w;
   vP = uFrom.xyz + p;
