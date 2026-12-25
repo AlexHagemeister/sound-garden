@@ -63,11 +63,12 @@ void main() {
   const float N = ${steps.toFixed(1)};
   float inv = 1.0 / max(-d.z, 0.18);
   for (float w = 0.0; w < 2.0; w++) {
-    float zc = 17.0 + w * 14.0, span = 12.0, wide = 0.22 + 0.22 * w;
+    float zc = 17.0 + w * 14.0, span = 12.0, wide = 0.38 + 0.22 * w;
     float z0 = zc - span, f0 = 0.0;
     for (float i = 0.0; i <= N; i++) {
       float z = zc - span + 2.0 * span * i / N;
       float x = d.x * inv * z;
+      x = 9.0 + (x - 9.0) * (1.0 + 0.022 * d.y * inv * z);                 // the sheet leans with its rays, so a fold's edge does too
       float f = footprint(vec2(x + w * 37.0, z - zc), w);
       if (i > 0.0) {
         float dz = 2.0 * span / N; float df = f - f0;

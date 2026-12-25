@@ -198,7 +198,9 @@ void main() {
   float s = 1.0 / -vP.z;
   vec2 q = vec2(vP.x * s * 0.45 + uTime * 0.0011 * (1.0 + 60.0 * s) + vP.z * 0.13, vP.y * s * 1.9);
   float n = texture(uNoise, q).r * 0.62 + texture(uNoise, q * vec2(2.7, 2.2) + 0.3).g * 0.38;
-  float a = smoothstep(0.30, 0.80, n + 0.20 * (1.0 - vQ.y) - 0.10) * smoothstep(1.0, -0.35, vQ.y) * smoothstep(-1.0, -0.6, vQ.y) * smoothstep(1.0, 0.65, abs(vQ.x)) * 0.74;
+  float torn = texture(uNoise, vec2(q.x * 0.8 + 0.6, vP.z * 0.031)).b * 1.5 + texture(uNoise, vec2(q.x * 3.1, 0.2 + vP.z * 0.017)).r * 0.55;      // how high it reaches here
+  float hi = vQ.y + 1.35 - torn;
+  float a = smoothstep(0.30, 0.80, n + 0.20 * (1.0 - vQ.y) - 0.10) * smoothstep(1.0, -0.45, hi) * smoothstep(1.0, 0.7, vQ.y) * smoothstep(-1.0, -0.6, vQ.y) * smoothstep(1.0, 0.65, abs(vQ.x)) * 0.74;
   vec3 d = normalize(vP - uEye); d.y = max(d.y, 0.015);
   float m = max(dot(d, uMoonDir), 0.0);
   vec3 c = air(d) * 1.50 + vec3(0.012, 0.022, 0.042) + vec3(0.13, 0.19, 0.29) * pow(m, 7.0) + uWaveCol * washAt(vP) * 0.2;
@@ -269,41 +271,51 @@ void main() {
   const lg = new THREE.InstancedBufferGeometry();
   lg.setAttribute('position', new THREE.BufferAttribute(new Float32Array([0, 0, 0, 0.27, 0.28, 0.07, 0.30, 0.58, 0.06, 0, 1, -0.10, -0.30, 0.58, 0.06, -0.27, 0.28, 0.07, 0, 0.45, -0.02]), 3));
   lg.setIndex([6, 0, 1, 6, 1, 2, 6, 2, 3, 6, 3, 4, 6, 4, 5, 6, 5, 0]);      // a small leaf, folded along its middle
-  const at = new Float32Array(leaves * 4), way = new Float32Array(leaves * 4);
+  const at = new Float32Array(leaves * 4), way = new Float32Array(leaves * 4), out = new Float32Array(leaves * 4);
+  // leaves grow in clumps, each round and lit as one: gather the twigs by where they are
+  const CLUMP = 0.95, clumps = new Map(), key = t => [t.x, t.y * 1.25, t.z].map(v => Math.round(v / CLUMP)).join();
+  for (const t of tips) { const k = key(t); if (!clumps.has(k)) clumps.set(k, { n: 0, c: V(0, 0, 0), slot: clumps.size % EMBERS }); const c = clumps.get(k); c.n++; c.c.add(t); }
+  const crown = V(0, 0, 0); for (const t of tips) crown.addScaledVector(t, 1 / tips.length);
+  for (const c of clumps.values()) c.c.divideScalar(c.n);
   for (let i = 0; i < leaves; i++) {
     const t = tips[Math.floor(rng() * tips.length)], r = 0.24 * rng();
     const a = rng() * 6.283, b = rng() * 2 - 1;
     at.set([t.x + Math.cos(a) * r, t.y + b * r * 0.8, t.z + Math.sin(a) * r, 0.050 + 0.050 * rng()], i * 4);
     way.set([rng() * 6.283, (rng() - 0.65) * 2.2, rng(), rng()], i * 4);
+    const c = clumps.get(key(t)), n = V(at[i * 4], at[i * 4 + 1], at[i * 4 + 2]).sub(c.c).multiplyScalar(1.5).addScaledVector(V(at[i * 4], at[i * 4 + 1], at[i * 4 + 2]).sub(crown), 0.35);
+    out.set([n.x, n.y + 0.05, n.z, c.slot], i * 4);
   }
   lg.setAttribute('iAt', new THREE.InstancedBufferAttribute(at, 4));
   lg.setAttribute('iWay', new THREE.InstancedBufferAttribute(way, 4));
+  lg.setAttribute('iOut', new THREE.InstancedBufferAttribute(out, 4));     // which way is out of its clump, and which note lights it
   lg.instanceCount = leaves;
   const leaf = new THREE.ShaderMaterial({
     glslVersion: THREE.GLSL3, side: THREE.DoubleSide,
     uniforms: { ...shared, uFoot, uEmber: { value: Array.from({ length: EMBERS }, () => new THREE.Vector4(0, 0, 0, -1e6)) }, uKeep: { value: 1 } },
-    vertexShader: GLSL + /* glsl */`uniform vec3 uFoot; in vec4 iAt, iWay; out vec3 vP, vN; out vec3 vK; out vec3 vLit;
+    vertexShader: GLSL + /* glsl */`uniform vec3 uFoot; in vec4 iAt, iWay, iOut; out vec4 vOut; out vec3 vP, vN; out vec3 vK; out vec3 vLit;
 uniform vec4 uEmber[${EMBERS}]; uniform float uKeep; ${sway}
 void main() {
   vec3 p0 = lean(iAt.xyz); vec2 w = windAt(uFoot + iAt.xyz);
   float a = iWay.x, b = iWay.y + sin(uTime * (2.0 + 3.0 * iWay.z) + iWay.w * 40.0) * (0.12 + 0.6 * length(w));
   vec3 up = vec3(cos(a) * cos(b), sin(b), sin(a) * cos(b)), sd = normalize(vec3(-sin(a), 0.0, cos(a)) + 1e-4), n = cross(sd, up);
   vP = uFoot + p0 + (sd * position.x + up * position.y + n * position.z) * iAt.w; vN = n; vK = vec3(iWay.zw, position.y);
-  // a note that flew here lights a few leaves in its colour; they keep some of it for the rest of the song
-  vec4 e = uEmber[int(iWay.w * ${EMBERS}.0) % ${EMBERS}];
+  // a note that flew here lights a clump of leaves in its colour; they keep some of it for the rest of the song
+  vOut = vec4(normalize(iOut.xyz + 1e-4), smoothstep(0.05, 0.85, length(iOut.xyz)));
+  vec4 e = uEmber[int(iOut.w + 0.5)];
   float t = uTime - e.w - iWay.z * 0.35;
-  vLit = t > 0.0 ? e.rgb * (2.6 * exp(-t * 1.6) + (0.55 + 0.40 * uPulse) * exp(-t / 70.0) * uKeep) * smoothstep(0.0, 0.12, t) * (0.10 + 0.90 * sq(fract(iWay.z * 7.3))) : vec3(0.0);      // some leaves take much more of it than others
+  vLit = t > 0.0 ? e.rgb * (2.6 * exp(-t * 1.6) + (0.55 + 0.40 * uPulse) * exp(-t / 70.0) * uKeep) * smoothstep(0.0, 0.12, t) * (0.30 + 0.70 * sq(fract(iWay.z * 7.3))) : vec3(0.0);      // some leaves take much more of it than others
   gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0);
 }`,
-    fragmentShader: GLSL + /* glsl */`in vec3 vP, vN; in vec3 vK; in vec3 vLit; out vec4 o;
+    fragmentShader: GLSL + /* glsl */`in vec3 vP, vN; in vec4 vOut; in vec3 vK; in vec3 vLit; out vec4 o;
 void main() {
   vec3 n = normalize(vN), v = normalize(uEye - vP);
-  float side = abs(dot(n, uMoonDir));
+  float side = 0.35 * abs(dot(n, uMoonDir)) + 0.95 * sq(sat(dot(vOut.xyz, uMoonDir) * 0.62 + 0.38));      // a clump has a moonlit side and a dark one
+  float deep = 0.22 + 0.78 * vOut.w;                                    // and it is darker inside
   float through = pow(sat(dot(-v, uMoonDir)), 3.0);
   vec3 alb = mix(vec3(0.020, 0.052, 0.048), vec3(0.060, 0.085, 0.090), vK.x);
-  vec3 c = alb * MOONLIGHT * side * (0.6 + 2.6 * through) + alb * vec3(0.10, 0.17, 0.32);
+  vec3 c = (alb * MOONLIGHT * side * (0.8 + 2.6 * through) + alb * vec3(0.10, 0.17, 0.32) * (0.6 + 0.4 * vOut.y)) * deep;
   c += uWaveCol * washAt(vP) * 0.35 * (0.2 + vK.y);
-  c += vLit * (0.55 + 0.45 * vK.z);
+  c += vLit * (0.55 + 0.45 * vK.z) * deep;
   float spark = step(0.965, vK.y) * (0.5 + 0.5 * sin(uTime * (0.6 + vK.x) + vK.x * 60.0));
   c += vec3(0.35, 0.85, 0.80) * spark * (0.30 + 1.2 * uPulse * vK.x);           // a few of them glow
   o = vec4(haze(c, vP), 1.0);
