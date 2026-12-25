@@ -112,7 +112,7 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, wind = 1,
     }
     if (!pl) return { ...(from > 0.10 ? roomy(() => ({ ...wander(), z: from + rng() * (Math.min(to, 0.90) - from) })) : wild()), color: MOON[Math.floor(rng() * MOON.length)] };
     from = Math.max(from, 0.46); to = Math.min(to, 0.87);                // near enough to see which one is yours, and not cut off by the edge
-    const wide = clamp(0.50 / players.size, 0.06, 0.13);                 // the more people, the closer each one's plants
+    const wide = clamp(0.42 / players.size, 0.06, 0.21);                 // alone, someone can fill the meadow; the more people, the closer each one's plants
     return { ...roomy(() => { const z = from + rng() * (to - from); return { x: clamp(pl.home + gauss() * wide, 0.09, 0.93 - 0.08 * z), z }; }), color: pl.color };      // (the QR code covers the near right corner)
   }
   // Of a few places, the one with the most room round it, so a crowd stays separate plants. A lane of open grass is
