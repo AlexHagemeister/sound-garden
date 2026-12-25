@@ -1,14 +1,13 @@
 // The ground: the meadow underfoot, the valley beyond it, and the hills and mountains behind.
 import * as THREE from 'three';
-import { GLSL, EYE, ground, fbm2 } from './common.js';
+import { GLSL, EYE, ground, noise2, fbm2 } from './common.js';
 
 const smooth = (a, b, v) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
-const ridge = (x, y) => { let s = 0, a = 0.5; for (let i = 0; i < 5; i++) { const n = 1 - Math.abs(2 * fbm2(x, y, 2) / 0.75 - 1); s += a * n * n; x = x * 2.1 + 5.2; y = y * 2.1 + 1.3; a *= 0.5; } return s; };
 
 export const WATER = -3.75;
 /** 1 in the middle of the lake, which lies under the moon, falling to 0 well past its shores. */
 const lakeAt = (x, d) => Math.exp(-(((x - d * 0.30) / (d * 0.27 + 4)) ** 2)) * (1 - smooth(165, 200, d)) * smooth(44, 60, d);
-/** The whole land's height, hills and all. */
+/** The land's height, as far as the last hills. */
 export function landAt(x, z) {
   const d = Math.hypot(x, EYE.z - z);
   let h = ground(x, z);
@@ -19,7 +18,7 @@ export function landAt(x, z) {
     h += near * (fbm2(x * 0.018 + 3.1, z * 0.018 + 8.2) * 25 - 2.6 + 3.0 * Math.sin(x * 0.024 + 2.2));
     h -= smooth(0.10, 0.5, lake) * 1.3;
     h += smooth(172, 240, d) * (fbm2(x * 0.009 + 1.7, z * 0.010) * 46 - 7);
-    h += smooth(235, 400, d) * (ridge(x * 0.0036 + 0.4, z * 0.0024 + 2.6) * 100 - 20 - 16 * Math.exp(-(((x - 130) / 120) ** 2)));
+    h -= smooth(236, 300, d) * 40;                       // and there it ends, below the feet of the mountains (createRange)
   }
   return h;
 }
@@ -28,7 +27,7 @@ export function createLand(shared, { rows = 230, cols = 240 } = {}) {
   const pos = new Float32Array(rows * cols * 3), nor = new Float32Array(rows * cols * 3);
   const idx = new Uint32Array((rows - 1) * (cols - 1) * 6);
   for (let j = 0, n = 0; j < rows; j++) {
-    const d = 0.6 * (640 / 0.6) ** (j / (rows - 1));
+    const d = 0.6 * (320 / 0.6) ** (j / (rows - 1));
     for (let i = 0; i < cols; i++, n += 3) {
       const u = (i / (cols - 1) - 0.5) * 2, x = u * (4 + d * 1.3), z = EYE.z - d;
       const e = Math.max(0.05, d * 0.012), h = landAt(x, z);
@@ -50,25 +49,10 @@ export function createLand(shared, { rows = 230, cols = 240 } = {}) {
     vertexShader: /* glsl */`out vec3 vP, vN; void main() { vP = position; vN = normal; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`,
     fragmentShader: GLSL + /* glsl */`
 in vec3 vP, vN; out vec4 o;
-// how high the rock stands out at a place on a far slope: great ribs, broken into smaller ones
-float crag(vec2 q) {
-  vec2 w = (texture(uNoise, q * 0.0043 + 0.37).rg - 0.5) * 26.0;            // bends the ribs, so none runs straight
-  float a = texture(uNoise, (q + w) * vec2(0.0070, 0.0021)).r, b = texture(uNoise, (q + w * 0.6) * vec2(0.0170, 0.0062)).g, c = texture(uNoise, (q + w * 0.4) * vec2(0.047, 0.021)).b;
-  float ra = 1.0 - abs(2.0 * a - 1.0), rb = 1.0 - abs(2.0 * b - 1.0), rc = 1.0 - abs(2.0 * c - 1.0);
-  return ra * ra * 1.3 + ra * rb * 0.55 + rb * rc * 0.13;
-}
 void main() {
   float d = length(vP - uEye);
   vec3 n = normalize(vN);
-  float far = smoothstep(205.0, 260.0, d), rock = 0.0;
-  if (far > 0.0) {
-    vec2 q = vec2(vP.x + vP.y * 0.35, vP.y * 1.25 - vP.z * 0.55);          // along the slope and up it: these faces all look our way
-    float e = 1.8;
-    rock = crag(q);
-    float gx = (crag(q + vec2(e, 0.0)) - rock) / e, gy = (crag(q + vec2(0.0, e)) - rock) / e;
-    n = normalize(n - far * 9.0 * (gx * vec3(1.0, 0.0, 0.0) + gy * vec3(0.0, 0.75, -0.45)));
-  }
-  float wood = smoothstep(46.0, 80.0, d) * (1.0 - far);            // treetops, too far off to be trees
+  float wood = smoothstep(46.0, 80.0, d);            // treetops, too far off to be trees
   vec2 turned = mat2(0.80, 0.60, -0.60, 0.80) * vP.xz;              // small patterns repeat, and from far off that reads as cloth: larger ones, set askew
   float a = texture(uNoise, vP.xz * 0.035).r, b = mix(texture(uNoise, vP.xz * 0.37).g, texture(uNoise, turned * 0.053).g, smoothstep(24.0, 60.0, d)), c2 = texture(uNoise, vP.xz * 0.0071 + 0.3).b;
   n = normalize(n + vec3(b - 0.5, 0.0, a - 0.5) * 0.5);
@@ -76,8 +60,6 @@ void main() {
   alb = mix(alb, vec3(0.012, 0.026, 0.024) * (0.6 + c2), smoothstep(40.0, 90.0, d));       // woods on the hills
   float tops = texture(uNoise, turned * vec2(0.047, 0.031)).b * 0.55 + texture(uNoise, vP.xz * vec2(0.021, 0.013) + 0.6).a * 0.45;
   alb *= mix(1.0, 0.25 + 1.7 * smoothstep(0.35, 0.75, tops), wood);
-  float snow = smoothstep(0.42, 0.86, n.y + 0.30 * (rock - 0.8)) * smoothstep(16.0, 52.0, vP.y + 14.0 * a);
-  alb = mix(alb, mix(vec3(0.024, 0.031, 0.044), vec3(0.082, 0.100, 0.130), snow), far);      // bare rock, and snow where it can lie
   vec4 glow = glowAt(vP);
   float moon = pow(sat(dot(n, uMoonDir) * 0.6 + 0.4), 2.0);
   float graze = pow(1.0 - sat(dot(n, normalize(uEye - vP))), 3.0);
@@ -92,7 +74,172 @@ void main() {
   const mesh = new THREE.Mesh(g, m);
   mesh.frustumCulled = false;
   mesh.renderOrder = 10;
+  mesh.add(...createRange(shared, cols > 150));
   return mesh;
+}
+
+// ---- the mountains -------------------------------------------------------------------------------------
+// They are laid out by hand, as ridgelines, and then worn down by water, which is what cuts real spurs and
+// gullies. Everything is in a fan in front of the eye: `u` is how far across the picture (x over distance), so a
+// peak stays where it was put, and `d` is how far off.
+const FAN = { u: 0.86, d0: 256, d1: 486, mid: 390 };
+// each peak: across, distance, height, and its spurs, each by where it runs to: metres across, metres towards us
+const PEAKS = [
+  [-0.80, 420, 66, [[-40, 90], [50, 100]]],
+  [-0.565, 432, 76, [[-70, 80], [-4, 130], [62, 84]]],
+  [-0.405, 418, 66, [[-34, 110], [36, 118], [82, 44]]],
+  [-0.205, 408, 55, [[-56, 78], [6, 112]]],
+  [-0.118, 392, 61, [[-30, 108], [30, 116], [80, 58]]],
+  [0.092, 400, 66, [[-84, 56], [-36, 112], [18, 112]]],
+  [0.238, 402, 80, [[-78, 74], [-34, 128], [18, 134], [70, 112], [118, 50]]],
+  [0.505, 416, 50, [[-52, 72], [6, 104]]],
+  [0.620, 388, 72, [[-86, 60], [-40, 112], [14, 122]]],
+  [0.82, 390, 78, [[-50, 100], [10, 120]]],
+];
+const SADDLES = [50, 58, 40, 46, 36, 50, 38, 42, 60];     // how low the crest dips between each peak and the next
+
+/** The ridgelines as short straight pieces: x, d, height at one end, then the other. */
+function ridgelines() {
+  const out = [];
+  const line = (x0, d0, h0, x1, d1, h1, n, wander, bend, seed) => {
+    let px = x0, pd = d0, ph = h0;
+    const l = Math.hypot(x1 - x0, d1 - d0), ax = (x1 - x0) / l, ad = (d1 - d0) / l;
+    for (let i = 1; i <= n; i++) {
+      const t = i / n, free = t < 1 ? 1 : 0, off = (noise2(seed + i * 1.7, seed * 3.1) - 0.5) * wander * free;
+      const x = x0 + (x1 - x0) * t - ad * off, d = d0 + (d1 - d0) * t + ax * off;
+      const h = h1 + (h0 - h1) * (1 - t) ** bend + (noise2(seed * 1.3, seed + i * 2.3) - 0.42) * 9 * free;
+      out.push(px, pd, ph, x, d, h); px = x; pd = d; ph = h;
+    }
+  };
+  PEAKS.forEach(([u, d, h, spurs], i) => {
+    const x = u * FAN.mid;
+    spurs.forEach(([dx, dd], k) => line(x, d, h, x + dx, d - dd, -6, 5, 26, 1.6, i * 7.3 + k * 3.7 + 1));
+    if (i === PEAKS.length - 1) return;
+    const [u2, d2, h2] = PEAKS[i + 1], x2 = u2 * FAN.mid, m = 0.5 + 0.12 * Math.sin(i * 2.1), hm = SADDLES[i];
+    const mx = x + (x2 - x) * m, md = d + (d2 - d) * m + 14 * Math.sin(i * 1.9 + 1);
+    line(x, d, h, mx, md, hm, 4, 9, 1.5, i * 5.1 + 40);
+    line(x2, d2, h2, mx, md, hm, 4, 9, 1.5, i * 5.1 + 60);
+  });
+  return new Float32Array(out);
+}
+
+/** Rain on the heights `h` for a while: each place drains to its lowest neighbour, and is cut down by the water it carries. */
+function wear(h, w, n, cell, steps, bite, soften) {
+  const N = w * n, to = new Int32Array(N), far = new Float32Array(N), first = new Int32Array(N + 1), from = new Int32Array(N), order = new Int32Array(N), area = new Float32Array(N), next = new Int32Array(N);
+  const near = [[-1, 0, 1], [1, 0, 1], [0, -1, 1], [0, 1, 1], [-1, -1, 1.414], [1, -1, 1.414], [-1, 1, 1.414], [1, 1, 1.414]].map(([a, b, l]) => [b * w + a, 1 / (l * cell)]);
+  for (let s = 0; s < steps; s++) {
+    first.fill(0);
+    for (let i = 0; i < N; i++) {
+      const x = i % w; let best = 0; to[i] = i;
+      if (i >= w && i < N - w && x && x < w - 1) for (let k = 0; k < 8; k++) { const q = (h[i] - h[i + near[k][0]]) * near[k][1]; if (q > best) { best = q; to[i] = i + near[k][0]; far[i] = near[k][1]; } }
+      first[to[i] + 1]++;
+    }
+    for (let i = 0; i < N; i++) first[i + 1] += first[i];
+    next.set(first.subarray(0, N));
+    for (let i = 0; i < N; i++) from[next[to[i]]++] = i;
+    let end = 0;                                        // from the outlets up, so what a place drains to always comes before it
+    for (let i = 0; i < N; i++) if (to[i] === i) order[end++] = i;
+    for (let at = 0; at < end; at++) { const i = order[at]; for (let k = first[i]; k < first[i + 1]; k++) if (from[k] !== i) order[end++] = from[k]; }
+    area.fill(cell * cell);
+    for (let k = end - 1; k >= 0; k--) { const i = order[k]; if (to[i] !== i) area[to[i]] += area[i]; }
+    for (let k = 0; k < end; k++) { const i = order[k], r = to[i]; if (r !== i) { const f = bite * Math.max(0, Math.sqrt(area[i]) - 7) * far[i]; h[i] = (h[i] + f * h[r]) / (1 + f); } }
+    if (soften) for (let y = 1; y < n - 1; y++) for (let i = y * w + 1; i < y * w + w - 1; i++) h[i] += soften * (h[i - 1] + h[i + 1] + h[i - w] + h[i + w] - 4 * h[i]);
+  }
+}
+
+function heights(w, n, fine) {
+  const lines = ridgelines(), cell = 2 * FAN.u * FAN.mid / (w - 1);
+  let h = new Float32Array(w * n);
+  for (let j = 0; j < n; j++) for (let i = 0; i < w; i++) {
+    const x0 = (i / (w - 1) * 2 - 1) * FAN.u * FAN.mid, d0 = FAN.d0 + (FAN.d1 - FAN.d0) * j / (n - 1);
+    const x = x0 + (fbm2(x0 * 0.021 + 5, d0 * 0.021, 3) - 0.44) * 24, d = d0 + (fbm2(x0 * 0.021 + 31, d0 * 0.021 + 7, 3) - 0.44) * 24;
+    let top = -40;
+    for (let k = 0; k < lines.length; k += 6) {
+      const ax = lines[k], ad = lines[k + 1], bx = lines[k + 3] - ax, bd = lines[k + 4] - ad;
+      const t = Math.max(0, Math.min(1, ((x - ax) * bx + (d - ad) * bd) / (bx * bx + bd * bd)));
+      const ex = x - ax - bx * t, ed = d - ad - bd * t, r = Math.sqrt(ex * ex + ed * ed), v = lines[k + 2] + (lines[k + 5] - lines[k + 2]) * t - r * 1.15;
+      if (v > top) top = v;
+    }
+    top = top > -8 ? top : -8 - 8 * (1 - Math.exp((top + 8) / 16));                 // the slopes run out into the valley floor
+    h[j * w + i] = top + (fbm2(x0 * 0.04, d0 * 0.04 + 3, 4) - 0.47) * 13 * smooth(-12, 30, top);
+  }
+  wear(h, w, n, cell, 12, 0.030, 0.012);
+  if (fine) {
+    const W = w * 2 - 1, M = n * 2 - 1, H = new Float32Array(W * M);
+    for (let j = 0; j < M; j++) for (let i = 0; i < W; i++) {
+      const a = (j >> 1) * w + (i >> 1), b = a + (i & 1), c = a + (j & 1) * w, e = c + (i & 1);
+      H[j * W + i] = (h[a] + h[b] + h[c] + h[e]) / 4 + (noise2(i * 0.31, j * 0.31) - 0.5) * 1.6;
+    }
+    h = H; w = W; n = M;
+    wear(h, w, n, cell / 2, 4, 0.030, 0.02);
+  }
+  return { h, w, n };
+}
+
+// Where the mountains' light comes from: the moon's side, but from in front of them. By the real moon, which
+// stands behind, every face that looks our way would be dark.
+const KEY = new THREE.Vector3(0.85, 0.45, 0.12).normalize();
+/** The mountains, and a paler range beyond, which is the same one turned round and seen through more air. */
+function createRange(shared, fine) {
+  const { h, w, n } = heights(fine ? 281 : 141, fine ? 104 : 52, fine);
+  const pos = new Float32Array(w * n * 3), nor = new Float32Array(w * n * 3), lit = new Float32Array(w * n * 2), seen = new Uint8Array(w * n);
+  const deep = (FAN.d1 - FAN.d0) / (n - 1), wide = 2 * FAN.u * FAN.mid / (w - 1);
+  for (let j = 0, i = 0; j < n; j++) for (let k = 0; k < w; k++, i++) {
+    const d = FAN.d0 + deep * j, u = (k / (w - 1) * 2 - 1) * FAN.u, l = k ? i - 1 : i, r = k < w - 1 ? i + 1 : i, a = j ? i - w : i, b = j < n - 1 ? i + w : i;
+    let nx = -(h[r] - h[l]) / ((r - l) * wide), nz = (h[b] - h[a]) / ((b - a) / w * deep);
+    const s = 1 / Math.sqrt(nx * nx + 1 + nz * nz);
+    pos[i * 3] = u * d; pos[i * 3 + 1] = h[i]; pos[i * 3 + 2] = EYE.z - d;
+    nor[i * 3] = nx * s; nor[i * 3 + 1] = s; nor[i * 3 + 2] = nz * s;
+    seen[i] = -nx * u + nz - h[i] / d > -0.12 ? 1 : 0;               // which slopes look our way at all
+    // is there a ridge between here and the light, and is this a hollow or a crest?
+    let block = -1;
+    for (let q = 1; q < 11; q++) { const go = q * (q + 3) * 0.75, x = Math.round(k + go / wide), y = Math.max(0, Math.round(j - go * 0.14 / deep)); if (x >= w) break; block = Math.max(block, (h[y * w + x] - h[i]) / go); }
+    lit[i * 2] = 1 - smooth(0.44, 0.62, block);
+    const o = Math.max(1, Math.round(9 / wide)), v = Math.max(1, Math.round(9 / deep));
+    lit[i * 2 + 1] = h[i] - (h[j * w + Math.max(0, k - o)] + h[j * w + Math.min(w - 1, k + o)] + h[Math.max(0, j - v) * w + k] + h[Math.min(n - 1, j + v) * w + k]) / 4;
+  }
+  const at = [new THREE.BufferAttribute(pos, 3), new THREE.BufferAttribute(nor, 3), new THREE.BufferAttribute(lit, 2)];
+  return [[1, 0], [4, 1]].map(([step, back]) => {
+    const ix = new Uint32Array(Math.floor((w - 1) / step) * Math.floor((n - 1) / step) * 6);
+    let c = 0;
+    for (let j = 0; j + step < n; j += step) for (let k = 0; k + step < w; k += step) {
+      const p = j * w + k, q = p + step, r = p + w * step, s = r + step;
+      if (seen[p] | seen[q] | seen[r] | seen[s]) { ix[c] = p; ix[c + 1] = q; ix[c + 2] = r; ix[c + 3] = q; ix[c + 4] = s; ix[c + 5] = r; c += 6; }
+    }
+    const g = new THREE.BufferGeometry();
+    ['position', 'normal', 'aLit'].forEach((name, i) => g.setAttribute(name, at[i]));
+    g.setIndex(new THREE.BufferAttribute(ix.slice(0, c), 1));
+    const m = new THREE.ShaderMaterial({
+      glslVersion: THREE.GLSL3, side: THREE.DoubleSide, uniforms: { ...shared, uBack: { value: back }, uKey: { value: KEY } },
+      vertexShader: /* glsl */`uniform float uBack; in vec2 aLit; out vec3 vP, vN; out vec2 vL;
+void main() {
+  vP = position; vN = normal; vL = aLit;
+  if (uBack > 0.5) { vP = vec3(60.0 - vP.x * 1.7, vP.y * 1.25, vP.z * 1.2 - 200.0); vN = normalize(vN * vec3(-0.75, 1.0, 1.0)); vL.x = 1.0; }
+  gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0);
+}`,
+      fragmentShader: GLSL + /* glsl */`
+in vec3 vP, vN; in vec2 vL; out vec4 o; uniform float uBack; uniform vec3 uKey;
+void main() {
+  vec3 n = normalize(vN), v = normalize(vP - uEye);
+  float a = texture(uNoise, vec2(vP.x + vP.z * 0.3, vP.y * 1.3 - vP.z * 0.4) * 0.011).a - 0.5;       // a little roughness, no more: the shape does the talking
+  n = normalize(n + vec3(a, 0.0, 0.0) * 0.30);
+  float lit = sat(dot(n, uKey) * 1.15) * vL.x, crest = smoothstep(-2.5, 3.5, vL.y);
+  // snow lies high up and where it isn't too steep; the rest is bare rock
+  float snow = smoothstep(0.44, 0.66, n.y + a * 0.14) * smoothstep(14.0, 44.0, vP.y + a * 14.0);
+  vec3 alb = mix(vec3(0.022, 0.029, 0.042), vec3(0.088, 0.108, 0.142), snow);
+  vec3 c = alb * (MOONLIGHT * 1.9 * lit * (0.65 + 0.5 * crest) + vec3(0.12, 0.20, 0.36) * (0.25 + 0.45 * n.y) * (0.45 + 0.55 * crest));
+  c += uWaveCol * washAt(vP) * 0.03;
+  c = haze(c, vP);
+  // the feet stand in mist, and so does all of the far range
+  vec3 mist = air(normalize(vec3(v.x, 0.03, v.z))) * 0.80;
+  o = vec4(mix(c, mist, max(smoothstep(46.0, 2.0, vP.y + a * 10.0) * 0.85, uBack * 0.45)), 1.0);
+}`,
+    });
+    const mesh = new THREE.Mesh(g, m);
+    mesh.frustumCulled = false;
+    mesh.renderOrder = 12 + back;
+    return mesh;
+  });
 }
 
 /** The lake: still enough to hold the sky, with the moon broken up along it. */
