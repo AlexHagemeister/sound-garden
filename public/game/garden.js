@@ -99,10 +99,10 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, wind = 1,
   /** Where the next plant goes: near its player's patch, `from` to `to` of the way towards us. */
   function spot(pid, from = 0.10, to = 1) {
     const pl = pid != null ? players.get(pid) : null;
-    if (pl) pl.home = clamp(pl.home + (rng() - 0.5) * 0.012, 0.06, 0.94);   // patches wander, so the garden fills
+    if (pl) pl.home = clamp(pl.home + (rng() - 0.5) * 0.012, 0.12, 0.86);   // patches wander, so the garden fills
     if (!pl) return { ...(from > 0.10 ? roomy(() => ({ ...wander(), z: from + rng() * (to - from) })) : wild()), color: MOON[Math.floor(rng() * MOON.length)] };
     from = Math.max(from, 0.36); to = Math.min(to, 0.93);                // near enough to see which one is yours, and not cut off by the edge
-    return { ...roomy(() => ({ x: pl.home + gauss() * 0.13, z: from + rng() * (to - from) })), color: pl.color };
+    return { ...roomy(() => ({ x: clamp(pl.home + gauss() * 0.13, 0.09, 0.91), z: from + rng() * (to - from) })), color: pl.color };
   }
   // Of a few places, the one with the most room round it, so a crowd stays separate plants. A lane of open grass is
   // left through the meadow, from the middle of the near edge to the lake, for the eye to walk down.
@@ -178,7 +178,7 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, wind = 1,
       const d = ev.drum;
       // a hit after a pause always grows something, so a player sees what they did; in a stream of hits only some do
       const fresh = pl && !ev.loop && now - (pl.sown ?? -9) > 0.8;
-      const grow = (type, chance) => { if (rng() < chance || fresh) { addPlant(type, { ...s, pid: ev.pid, at: now }); if (pl) pl.sown = now; } };
+      const grow = (type, chance) => { if (rng() < chance || fresh) { addPlant(type, { ...s, pid: ev.pid, at: now }); if (pl && !ev.loop) pl.sown = now; } };
       if (d === 'kick') { ripple(s.x, s.z, s.color, 1); kick = 1; burst(s.x, s.z, s.color, 8); grow('puff', 0.25); }
       else if (d === 'snare' || d === 'clap') { burst(s.x, s.z, s.color, 18); grow('star', 0.3); }
       else if (d === 'lowtom' || d === 'hightom') { ripple(s.x, s.z, s.color, 0.5); burst(s.x, s.z, s.color, 8); grow('puff', 0.55); }
@@ -241,7 +241,7 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, wind = 1,
     const i = lights.findIndex(l => l.p === p);
     if (i >= 0) lights.splice(i, 1);
     lights.push({ p, x: p.x, z: p.z, color: p.color, a, t: i >= 0 ? 0.05 : 0 });
-    if (lights.length > 24) lights.shift();
+    if (lights.length > 80) lights.shift();          // enough for the fullest room: one dropped while bright would flicker
   }
   function ripple(x, z, color, size) { ripples.push({ x, z, color, size, t: 0 }); if (ripples.length > 40) ripples.shift(); }
   function burst(x, z, color, n) { view?.burst(x, z, color, n); }

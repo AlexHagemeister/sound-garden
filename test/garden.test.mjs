@@ -247,3 +247,20 @@ test("a screen back from being hidden doesn't grow everything it missed at once"
   const grown = all() - before;
   assert.ok(grown >= 1 && grown <= 20, `${grown} plants grew in one frame`);
 });
+
+test("a drum hit after a pause always grows something, even while the player's own loop is growing things", () => {
+  let mine = 0;                              // plants of theirs standing, as the picture is told
+  const view = { burst() {}, seed() {}, blown() {}, draw(s) { mine = s.plants.filter(p => p.pid === 'p1').length; } };
+  const garden = createGarden({ ctx: fakeCtx(), width: 1920, height: 1080, dpr: 1, canvas: fakeCanvas() }, { rng: seeded(), clearEvery: 0, view });
+  garden.addPlayer({ id: 'p1', name: 'Ada', color: '#ff8899', index: 0 }, 'drums');
+  let now = 0;
+  const step = () => { now += 1 / 30; garden.update(now, 1 / 30); garden.draw(now); };
+  const hit = loop => { garden.event({ kind: 'drum', pid: 'p1', inst: 'drums', drum: 'kick', loop, at: now }); step(); };
+  step();
+  for (let i = 0; i < 40; i++) {
+    for (let k = 0; k < 8; k++) { hit(true); for (let f = 0; f < 6; f++) step(); }   // a loop on every eighth note
+    const before = mine;
+    hit(false);
+    assert.ok(mine > before, `tap ${i} grew a plant`);
+  }
+});
