@@ -132,7 +132,7 @@ Changes from the original:
   that floods with light under a finger, a held finger grows a stem and a flower, and every touch sends a seed of light up
   the phone. One canvas draws the light, only while something is alive. The messages it sends are unchanged.
   The countdown after a song change shows on every instrument, not only the sequencer.
-  Song, chords and beat dots are one quiet line beside the name, and an instrument's hint fades for good after four touches.
+  Song, chords and beat dots are one quiet line beside the name, and an instrument's hint fades after four touches and stays away until the page is opened afresh.
   Clear in the sequencer turns into Undo for 5 s. The night drifts slowly and comes to rest 6 s after the last touch,
   so an idle phone draws nothing.
 - `game/shared.js`: the tips say what to do ("tap or slide"), and the drums' names what they
