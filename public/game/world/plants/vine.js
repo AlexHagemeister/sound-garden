@@ -114,15 +114,15 @@ void form(inout Pt q) {
   float open = last ? pop(iB.z * 1.35) : max(pop((iB.x - i - 3.0) / 7.0), pop(iB.z * 1.35 - 0.12 - aP.z * 0.07) * g) * mix(0.14, 1.0, smoothstep(0.5 * young, young, iB.x - i));
   float bud = last ? sat(iB.z * 6.0) : g * 0.5 * smoothstep(0.0, 8.0, iB.x - i) + 0.5 * sat(open);
   // three sizes of them, and they turn away from us by more or less, to one side and then the other: we look down some throats and along other tubes
-  float kind = mod(aP.z + floor(rnd(91.0) * 3.0), 3.0), size = (last ? 0.150 : kind < 0.5 ? 0.158 : kind < 1.5 ? 0.108 : 0.078) * (0.92 + 0.16 * rnd(40.0 + aP.z)) * bud;
+  float kind = mod(aP.z + floor(rnd(91.0) * 3.0), 3.0), size = (last ? 0.180 : kind < 0.5 ? 0.190 : kind < 1.5 ? 0.130 : 0.094) * (0.92 + 0.16 * rnd(40.0 + aP.z)) * bud;
   float side = mod(aP.z, 2.0) * 2.0 - 1.0;
-  size = mix(max(size, 0.115 * bud), size, sat(open));               // even the smallest starts as a bud that can be seen
+  size = mix(max(size, 0.130 * bud), size, sat(open));               // even the smallest starts as a bud that can be seen
   float off = last ? 0.45 : 0.36 + 0.86 * rnd(41.0 + aP.z), way = 1.1 * rnd(60.0 + aP.z) - 0.35;
   if (last) side = rnd(90.0) < 0.5 ? -1.0 : 1.0;
   vec3 look = rotY(-iPos.w) * vec3(side * cos(way) * sin(off), sin(way) * sin(off), cos(off));
   mat3 R = stand(look);
   float stalk_ = last ? 0.0 : (0.030 + 0.030 * rnd(80.0 + aP.z) + 0.030 * (1.0 - sat(open))) * bud;
-  vec3 out_ = rotY(-iPos.w) * vec3(side, 0.35, 0.25), foot = c + out_ * stalk_ + vec3(0.0, max(0.40 - c.y, 0.0), 0.0) * 0.9 * bud * (last ? 0.0 : 1.0);      // the lowest reach up out of the grass
+  vec3 out_ = rotY(-iPos.w) * vec3(side, 0.35, 0.25), foot = c + out_ * stalk_ + vec3(0.0, max(0.48 - c.y, 0.0), 0.0) * 0.9 * bud * (last ? 0.0 : 1.0);      // the lowest reach up out of the grass
   if (PART(3)) { float t = aUv.y; q.n = R * vec3(position.x, 0.0, position.z); q.p = mix(c, foot, t) + out_ * 0.10 * t * (1.0 - t) * min(length(foot - c) * 5.0, 1.0) + look * size * 0.03 * t * t + q.n * max(mix(0.0014, 0.062 * size, t * t * t), 0.45 * px()) * step(0.01, bud); vM = vec4(5.0, 0.6, 0.2, 1.0); return; }
   ruffle = rnd(140.0 + aP.z) * 6.3;
   open = sat(open) + max(open - 1.0, 0.0);
@@ -140,7 +140,7 @@ in float vHeld;
 void surface(inout vec3 alb, inout vec3 emit, inout float thin, inout float gloss, inout vec3 n, vec3 v, bool back) {
   vec3 deep = shadeOf(vCol);
   float beat = (0.75 + 0.7 * uBeat) * mix(1.0, 1.05 / max(vLit.x, 0.2), vHeld);      // a held note never dims, however long it is held
-  if (vM.x < 0.5) { alb = green(0.65); gloss = 0.05; emit = mix(green(1.0) * 2.0, deep, 0.85) * (0.17 + 0.40 * vM.z * vM.z) * (0.4 + 0.6 * sat(dot(n, v))) * beat * vM.y; n = normalize(n + v * 0.4); return; }       // brightest at the growing tip
+  if (vM.x < 0.5) { alb = green(0.65); gloss = 0.05; emit = mix(green(1.0) * 2.0, deep, 0.92) * (0.50 + 0.50 * vM.z * vM.z) * (0.4 + 0.6 * sat(dot(n, v))) * beat * vM.y; n = normalize(n + v * 0.4); return; }       // brightest at the growing tip
   if (vM.x < 1.5) {
   // the leaf: a pale rib and veins that sweep forward from it, the skin a little swollen between them; dull and dark beneath
   float x = abs(vUv.x * 2.0 - 1.0), s = sat((vUv.y * ${LEAF}.0 - 1.0) / ${LEAF - 1}.0), ph = s * 6.0 - x * 0.7, l = abs(fract(ph) - 0.5) * 2.0;
@@ -169,16 +169,17 @@ void surface(inout vec3 alb, inout vec3 emit, inout float thin, inout float glos
   thin = 0.75; gloss = 0.14;
   if (!gl_FrontFacing) {
   float skin = (0.10 + 0.24 * far) * (0.55 + 0.90 * grain) * (1.0 - 0.30 * veins) * (0.45 + 0.55 * face_);
-  emit = rich * skin + vCol * (star * 0.34 + 0.34 * rib * limb) + mix(vCol, vec3(1.0, 0.92, 0.72), 0.55 * throat * throat) * 6.0 * throat;
+  vec3 pale = mix(vCol, vec3(dot(vCol, vec3(0.3, 0.5, 0.2)) * 1.5), 0.30);                    // the same light, whiter and hotter, as the walls near the throat
+  emit = mix(pale * 3.0, rich * 1.2, smoothstep(0.45, 0.95, t)) * skin + vCol * (star * 0.34 + 0.34 * rib * limb) + mix(vCol, vec3(1.0, 0.92, 0.72), 0.55 * throat * throat) * 6.0 * throat;
   } else {
   // from outside, the tube is a small lantern and the folds are drawn in shadow
   float lamp = exp(-sq((t - 0.40) * 4.2));
-  emit = mix(rich, vCol, 0.4 + 0.4 * lamp) * (0.06 + 1.7 * lamp * (0.20 + 0.80 * face_ * face_) + 0.42 * limb * (0.4 + 0.6 * face_)) * (0.65 + 0.7 * grain) * (1.0 - 0.30 * veins) * (1.0 - 0.45 * star * limb) * smoothstep(0.03, 0.16, t);
+  emit = mix(rich, vCol, 0.5 + 0.5 * lamp) * 1.25 * (0.06 + 1.7 * lamp * (0.20 + 0.80 * face_ * face_) + 0.42 * limb * (0.4 + 0.6 * face_)) * (0.65 + 0.7 * grain) * (1.0 - 0.30 * veins) * (1.0 - 0.45 * star * limb) * smoothstep(0.03, 0.16, t);
   }
   float own = step(vLit.y, 0.8);                                     // the meadow's own are paler and dimmer, so they need more
   alb *= 1.0 + 1.3 * own;
   float live = beat * vM.y, calm = live / (0.72 + 0.30 * live);       // as it opens the throat blazes, and the walls keep their colour
-  emit = (1.55 + 0.7 * own) * (emit + vCol * 0.90 * smoothstep(0.978, 1.0, t)) * mix(calm, live, throat) * (1.0 + 2.2 * fresh * (0.35 + 0.65 * throat));
-  emit /= 1.0 + 0.24 * max(emit.r, max(emit.g, emit.b));               // at its brightest it keeps its colour
+  emit = (2.30 - 0.05 * own) * (emit + vCol * 0.90 * smoothstep(0.978, 1.0, t)) * mix(calm, live, throat) * (1.0 + 2.2 * fresh * (0.35 + 0.65 * throat));
+  emit /= 1.0 + 0.20 * max(emit.r, max(emit.g, emit.b));               // at its brightest it keeps its colour
 }`,
 };
