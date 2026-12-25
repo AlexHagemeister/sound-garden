@@ -133,7 +133,7 @@ uniform float uBeat;
 in float vHeld;
 void surface(inout vec3 alb, inout vec3 emit, inout float thin, inout float gloss, inout vec3 n, vec3 v, bool back) {
   vec3 deep = shadeOf(vCol);
-  float beat = (0.75 + 0.7 * uBeat) * mix(1.0, 0.68 / max(vLit.x, 0.2), vHeld);      // a held note never dims, however long it is held
+  float beat = (0.75 + 0.7 * uBeat) * mix(1.0, 1.05 / max(vLit.x, 0.2), vHeld);      // a held note never dims, however long it is held
   if (vM.x < 0.5) { alb = green(0.55); gloss = 0.05; n = normalize(n + v * 0.4); emit = deep * vM.y * vM.y * 0.35 * beat; return; }       // only the growing tip takes a little light
   if (vM.x < 1.5) {
   // the leaf: a pale rib and veins that sweep forward from it, the skin a little swollen between them; dull and dark beneath
