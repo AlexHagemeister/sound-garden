@@ -475,14 +475,14 @@ function buildSeq(inst) {
     if (on) vnc.vibrate(6);
     fx.tap(x, y, { big: on ? 0.6 : 0.35, rise: on });
   };
-  const hush = () => {
-    quietUntil = performance.now() + 400;
+  const hush = (ms = 400) => {
+    quietUntil = performance.now() + ms;
     clearTimeout(echoTimer);
-    echoTimer = setTimeout(() => { if (pendingEcho) show(pendingEcho); }, 450);
+    echoTimer = setTimeout(() => { if (pendingEcho) show(pendingEcho); }, ms + 50);
   };
   // a loop comes back a step at a time: all at once, every note of it would flash on the screen together
   let back = [], backTimer = null;
-  const nextBack = all => { do { const [s, bits] = back.shift() ?? []; for (const d of SEQ_ROWS) if (bits & (1 << d)) set(cells[s][d], true); } while (all && back.length); hush(); backTimer = back.length ? setTimeout(nextBack, 60) : null; };
+  const nextBack = all => { do { const [s, bits] = back.shift() ?? []; for (const d of SEQ_ROWS) if (bits & (1 << d)) set(cells[s][d], true); } while (all && back.length); hush(1500); backTimer = back.length ? setTimeout(nextBack, 60) : null; };
   onUndo = old => { back = old.map((bits, s) => [s, bits]).filter(b => b[1]); clearTimeout(backTimer); if (back.length) nextBack(); };
   // tap a cell to flip it; drag to paint the rest the same way
   const fingers = new Map();
