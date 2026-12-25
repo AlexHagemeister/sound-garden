@@ -39,7 +39,10 @@ html.away[data-view="down"] #sky {transform:translateY(var(--tilt))}
 @keyframes sway {from {transform:skewX(-1deg)} to {transform:skewX(1.3deg)}}
 @keyframes fly {0%,100% {opacity:0;transform:none} 20% {opacity:.9} 45% {opacity:.25} 60% {opacity:.9;transform:translate(34px, -46px)} 85% {opacity:0;transform:translate(-12px, -80px)}}
 
-#dusk {inset:0;background:radial-gradient(92% 74% at 56% 28%, transparent 50%, rgba(2,6,18,.6))}  /* the edges stay night */
+/* the edges stay night, and so does the sky behind the words along the top */
+#dusk {--words:104px;inset:0;background:
+    linear-gradient(rgba(4,9,26,.56), rgba(4,9,26,.46) calc(var(--t) + var(--words)), transparent calc(var(--t) + var(--words) + 56px)),
+    radial-gradient(92% 74% at 56% 28%, transparent 50%, rgba(2,6,18,.6))}
 
 /* the instrument, held in front of it */
 #pad {position:absolute;inset:0;width:100%;height:100%;border:0;display:block;background:transparent;opacity:0;transition:opacity .8s .1s}
@@ -60,6 +63,7 @@ html.away #pad, html.away #name {opacity:1}
   #name {max-width:146px;margin-left:66px;padding-right:4px}
   #conn {top:52px}
   .sway {height:110px}
+  #dusk {--words:38px}
 }
 
 @media (orientation: landscape) and (max-height: 520px) and (max-width: 740px) {#name {max-width:114px}}
@@ -120,8 +124,8 @@ html.gone #hello {display:none}
     // stars, thinning out towards the moon
     let stars = '';
     for (let i = 0; i < 190; i++) {
-      const x = rnd() * W, y = rnd() * H * .92, r = .35 + rnd() ** 4 * 1.25;
-      stars += `<circle cx="${f(x)}" cy="${f(y)}" r="${f(r)}" opacity="${f(.3 + rnd() * .7)}"/>`;
+      const x = rnd() * W, y = rnd() * H * .92, r = .35 + rnd() ** 4 * 1.25, o = .3 + rnd() * .7, words = y < 170 || Math.abs(y - H * .52 - 85) < 85;  // behind the words, looking up or down, only faint ones
+      stars += `<circle cx="${f(x)}" cy="${f(y)}" r="${f(words ? Math.min(r, .6) : r)}" opacity="${f(words ? .3 : o)}"/>`;
     }
     // aurora: a hanging sheet of light that folds over itself, brightest along its hem. Painted once, very small, and
     // stretched, which is what makes it silky; used as a mask, so the second one always has the player's colour.
@@ -130,9 +134,9 @@ html.gone #hello {display:none}
       for (let i = 0; i < 2600; i++) {
         const u = i / 2600, wave = (f, more = 0) => Math.sin(u * f + k * f + more);
         const x = w * (from + (to - from) * u + .04 * wave(15) + .016 * wave(37)), hem = h * (.8 + .09 * wave(6.5) + .035 * wave(17)), len = h * (.5 + .16 * wave(9) + .07 * wave(43));
-        const o = Math.sin(Math.PI * u) * (.35 + .65 * (.5 + .5 * wave(11, 2)) ** 2) * (.8 + .2 * wave(97));
-        for (let y = -9; y < len; y++) {
-          const t = y / len, at = x + y * .16, col = Math.floor(at), row = Math.round(hem - y), v = o * (y < 0 ? (1 + y / 9) ** 2 : Math.exp(-2.6 * t) * (1 - t));
+        const o = Math.sin(Math.PI * u) * (.5 + .5 * (.5 + .5 * wave(11, 2)) ** 2) * (.8 + .2 * wave(97));
+        for (let y = -15; y < len; y++) {
+          const t = y / len, at = x + y * .16, col = Math.floor(at), row = Math.round(hem - y), v = o * (y < 0 ? (1 + y / 15) ** 2 : Math.exp(-2.6 * t) * (1 - t));
           if (row < 0 || row >= h || col < 1 || col > w - 3) continue;
           for (const [d, k] of [[-1, .25], [0, .5], [1, .25]]) { sum[row * w + col + d] += v * k * (1 - at + col); sum[row * w + col + d + 1] += v * k * (at - col); }
         }
@@ -144,7 +148,7 @@ html.gone #hello {display:none}
     };
     const maria = [[-.34, -.32, .46, .36], [.2, -.36, .42, .28], [-.5, .06, .4, .5], [.46, -.06, .3, .4], [-.16, .3, .36, .24], [.1, -.1, .5, .2]];
     $('#sky').innerHTML = svg(W, H, `<g fill="#e6eeff">${stars}</g>`)
-      + curtain(.08, .66, 1, '#2fcf96') + curtain(.5, .94, 2.3, 'var(--me)')
+      + curtain(.08, .66, 1, '#2fcf96') + curtain(.46, .92, 2.6, 'var(--me)')
       + svg(W, H, `<defs>${glow('mg', '0 #dfeaff .8,.24 #b4cdff .36,.55 #7fa6ea .1,1 #7fa6ea 0')}${glow('md', '0 #fffef8,.8 #eef0ee,1 #d5deec')}${glow('mm', '.1 #93a3c0 .42,1 #93a3c0 0')}</defs>
           <g transform="translate(${f(W * .8)} ${f(H * .4)}) scale(${f(R)})"><circle r="4.6" fill="url(#mg)"/><circle r="1" fill="url(#md)"/>${maria.map(([x, y, a, b]) => `<ellipse cx="${x}" cy="${y}" rx="${a}" ry="${b}" fill="url(#mm)"/>`).join('')}</g>`);
 
