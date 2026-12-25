@@ -179,7 +179,8 @@ WebSocket. Phone input goes to every screen. Messages from the game to phones
 are forwarded from one screen only, so two screens don't double them: the first
 that connected, unless another's sound is on and its isn't, or it goes silent
 (`voice` in `server.js`). Phone ids are kept in localStorage, and a dropped phone
-keeps its slot and colour for 8 s.
+keeps its slot and colour for 8 s. Its drum loop stops when it leaves, but the screen keeps it for 20 minutes for its return
+(`loops` in `main.js`; a screen reload forgets it).
 
 Dead connections: a phone or TV that loses power or Wi-Fi never closes its
 socket. The server pings every socket each 10 s and drops one that misses two;

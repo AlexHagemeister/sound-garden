@@ -103,10 +103,23 @@ console.log('phone0 chord bar:', chord);
   if (woke.pattern !== back || wokeLit !== lit) errs.push('a phone that locked for a while lost its loop');
   if (woke.inst !== 'drums') errs.push('the screen and a phone that came back disagree about the instrument');
   if (dot !== 'drums') errs.push('the phone does not show that its loop is playing');
+  // the same on another instrument: the loop comes back quietly, not as if every step had just been tapped, and its light shows
+  await wf.click('.inst[data-id="pads"]');
+  await ph.goto('about:blank');
+  await frame.waitForFunction(id => !window.__sg.band.players.has(id), id, { timeout: 15000 });
+  await frame.evaluate(() => { const g = window.__sg.garden, e = g.event; window.__tapped = 0; g.event = ev => { if (ev.kind === 'drum' && !ev.loop) window.__tapped++; return e(ev); }; });
+  await ph.goto(B + '/play');
+  await screen.waitForTimeout(2000);
+  const quiet = await frame.evaluate(id => ({ pattern: JSON.stringify(window.__sg.band.pattern(id)), tapped: window.__tapped }), id);
+  const af = ph.frames().find(f => f.url().includes('controller.html')), light = await af.$$eval('.inst.looping', b => b.length);
+  console.log('and on another instrument:', JSON.stringify(quiet), 'loop light', light);
+  if (quiet.pattern !== back || quiet.tapped) errs.push('a loop that comes back should come back whole, and quietly');
+  if (!light) errs.push('the phone forgot to say that its loop is playing');
+  await af.click('.inst[data-id="drums"]');
   // the screen reloads: its players start fresh with no loops, and the phone must show that
   await screen.reload();
   await screen.waitForTimeout(3000);
-  const stale = await wf.$$eval('.cell.on', cs => cs.length);
+  const stale = await af.$$eval('.cell.on', cs => cs.length);
   console.log('after a screen reload, cells lit on phone', stale);
   if (stale !== 0) errs.push('the phone still shows a loop the screen forgot');
 }
@@ -164,6 +177,7 @@ if (own) {
   const seen = await Promise.all(phones.map(ph => ph.evaluate(() => [localStorage.getItem('sg-id'), document.documentElement.style.getPropertyValue('--me')])));
   const grown = await fr.evaluate(ids => ids.map(id => window.__sg.band.players.get(id)?.color), seen.map(s => s[0]));
   console.log('after a server restart, colours on the phones', seen.map(s => s[1]).join(), 'and in the garden', grown.join());
+  away = false;
   if (seen.some((s, i) => s[1] !== grown[i])) errs.push('after a server restart the garden has a player in the wrong colour');
 }
 if (after.stats.notes <= before.stats.notes) errs.push('no new notes: the taps never reached the game');

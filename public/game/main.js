@@ -48,10 +48,11 @@ try { view = createView(picture, { quality: params.get('quality'), dim: dim >= 0
 const garden = createGarden(c, { clearEvery: 0, wind: wind >= 0 && wind <= 2 ? wind : undefined, view });
 garden.seedGarden();
 
+let restoring = false;          // a loop is being given back: nobody tapped it, so nothing grows
 const band = createBand({
   engine, clock, song,
   restBars: transition.bars, riseBars: transition.rise, riseLevel: transition.riseLevel,
-  onVisual: ev => garden.event(ev),
+  onVisual: ev => { if (!restoring) garden.event(ev); },
   onChord: ch => garden.event({ kind: 'chord', ...ch }),
   onSong: sg => garden.event({ kind: 'song', ...sg }),
   onBeat: b => {
@@ -75,7 +76,9 @@ vn.onJoin(p => {
   vn.toPhone(p.id, { k: 'hi', i: inst });
   const was = loops.get(p.id);
   loops.delete(p.id);
+  restoring = true;
   if (was && clock.now() - was.at < KEEP) was.pattern.forEach((bits, s) => { for (let d = 0; bits >> d; d++) if (bits >> d & 1) band.seqSet(p.id, s, d, true); });
+  restoring = false;
   // tell the phone what its loop is now: it may still show one from before this screen was reloaded
   vn.toPhone(p.id, { k: 'pat', p: band.pattern(p.id) });
 });

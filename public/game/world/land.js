@@ -371,7 +371,7 @@ export function createBanks(shared) {
   g.setAttribute('iAt', new THREE.InterleavedBufferAttribute(inter, 3, 0));
   g.setAttribute('iSize', new THREE.InterleavedBufferAttribute(inter, 2, 3));
   g.instanceCount = banks.length;
-  const m = new THREE.ShaderMaterial({ name: 'far bank',
+  const m = new THREE.ShaderMaterial({ name: 'banks of mist',
     glslVersion: THREE.GLSL3, uniforms: { ...shared }, transparent: true, depthWrite: false, side: THREE.DoubleSide,
     blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendEquation: THREE.AddEquation,
     vertexShader: /* glsl */`in vec3 iAt; in vec2 iSize; out vec3 vP; out vec2 vQ; void main() { vQ = position.xy * 2.0; vP = iAt + vec3(position.xy * iSize, 0.0); gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0); }`,

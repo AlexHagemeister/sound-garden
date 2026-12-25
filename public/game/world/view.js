@@ -478,9 +478,9 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
   const steady = createSteady();
   let last = -1, frames = 0, lastScene = null, called = 0, every = 1 / 60, passed = 0;
   const now_ = () => performance.now() / 1000;
-  let lost = false;
-  canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); lost = true; console.warn('the 3D picture was lost'); });
-  canvas.addEventListener('webglcontextrestored', () => { lost = false; prepare(); });      // everything has to be made again, a piece at a time
+  let lost = false, lostAt = 0;
+  canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); lost = true; lostAt = now_(); console.warn('the 3D picture was lost'); });
+  canvas.addEventListener('webglcontextrestored', () => { lost = false; fence = null; restTo = 0; prepare(); });      // everything has to be made again, a piece at a time
 
   // Where the processor draws, a frame can take every core it has, and the music needs one. So the next waits until the
   // last is really finished, and then as long again as it took: half the time is always free.
@@ -516,7 +516,7 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
     },
     get ready() { return ready; },
     /** True if part of the picture can't be drawn on this machine. */
-    get broken() { return broken; },
+    get broken() { return broken || (lost && now_() - lostAt > 10); },
     get frames() { return frames; },
     get particles() { return sparks.alive(clock) + comets.alive(clock); },
     get size() { return [W, H]; },
