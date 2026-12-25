@@ -86,14 +86,14 @@ const FAN = { u: 0.86, d0: 256, d1: 486, mid: 390 };
 // each peak: across, distance, height, and its spurs, each by where it runs to: metres across, metres towards us
 const PEAKS = [
   [-0.80, 420, 66, [[-40, 90], [50, 100]]],
-  [-0.565, 432, 76, [[-70, 80], [-4, 130], [62, 84]]],
+  [-0.565, 432, 72, [[-70, 80], [-4, 130], [62, 84]]],
   [-0.405, 418, 66, [[-34, 110], [36, 118], [82, 44]]],
   [-0.205, 408, 55, [[-56, 78], [6, 112]]],
-  [-0.118, 392, 61, [[-30, 108], [30, 116], [80, 58]]],
-  [0.092, 400, 66, [[-84, 56], [-36, 112], [18, 112]]],
-  [0.238, 402, 80, [[-78, 74], [-34, 128], [18, 134], [70, 112], [118, 50]]],
-  [0.505, 416, 50, [[-52, 72], [6, 104]]],
-  [0.620, 388, 72, [[-86, 60], [-40, 112], [14, 122]]],
+  [-0.118, 392, 57, [[-30, 108], [30, 116], [80, 58]]],
+  [0.092, 400, 62, [[-84, 56], [-36, 112], [18, 112]]],
+  [0.238, 402, 75, [[-78, 74], [-34, 128], [18, 134], [70, 112], [118, 50]]],
+  [0.505, 416, 46, [[-52, 72], [6, 104]]],
+  [0.620, 388, 67, [[-86, 60], [-40, 112], [14, 122]]],
   [0.82, 390, 78, [[-50, 100], [10, 120]]],
 ];
 const SADDLES = [50, 58, 40, 46, 36, 50, 38, 42, 60];     // how low the crest dips between each peak and the next
@@ -107,7 +107,7 @@ function ridgelines() {
     for (let i = 1; i <= n; i++) {
       const t = i / n, free = t < 1 ? 1 : 0, off = (noise2(seed + i * 1.7, seed * 3.1) - 0.5) * wander * free;
       const x = x0 + (x1 - x0) * t - ad * off, d = d0 + (d1 - d0) * t + ax * off;
-      const h = h1 + (h0 - h1) * (1 - t) ** bend + (noise2(seed * 1.3, seed + i * 2.3) - 0.42) * 9 * free;
+      const h = h1 + (h0 - h1) * (1 - t) ** bend + (noise2(seed * 1.3, seed + i * 2.3) - 0.42) * 15 * free;
       out.push(px, pd, ph, x, d, h); px = x; pd = d; ph = h;
     }
   };
@@ -124,7 +124,7 @@ function ridgelines() {
 }
 
 /** Rain on the heights `h` for a while: each place drains to its lowest neighbour, and is cut down by the water it carries. */
-function wear(h, w, n, cell, steps, bite, soften) {
+function wear(h, w, n, cell, steps, bite, least, soften) {
   const N = w * n, to = new Int32Array(N), far = new Float32Array(N), first = new Int32Array(N + 1), from = new Int32Array(N), order = new Int32Array(N), area = new Float32Array(N), next = new Int32Array(N);
   const near = [[-1, 0, 1], [1, 0, 1], [0, -1, 1], [0, 1, 1], [-1, -1, 1.414], [1, -1, 1.414], [-1, 1, 1.414], [1, 1, 1.414]].map(([a, b, l]) => [b * w + a, 1 / (l * cell)]);
   for (let s = 0; s < steps; s++) {
@@ -142,7 +142,7 @@ function wear(h, w, n, cell, steps, bite, soften) {
     for (let at = 0; at < end; at++) { const i = order[at]; for (let k = first[i]; k < first[i + 1]; k++) if (from[k] !== i) order[end++] = from[k]; }
     area.fill(cell * cell);
     for (let k = end - 1; k >= 0; k--) { const i = order[k]; if (to[i] !== i) area[to[i]] += area[i]; }
-    for (let k = 0; k < end; k++) { const i = order[k], r = to[i]; if (r !== i) { const f = bite * Math.max(0, Math.sqrt(area[i]) - 7) * far[i]; h[i] = (h[i] + f * h[r]) / (1 + f); } }
+    for (let k = 0; k < end; k++) { const i = order[k], r = to[i]; if (r !== i) { const f = bite * Math.max(0, Math.sqrt(area[i]) - least) * far[i]; h[i] = (h[i] + f * h[r]) / (1 + f); } }
     if (soften) for (let y = 1; y < n - 1; y++) for (let i = y * w + 1; i < y * w + w - 1; i++) h[i] += soften * (h[i - 1] + h[i + 1] + h[i - w] + h[i + w] - 4 * h[i]);
   }
 }
@@ -157,21 +157,21 @@ function heights(w, n, fine) {
     for (let k = 0; k < lines.length; k += 6) {
       const ax = lines[k], ad = lines[k + 1], bx = lines[k + 3] - ax, bd = lines[k + 4] - ad;
       const t = Math.max(0, Math.min(1, ((x - ax) * bx + (d - ad) * bd) / (bx * bx + bd * bd)));
-      const ex = x - ax - bx * t, ed = d - ad - bd * t, r = Math.sqrt(ex * ex + ed * ed), v = lines[k + 2] + (lines[k + 5] - lines[k + 2]) * t - r * 1.15;
+      const ex = x - ax - bx * t, ed = d - ad - bd * t, r = Math.sqrt(ex * ex + ed * ed), v = lines[k + 2] + (lines[k + 5] - lines[k + 2]) * t - r * 1.12 + 6 / (1 + r * 0.3);
       if (v > top) top = v;
     }
     top = top > -8 ? top : -8 - 8 * (1 - Math.exp((top + 8) / 16));                 // the slopes run out into the valley floor
     h[j * w + i] = top + (fbm2(x0 * 0.04, d0 * 0.04 + 3, 4) - 0.47) * 13 * smooth(-12, 30, top);
   }
-  wear(h, w, n, cell, 12, 0.030, 0.012);
+  wear(h, w, n, cell, 12, 0.030, 6, 0.012);
   if (fine) {
     const W = w * 2 - 1, M = n * 2 - 1, H = new Float32Array(W * M);
     for (let j = 0; j < M; j++) for (let i = 0; i < W; i++) {
       const a = (j >> 1) * w + (i >> 1), b = a + (i & 1), c = a + (j & 1) * w, e = c + (i & 1);
-      H[j * W + i] = (h[a] + h[b] + h[c] + h[e]) / 4 + (noise2(i * 0.31, j * 0.31) - 0.5) * 1.6;
+      H[j * W + i] = (h[a] + h[b] + h[c] + h[e]) / 4 + ((noise2(i * 0.31, j * 0.31) - 0.5) * 1.8 + (noise2(i * 0.13 + 9, j * 0.13) - 0.5) * 2.6) * smooth(-6, 40, h[a]);
     }
     h = H; w = W; n = M;
-    wear(h, w, n, cell / 2, 4, 0.030, 0.02);
+    wear(h, w, n, cell / 2, 6, 0.040, 3, 0.022);
   }
   return { h, w, n };
 }
@@ -199,7 +199,7 @@ function createRange(shared, fine) {
     lit[i * 2 + 1] = h[i] - (h[j * w + Math.max(0, k - o)] + h[j * w + Math.min(w - 1, k + o)] + h[Math.max(0, j - v) * w + k] + h[Math.min(n - 1, j + v) * w + k]) / 4;
   }
   const at = [new THREE.BufferAttribute(pos, 3), new THREE.BufferAttribute(nor, 3), new THREE.BufferAttribute(lit, 2)];
-  return [[1, 0], [4, 1]].map(([step, back]) => {
+  return [[1, 0], [3, 1]].map(([step, back]) => {
     const ix = new Uint32Array(Math.floor((w - 1) / step) * Math.floor((n - 1) / step) * 6);
     let c = 0;
     for (let j = 0; j + step < n; j += step) for (let k = 0; k + step < w; k += step) {
@@ -221,13 +221,13 @@ void main() {
 in vec3 vP, vN; in vec2 vL; out vec4 o; uniform float uBack; uniform vec3 uKey;
 void main() {
   vec3 n = normalize(vN), v = normalize(vP - uEye);
-  float a = texture(uNoise, vec2(vP.x + vP.z * 0.3, vP.y * 1.3 - vP.z * 0.4) * 0.011).a - 0.5;       // a little roughness, no more: the shape does the talking
-  n = normalize(n + vec3(a, 0.0, 0.0) * 0.30);
+  float a = texture(uNoise, vec2(vP.x + vP.z * 0.3, vP.y * 1.3 - vP.z * 0.4) * 0.023).a - 0.5;       // a little roughness, no more: the shape does the talking
+  n = normalize(n + vec3(a, 0.0, 0.0) * 0.22);
   float lit = sat(dot(n, uKey) * 1.15) * vL.x, crest = smoothstep(-2.5, 3.5, vL.y);
-  // snow lies high up and where it isn't too steep; the rest is bare rock
-  float snow = smoothstep(0.44, 0.66, n.y + a * 0.14) * smoothstep(14.0, 44.0, vP.y + a * 14.0);
-  vec3 alb = mix(vec3(0.022, 0.029, 0.042), vec3(0.088, 0.108, 0.142), snow);
-  vec3 c = alb * (MOONLIGHT * 1.9 * lit * (0.65 + 0.5 * crest) + vec3(0.12, 0.20, 0.36) * (0.25 + 0.45 * n.y) * (0.45 + 0.55 * crest));
+  // snow lies high up, where it isn't too steep, and deepest in the hollows; the rest is bare rock
+  float snow = smoothstep(0.42, 0.60, n.y + a * 0.09 - vL.y * 0.016) * smoothstep(8.0, 36.0, vP.y + a * 8.0);
+  vec3 alb = mix(vec3(0.022, 0.029, 0.042), vec3(0.135, 0.160, 0.200), snow);
+  vec3 c = alb * (MOONLIGHT * 3.0 * lit * (0.65 + 0.5 * crest) + vec3(0.12, 0.20, 0.36) * (0.15 + 0.35 * n.y) * (0.45 + 0.55 * crest));
   c += uWaveCol * washAt(vP) * 0.03;
   c = haze(c, vP);
   // the feet stand in mist, and so does all of the far range
