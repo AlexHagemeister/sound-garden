@@ -264,3 +264,23 @@ test("a drum hit after a pause always grows something, even while the player's o
     assert.ok(mine > before, `tap ${i} grew a plant`);
   }
 });
+
+test("a player's name shows over their first plant and again after a pause, but never for a loop playing by itself", () => {
+  let shown = null;
+  const view = { burst() {}, seed() {}, blown() {}, draw(s) { shown = s.players.get('p1').tag?.p ?? null; } };
+  const garden = createGarden({ ctx: fakeCtx(), width: 1920, height: 1080, dpr: 1, canvas: fakeCanvas() }, { rng: seeded(), clearEvery: 0, view });
+  garden.addPlayer({ id: 'p1', name: 'Ada', color: '#ff8899', index: 0 }, 'drums');
+  let now = 0;
+  const run = s => { for (const end = now + s; now < end;) { now += 1 / 30; garden.update(now, 1 / 30); garden.draw(now); } };
+  const hit = loop => { garden.event({ kind: 'drum', pid: 'p1', inst: 'drums', drum: 'kick', loop, at: now }); run(0.1); };
+  run(1);
+  for (let i = 0; i < 40; i++) { hit(true); run(9); }
+  assert.equal(shown, null, 'the loop alone shows no name');
+  hit(false);
+  const first = shown;
+  assert.ok(first, 'the first tap does');
+  run(1); hit(false);
+  assert.equal(shown, first, 'a tap soon after does not');
+  run(9); hit(false);
+  assert.notEqual(shown, first, 'one after a pause does');
+});

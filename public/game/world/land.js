@@ -68,12 +68,13 @@ void main() {
     float gx = (crag(q + vec2(e, 0.0)) - rock) / e, gy = (crag(q + vec2(0.0, e)) - rock) / e;
     n = normalize(n - far * 9.0 * (gx * vec3(1.0, 0.0, 0.0) + gy * vec3(0.0, 0.75, -0.45)));
   }
-  float a = texture(uNoise, vP.xz * 0.035).r, b = texture(uNoise, vP.xz * 0.37).g, c2 = texture(uNoise, vP.xz * 0.0071 + 0.3).b;
+  float wood = smoothstep(46.0, 80.0, d) * (1.0 - far);            // treetops, too far off to be trees
+  vec2 turned = mat2(0.80, 0.60, -0.60, 0.80) * vP.xz;              // small patterns repeat, and from far off that reads as cloth: larger ones, set askew
+  float a = texture(uNoise, vP.xz * 0.035).r, b = mix(texture(uNoise, vP.xz * 0.37).g, texture(uNoise, turned * 0.053).g, smoothstep(24.0, 60.0, d)), c2 = texture(uNoise, vP.xz * 0.0071 + 0.3).b;
   n = normalize(n + vec3(b - 0.5, 0.0, a - 0.5) * 0.5);
   vec3 alb = mix(vec3(0.010, 0.026, 0.017), vec3(0.030, 0.056, 0.034), a) * (0.6 + 0.7 * b);
   alb = mix(alb, vec3(0.012, 0.026, 0.024) * (0.6 + c2), smoothstep(40.0, 90.0, d));       // woods on the hills
-  float wood = smoothstep(46.0, 80.0, d) * (1.0 - far);            // treetops, too far off to be trees
-  float tops = texture(uNoise, vec2(vP.x * 0.33, vP.z * 0.19)).r * 0.6 + texture(uNoise, vec2(vP.x * 0.83, vP.z * 0.47)).b * 0.4;
+  float tops = texture(uNoise, turned * vec2(0.047, 0.031)).b * 0.55 + texture(uNoise, vP.xz * vec2(0.021, 0.013) + 0.6).a * 0.45;
   alb *= mix(1.0, 0.25 + 1.7 * smoothstep(0.35, 0.75, tops), wood);
   float snow = smoothstep(0.42, 0.86, n.y + 0.30 * (rock - 0.8)) * smoothstep(16.0, 52.0, vP.y + 14.0 * a);
   alb = mix(alb, mix(vec3(0.024, 0.031, 0.044), vec3(0.082, 0.100, 0.130), snow), far);      // bare rock, and snow where it can lie
