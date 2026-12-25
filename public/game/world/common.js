@@ -132,14 +132,16 @@ export function sharedUniforms() {
     uWave: { value: new THREE.Vector4(0, 0, 0, 0) },                                  // a wash of light on a chord change: how far it has come, strength
     uWaveCol: { value: new THREE.Color(0.5, 0.8, 1) },
     uPulse: { value: 0 },
+    uCrowd: { value: 0 },                  // 0 when nobody is here, 1 with a few players: the meadow's own steps back for theirs
     uEye: { value: EYE.clone() },
+    uPxAt: { value: 0.0006 },              // a pixel's width, a step away from the eye; set from the real drawing height
     uFar: { value: 1 },                    // 0 while the meadow is hidden
   };
 }
 
 export const GLSL = /* glsl */`
 precision highp float;
-uniform float uTime, uDawn, uPulse;
+uniform float uTime, uDawn, uPulse, uCrowd;
 uniform sampler2D uNoise, uLight, uPush;
 uniform vec3 uMoonDir, uEye, uWaveCol;
 uniform vec3 uGust[2];
@@ -177,17 +179,16 @@ vec3 haze(vec3 col, vec3 p) {
   return mix(col, air(d) * 1.12, hazeAmount(p));
 }
 
-// ---- wind: a breath that never stops, and gusts that cross with a front -------------------------
+// ---- wind: a breath that never stops, and slow swells that cross with a front -------------------------
 vec2 windAt(vec3 p) {
-  float n = texture(uNoise, p.xz * 0.021 + vec2(uTime * 0.021, uTime * 0.009)).r - 0.5;
-  float f = texture(uNoise, p.xz * 0.11 + vec2(uTime * 0.09, -uTime * 0.05)).g - 0.5;
-  vec2 w = vec2(n * 0.55 + f * 0.28, f * 0.22 + n * 0.12);
+  float n = texture(uNoise, p.xz * 0.021 + vec2(uTime * 0.0075, uTime * 0.0032)).r - 0.5;
+  float f = texture(uNoise, p.xz * 0.11 + vec2(uTime * 0.022, -uTime * 0.012)).g - 0.5;
+  vec2 w = vec2(n * 0.36 + f * 0.13, f * 0.10 + n * 0.10);
   float k = p.x / 24.0 + 0.5 + n * 0.35;
-  for (int i = 0; i < 2; i++) {
-    float s = uGust[i].x - (uGust[i].y > 0.0 ? k : 1.0 - k) * 5.0;
-    if (s < -0.9 || s > 7.0) continue;
-    float r = s < 0.0 ? sq(1.0 + s / 0.9) * (1.0 - 2.0 * s / 0.9) : exp(-s * 0.62) * (0.78 + 0.22 * cos(s * 5.0 + f * 3.0));
-    w += vec2(uGust[i].y, 0.22) * uGust[i].z * r * (0.75 + f * 0.9);
+  for (int i = 0; i < 2; i++) {          // a swell of air: it leans things over slowly and lets them come slowly back
+    float s = uGust[i].x - (uGust[i].y > 0.0 ? k : 1.0 - k) * 11.0;
+    if (s < -3.0 || s > 9.0) continue;
+    w += vec2(uGust[i].y, 0.22) * uGust[i].z * smoothstep(-3.0, 1.0, s) * smoothstep(9.0, 0.5, s) * (0.8 + f * 0.6);
   }
   return w;
 }
@@ -195,7 +196,7 @@ vec2 windAt(vec3 p) {
 // ---- light lying on the ground, painted each frame by lightmap.js -------------------------------
 vec2 mapUv(vec3 p) { return vec2((p.x + ${MAP.x.toFixed(1)}) / ${(2 * MAP.x).toFixed(1)}, (p.z - ${MAP.z0.toFixed(1)}) / ${(MAP.z1 - MAP.z0).toFixed(1)}); }
 float mapEdge(vec2 u) { vec2 e = smoothstep(vec2(0.0), vec2(0.03), u) * smoothstep(vec2(0.0), vec2(0.03), 1.0 - u); return e.x * e.y; }
-vec4 glowAt(vec3 p) { vec2 u = mapUv(p); return textureLod(uLight, u, 0.0) * mapEdge(u); }
+vec4 glowAt(vec3 p) { vec2 u = mapUv(p); return textureLod(uLight, u, 0.0) * vec4(1.35, 1.35, 1.35, 1.0) * mapEdge(u); }
 vec2 pushAt(vec3 p) { vec2 u = mapUv(p); return textureLod(uPush, u, 0.0).rg * mapEdge(u); }
 // A chord change washes over the land from the hills towards us.
 float washAt(vec3 p) {

@@ -41,3 +41,24 @@ who plays a note has to be told which plant was theirs. The music never stumbles
 ## Alex's later notes
 
 (Add each one here, with its date.)
+
+**2026-12-24, 16:32, after trying it:**
+
+> there is a big problem with the feel of the scene. the scene is all moving too fast, it feels like it's in a
+> storm or something. Mainly the wind I think. It feels too much, too fast and aggressive. The whole scene should
+> feel more mellow. I do really like the change in camera angle and the big lift in transitions. But also would
+> like the plants toe maybe give a bit more drama when they grow, like more glow and sparkle or something. So you
+> can more clearly see what your interactions on the phone are producing
+
+**17:16, after the calmer version:**
+
+> I think we could dim all the lighting so the flowers and key interactions stand out a bit more. The meadow feels
+> a bit too bright for a moonlit night anyway.
+
+**17:45:**
+
+> I don't think the current chord needs to be as front and center as it is. Like it's kind of neat to be able to see
+> it but it kind of distracts away from the garden as it is now
+
+So: a still summer night, never weather, and a dark one: the land is quiet and low, and light belongs to what people play. Motion is slow enough to miss. The one thing allowed to be bright and
+quick is a player's own plant arriving. Words stay at the edges, small.

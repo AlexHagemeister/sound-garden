@@ -33,7 +33,7 @@ void main() {
   // only the air below head height and a little over holds mist
   float top = 2.6; float t0 = 1.2;
   if (uEye.y + d.y * far > top && d.y > 0.0) far = min(far, (top - uEye.y) / d.y);
-  float jit = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+  float jit = fract(52.9829189 * fract(dot(gl_FragCoord.xy + 5.588238 * mod(floor(uTime * 60.0), 64.0), vec2(0.06711056, 0.00583715))));
   float phase = 0.35 + 1.5 * pow(max(dot(d, uMoonDir), 0.0), 5.0);
   vec3 sum = vec3(0.0); float through = 1.0;
   const float N = 14.0;
@@ -46,8 +46,8 @@ void main() {
     float dist = uEye.z - p.z;
     float floor_ = smoothstep(9.0, 24.0, dist) * 0.25 - smoothstep(25.0, 62.0, dist) * 4.4;
     float y = p.y - floor_;
-    vec2 q = p.xz * 0.038 + vec2(uTime * 0.0065, uTime * 0.0022);
-    float n = textureLod(uNoise, q, 0.0).r * 0.65 + textureLod(uNoise, q * 3.1 + vec2(uTime * 0.008, y * 0.09), 0.0).g * 0.35;
+    vec2 q = p.xz * 0.038 + vec2(uTime * 0.0032, uTime * 0.0011);
+    float n = textureLod(uNoise, q, 0.0).r * 0.65 + textureLod(uNoise, q * 3.1 + vec2(uTime * 0.004, y * 0.09), 0.0).g * 0.35;
     float wisp = smoothstep(0.42, 0.78, n);
     float dens = (0.008 + 0.100 * wisp) * (1.0 - 0.80 * smoothstep(22.0, 40.0, dist)) * exp(-max(y, 0.0) * 1.75) * smoothstep(1.0, 7.0, t) * uThick;
     vec4 g = glowAt(p);
@@ -59,7 +59,7 @@ void main() {
 }`);
   const down = make({ uSrc: { value: null }, uPx: { value: new THREE.Vector2() }, uFirst: { value: 0 } }, /* glsl */`
 in vec2 vUv; out vec4 o; uniform sampler2D uSrc; uniform vec2 uPx; uniform float uFirst;
-vec3 s(float x, float y) { vec3 c = textureLod(uSrc, vUv + vec2(x, y) * uPx, 0.0).rgb; return uFirst > 0.5 ? min(c, vec3(24.0)) : c; }
+vec3 s(float x, float y) { vec3 c = textureLod(uSrc, vUv + vec2(x, y) * uPx, 0.0).rgb; return uFirst > 0.5 ? clamp(c, 0.0, 24.0) : c; }
 float w(vec3 c) { return uFirst > 0.5 ? 1.0 / (1.0 + max(c.r, max(c.g, c.b))) : 1.0; }
 void main() {
   vec3 a = (s(-1.0, -1.0) + s(1.0, -1.0) + s(-1.0, 1.0) + s(1.0, 1.0)) * 0.25;
@@ -78,7 +78,7 @@ void main() {
 }`);
   const final = make({
     uScene: { value: main.texture }, uFog: { value: fog.texture }, uBloom: { value: null }, uFogPx: { value: new THREE.Vector2() }, uDepth: { value: main.depthTexture }, uClip: mistMat.uniforms.uClip, uMist: { value: mist ? 1 : 0 },
-    uBloomK: { value: bloom ? 0.13 : 0 }, uExposure: { value: 1.55 }, uShow: { value: 1 }, uTime: shared.uTime, uAspect: { value: 1.78 },
+    uBloomK: { value: bloom ? 0.13 : 0 }, uExposure: { value: 1.02 }, uShow: { value: 1 }, uTime: shared.uTime, uAspect: { value: 1.78 },
   }, /* glsl */`
 in vec2 vUv; out vec4 o;
 uniform sampler2D uScene, uFog, uBloom, uDepth; uniform vec2 uFogPx, uClip;
@@ -91,7 +91,7 @@ vec3 film(vec3 c) {
 }
 float grain(vec2 p) { vec3 a = fract(vec3(p.xyx) * 0.1031); a += dot(a, a.yzx + 33.33); return fract((a.x + a.y) * a.z); }
 void main() {
-  vec3 c = textureLod(uScene, vUv, 0.0).rgb;
+  vec3 c = max(textureLod(uScene, vUv, 0.0).rgb, 0.0);
   if (uMist > 0.5) {
     // the mist is worked out for one pixel in nine: each takes it from the neighbours that are as far away as it
     // is, or the mist behind a thin stem would be laid over the stem
@@ -111,7 +111,7 @@ void main() {
   c = film(c * uExposure * uShow);
   c = mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, 1.10);
   c = mix(c * 12.92, 1.055 * pow(max(c, 0.0), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
-  float n = grain(gl_FragCoord.xy + fract(uTime * 7.13) * 311.0) + grain(gl_FragCoord.xy + fract(uTime * 5.7) * 173.0 + 57.0) - 1.0;
+  float n = grain(gl_FragCoord.xy + fract(floor(uTime * 12.0) * 0.713) * 311.0) + grain(gl_FragCoord.xy + fract(floor(uTime * 12.0) * 0.57) * 173.0 + 57.0) - 1.0;
   o = vec4(c + n * (1.1 / 255.0 + 0.010 * (1.0 - c) * smoothstep(0.0, 0.2, c)), 1.0);
 }`);
   let W = 0, H = 0;

@@ -16,8 +16,6 @@ export default {
   sway: 0.9,
   vert: /* glsl */`
 out float vIn;       // which ring of petals: 0 outer, 1 inner
-float px() { return 2.0 * distance(uEye, iPos.xyz) / (projectionMatrix[1][1] * 1080.0); }      // a pixel's width out here
-vec3 nz(vec3 a) { return a / max(length(a), 1e-6); }
 vec3 stalk(float t) { float b = (rnd(1.0) - 0.5) * 0.34; return vec3(H * (b * t * t + 0.022 * sin(t * 6.0 + seed * 9.0) * t), H * t, H * (rnd(2.0) - 0.5) * 0.10 * t * t); }
 // A petal's surface, one unit tall: bowed out round the light, drawn in to a waist, the tip just turned out.
 vec3 paper(float x, float v, float phi, float sing, float inner, float full) {
@@ -78,9 +76,6 @@ void form(inout Pt q) {
   frag: LEAFY + /* glsl */`
 uniform float uBeat;
 in float vIn;
-// A darker shade of the player's colour. Darkened alone, a pale colour turns harsh, so it keeps a little grey light too;
-// and amber leans to orange as it darkens, or it would go olive.
-vec3 shadeOf(vec3 c) { float grey = dot(c, vec3(0.30, 0.55, 0.15)); c.g *= 1.0 - 0.16 * sat(c.r - c.b); return c * 0.84 + 0.13 * grey * vec3(1.0, 0.92, 0.95); }
 void surface(inout vec3 alb, inout vec3 emit, inout float thin, inout float gloss, inout vec3 n, vec3 v, bool back) {
   if (vM.x < 0.5) { alb = green(0.45); gloss = 0.12; return; }
   if (vM.x < 1.5) { leafSurface(alb, thin, gloss, n); alb *= 0.65; gloss = 0.14; return; }
@@ -97,19 +92,19 @@ void surface(inout vec3 alb, inout vec3 emit, inout float thin, inout float glos
   float net = smoothstep(0.80, 1.0, cos((t * 17.0 - x * 5.0 + 5.0 * texture(uNoise, vUv * vec2(0.8, 0.5) + vCol.gb).r) * PI * 2.0)) * sat(1.5 - fwidth(t) * 40.0);
   float mark = max(max(rib, 0.8 * veins), 0.32 * net * smoothstep(0.02, 0.15, x));
   float grain = texture(uNoise, vUv * vec2(0.6, 0.4) + vCol.rg * 3.0).g;
-  alb = deep * mix(0.62, 0.34, smoothstep(0.2, 0.9, 1.0 - t)) * (0.75 + 0.5 * grain) * (1.0 - 0.5 * mark);
+  alb = deep * mix(0.30, 0.16, smoothstep(0.2, 0.9, 1.0 - t)) * (0.75 + 0.5 * grain) * (1.0 - 0.5 * mark);
   thin = 0.45; gloss = 0.35;
   // the lamp hangs a little below the middle: hot where we look through one sheet at it, dark at foot, tip and edge
-  float d = (t - 0.38) * 3.2, lamp = exp(-d * d), face_ = abs(dot(n, v));
+  float d = (t - 0.34) * 4.3, lamp = exp(-d * d), face_ = abs(dot(n, v));
   vec3 hue = mix(deep, warm, 0.75 * lamp * lamp * face_);
-  if (back) emit = mix(deep, warm, 0.35 * lamp) * (0.18 + 1.5 * lamp) * (1.0 - 0.5 * mark);
-  else emit = hue * (0.05 + 2.5 * lamp * (0.08 + 0.92 * face_ * face_ * face_)) * (1.0 - 0.62 * mark) * (0.72 + 0.55 * grain) * (1.0 - 0.45 * smoothstep(0.55, 1.0, x));
-  emit += deep * 0.16 * smoothstep(0.55, 1.0, t);
+  if (back) emit = mix(deep, warm, 0.35 * lamp) * (0.16 + 2.6 * lamp) * (1.0 - 0.5 * mark);
+  else emit = hue * (0.03 + 4.2 * lamp * (0.05 + 0.92 * face_ * face_ * face_)) * (1.0 - 0.62 * mark) * (0.72 + 0.55 * grain) * (1.0 - 0.45 * smoothstep(0.55, 1.0, x));
+  emit += deep * 0.07 * smoothstep(0.55, 1.0, t);
   emit += vCol * 0.30 * smoothstep(0.90, 1.0, x) * smoothstep(0.35, 0.95, t);       // a lit hem
   float own = step(vLit.y, 0.8);                                     // the meadow's own are paler and dimmer, so they need more
   alb *= 1.0 + 0.5 * own;
   emit *= (1.0 + 0.9 * own) * beat * vM.y;
-  emit += own * vec3(1.0, 0.50, 0.17) * lamp * (0.15 + 0.85 * face_ * face_) * (1.0 - 0.5 * mark) * 5.0 * beat * vM.y;       // and keep a warm coal lit inside
-  emit /= 1.0 + 0.40 * max(emit.r, max(emit.g, emit.b));               // at its brightest it keeps its colour
+  emit += own * vec3(1.0, 0.50, 0.17) * lamp * lamp * face_ * face_ * (1.0 - 0.6 * mark) * 6.5 * beat * vM.y;       // and keep a warm coal lit inside
+  emit /= 1.0 + 0.14 * max(emit.r, max(emit.g, emit.b));               // at its brightest it keeps its colour
 }`,
 };

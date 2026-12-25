@@ -9,11 +9,11 @@ void main() {
   vec2 q = gl_PointCoord * 2.0 - 1.0; float r = dot(q, q);
   if (r > 1.0) discard;
   float core = exp(-r * 22.0), halo = (1.0 - r) * (1.0 - r);
-  o = vec4(vC.rgb * (core * 2.6 + halo * vSoft) * vC.a, 1.0);
+  o = vec4(vC.rgb * (core * 3.6 + halo * vSoft * 1.45) * vC.a, 1.0);
 }`;
 const additive = { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor };
 
-export const POLLEN = 0, SEED = 1;
+export const POLLEN = 0, SEED = 1, RISE = 2, SPROUT = 3, FLARE = 4;
 
 export function createSparks(shared, { max = 8192, flies = 170, rng }) {
   const px = { value: 1080 };
@@ -39,7 +39,20 @@ void main() {
     float s = (1.0 - exp(-2.2 * t)) / 2.2;
     p += aVel.xyz * s; p.y -= 0.30 * t * t * 0.5;
     p.xz += windAt(p).xy * t * 0.35;
-    a = min(1.0, t * 14.0) * (1.0 - k) * (0.65 + 0.35 * sin(t * 19.0 + ph));
+    a = min(1.0, t * 14.0) * (1.0 - k) * (0.65 + 0.35 * sin(t * 7.0 + ph));
+  } else if (aKind.x > 3.5) {     // a plant arrives: one soft bloom of light round it, there at once and slow to go
+    a = min(1.0, t * 9.0) * sq(1.0 - k); size *= 0.75 + 0.5 * k; vSoft = 0.30;
+  } else if (aKind.x > 2.5) {     // and motes of its colour wind up round it from the grass (aVel: how wide, how high)
+    float e = 1.0 - sq(1.0 - k), turn = ph + t * (1.5 + 0.7 * fract(ph * 3.7));
+    p += vec3(cos(turn), 0.0, sin(turn)) * aVel.x * (1.0 - 0.45 * e + 0.5 * k * k);
+    p.y += aVel.y * e;
+    a = smoothstep(0.0, 0.08, k) * smoothstep(1.0, 0.45, k) * (0.62 + 0.38 * sin(t * 5.0 + ph * 5.0)); vSoft = 0.30;
+  } else if (aKind.x > 1.5) {     // the end of a song: up off the meadow, gathering into one river that bends towards the moon
+    float e = k * k * (3.0 - 2.0 * k), lane = (aKind.y - 0.5) * (1.0 + 3.0 * e) + 0.6 * sin(k * 7.0 + ph * 3.0);
+    vec3 mid = vec3(-1.5 + lane * 1.4, 4.4 + 1.4 * sin(ph * 5.0), -11.0 + lane), end = uEye + normalize(uMoonDir) * 58.0 + vec3(lane * 1.6, lane * 0.9, 0.0);
+    p = mix(mix(p, mid, e), mix(mid, end, e), e);
+    p.x += sin(t * 1.3 + ph * 2.0) * 0.25 * k; p.y += cos(t * 1.1 + ph * 4.0) * 0.18 * k;
+    a = smoothstep(0.0, 0.05, k) * smoothstep(1.0, 0.80, k) * (0.65 + 0.35 * sin(t * 3.0 + ph * 7.0)); size *= 1.0 + 2.6 * e;
   } else {                       // a seed: drifts up and away, turning
     p += aVel.xyz * t; p.x += sin(t * 1.5 + ph) * 0.10 * t * 0.5; p.z += cos(t * 1.2 + ph) * 0.07 * t * 0.5;
     p.xz += windAt(p).xy * t * 0.22;
@@ -48,7 +61,7 @@ void main() {
   vec4 v = viewMatrix * vec4(p, 1.0);
   gl_Position = projectionMatrix * v;
   float s = size * uPxH * projectionMatrix[1][1] / max(-v.z, 0.4);
-  gl_PointSize = clamp(s, 2.0, 160.0);
+  gl_PointSize = clamp(s, 2.0, aKind.x > 3.5 ? 420.0 : 160.0);
   vC = vec4(aCol.rgb, a * min(1.0, s * s / 4.0));
 }`,
     fragmentShader: 'precision highp float;' + FRAG,
@@ -71,10 +84,10 @@ void main() {
     vertexShader: GLSL + /* glsl */`
 in vec4 aR; uniform float uPxH, uMany, uKick; out vec4 vC; out float vSoft;
 void main() {
-  float t = uTime * (0.35 + 0.5 * aR.x) + aR.y * 90.0;
+  float t = uTime * (0.20 + 0.28 * aR.x) + aR.y * 90.0;
   vec3 p = position + vec3(sin(t * 0.7) * 0.7 + sin(t * 1.9 + 2.0) * 0.22, sin(t * 0.9 + aR.z * 7.0) * 0.20 + sin(t * 2.3) * 0.06, cos(t * 0.6 + 1.0) * 0.6);
   p.xz += windAt(p).xy * 0.35;
-  float blink = pow(max(0.0, sin(uTime * (0.55 + aR.x * 0.9) + aR.z * 40.0)), 3.0);
+  float blink = pow(max(0.0, sin(uTime * (0.35 + aR.x * 0.55) + aR.z * 40.0)), 3.0);
   float on = smoothstep(uMany + 0.05, uMany - 0.05, aR.w);
   vec4 v = viewMatrix * vec4(p, 1.0);
   gl_Position = projectionMatrix * v;

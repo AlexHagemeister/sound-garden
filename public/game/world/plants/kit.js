@@ -39,9 +39,12 @@ in vec4 iPos;     // foot, turn
 in vec4 iCol;     // colour, seed
 in vec4 iA;       // height, age in seconds, how much of it is left (1 to 0), flash
 in vec4 iB;       // the kind's own numbers
-out vec3 vP, vN, vCol; out vec2 vUv; out vec4 vM; out vec2 vLit;   // vLit: how alight it is, how pale; vM: material, glow, how thin it is, shade
+centroid out vec3 vP, vN; out vec3 vCol; centroid out vec2 vUv; out vec4 vM; out vec2 vLit;   // vLit: how alight it is, how pale; vM: material, glow, how thin it is, shade
 #define PART(n) (abs(aP.x - float(n)) < 0.5)
+uniform float uPxAt;
 float seed, H, age;
+float px() { return uPxAt * distance(uEye, iPos.xyz); }      // a pixel's width out here
+vec3 nz(vec3 a) { return a / max(length(a), 1e-6); }
 float rnd(float n) { return hash1(seed * 57.0 + n * 3.7); }
 float ease(float t) { t = sat(t); return 1.0 - pow(1.0 - t, 3.0); }
 float pop(float t) { t = sat(t) - 1.0; return t * t * (2.7 * t + 1.7) + 1.0; }      // grows a touch past its size and settles
@@ -87,22 +90,24 @@ void main() {
   vec3 p = turn * q.p, n = turn * q.n;
   float reach = max(H, 0.12), up = max(p.y, 0.0) / reach;
   vec2 w = windAt(iPos.xyz) * 0.34 + pushAt(iPos.xyz) * 0.30;
-  w += 0.018 * vec2(sin(uTime * 0.9 + seed * 40.0), cos(uTime * 0.7 + seed * 23.0));
+  w += 0.018 * vec2(sin(uTime * 0.42 + seed * 40.0), cos(uTime * 0.33 + seed * 23.0));
   w *= SWAY;
   p.xz += w * up * up * reach;
   p.y -= dot(w, w) * up * up * reach * 0.4;
   vP = p + iPos.xyz; vN = n;
   // Just played, a plant blazes; in a few seconds it settles to embers. The meadow's own only glimmer.
-  float lit = mix(0.40 + 0.75 * exp(-age * 0.42), 0.20 + 0.55 * exp(-age * 0.6), wild) + 0.85 * iA.w;
-  vM.y *= gone * lit; vLit = vec2(lit, mix(1.0, 0.62, wild));
+  float lit = mix(0.30 + 2.4 * exp(-age * 0.50), (0.24 + 0.55 * exp(-age * 0.6)) * (1.0 - 0.45 * uCrowd), wild) + 0.85 * iA.w;
+  vM.y *= gone * lit * mix(1.45, 0.95, wild);      // a dark night, and light belongs to what people play
+  vLit = vec2(lit, mix(1.0, 0.70 - 0.28 * uCrowd, wild));
   gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0);
 }`;
 export const FRAG = GLSL + /* glsl */`
-in vec3 vP, vN, vCol; in vec2 vUv; in vec4 vM; in vec2 vLit; out vec4 o;
+centroid in vec3 vP, vN; in vec3 vCol; centroid in vec2 vUv; in vec4 vM; in vec2 vLit; out vec4 o;
 uniform float uDim;
 SURFACE
 void main() {
   vec3 v = normalize(uEye - vP), n = normalize(vN);
+  float fine = exp(-2.2 * length(fwidth(n)));             // near 0 on a thing so thin that one pixel holds its whole roundness
   bool back = dot(n, v) < 0.0;
   if (back) n = -n;
   vec3 alb = vec3(0.0), emit = vec3(0.0); float thin = vM.z, gloss = 0.25;
@@ -115,17 +120,22 @@ void main() {
   float through = pow(sat(dot(-n, uMoonDir) * 0.6 + 0.4), 2.0) * thin * (0.7 + 1.5 * pow(sat(dot(-v, uMoonDir)), 4.0));
   vec3 h = normalize(v + uMoonDir);
   float spec = pow(sat(dot(n, h)), 34.0) * gloss;
-  float rim = pow(1.0 - sat(dot(n, v)), 2.6) * sat(dot(n, uMoonDir) * 0.9 + 0.55);
+  // the moon stands behind the meadow, so it draws one cool edge: along the side of a thing that is nearest to it
+  vec3 side = uMoonDir - v * dot(uMoonDir, v); side /= max(length(side), 1e-3);
+  float edge = 1.0 - sat(dot(n, v)), rim = edge * edge * edge * smoothstep(-0.05, 0.85, dot(n, side));
   float occ = vM.w;
   vec3 c = alb * MOONLIGHT * (moon * 1.25 + through * 1.9) * shade * occ;
   c += alb * vec3(0.10, 0.17, 0.32) * (0.50 + 0.50 * n.y) * occ;
   c += (alb + 0.02) * g.rgb * 1.5 * exp(-max(vP.y, 0.0) * 1.7) * (0.55 - 0.45 * n.y);        // light coming up off the grass
-  c += MOONLIGHT * (spec * 0.55 + rim * 0.34 * (0.5 + gloss)) * shade * occ;
+  c += MOONLIGHT * min(spec * 0.55 + rim * 0.95 * (0.30 + gloss), 0.6) * fine * shade * occ;
   c += emit;
   c += uWaveCol * washAt(vP) * 0.16 * (alb * 2.0 + 0.12);
   o = vec4(haze(c * uDim, vP), 1.0);
 }`;
 export const LEAFY = /* glsl */`
+// A darker shade of the player's colour. Darkened alone, a pale colour turns harsh, so it keeps a little grey light too;
+// and amber leans to orange as it darkens, or it would go olive.
+vec3 shadeOf(vec3 c) { float grey = dot(c, vec3(0.30, 0.55, 0.15)); c.g *= 1.0 - 0.16 * sat(c.r - c.b); return c * 0.84 + 0.13 * grey * vec3(1.0, 0.92, 0.95); }
 vec3 green(float t) { return mix(vec3(0.010, 0.040, 0.022), mix(vec3(0.045, 0.125, 0.062), vCol, 0.08), t); }
 void leafSurface(inout vec3 alb, inout float thin, inout float gloss, inout vec3 n) {
   float x = abs(vUv.x * 2.0 - 1.0);

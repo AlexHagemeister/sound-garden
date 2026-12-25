@@ -17,8 +17,7 @@ export default {
   },
   sway: 1.0,
   vert: /* glsl */`
-out float vWhich;
-float px() { return 2.0 * distance(uEye, iPos.xyz) / (projectionMatrix[1][1] * 1080.0); }      // a pixel's width out here
+flat out float vWhich;
 // Stems share a stalk to begin with, then part and arch outwards.
 vec3 spray(float k, float t) {
   float a = k * 2.39996 + rnd(2.0) * 6.0, far = (k < 0.5 ? 0.10 : 0.38 + 0.42 * rnd(4.0 + k)) * H, up = H * (k < 0.5 ? 1.12 : 0.66 + 0.42 * rnd(8.0 + k));
@@ -59,10 +58,7 @@ void form(inout Pt q) {
 }`,
   frag: LEAFY + /* glsl */`
 uniform float uBeat;
-in float vWhich;
-// A darker shade of the player's colour. Darkened alone, a pale colour turns harsh, so it keeps a little grey light too;
-// and amber leans to orange as it darkens, or it would go olive.
-vec3 shadeOf(vec3 c) { float grey = dot(c, vec3(0.30, 0.55, 0.15)); c.g *= 1.0 - 0.16 * sat(c.r - c.b); return c * 0.84 + 0.13 * grey * vec3(1.0, 0.92, 0.95); }
+flat in float vWhich;
 void surface(inout vec3 alb, inout vec3 emit, inout float thin, inout float gloss, inout vec3 n, vec3 v, bool back) {
   float beat = 0.75 + 0.8 * uBeat;
   vec3 deep = shadeOf(vCol);
@@ -73,10 +69,10 @@ void surface(inout vec3 alb, inout vec3 emit, inout float thin, inout float glos
   float x = abs(vUv.x * 2.0 - 1.0), t = vUv.y, tone = hash1(vWhich + 3.3);
   float soft = sat(1.4 - fwidth(vUv.x) * 8.0);
   float rib = smoothstep(0.16, 0.0, x), veins = smoothstep(0.6, 1.0, cos((x * 2.2 - t * 2.6) * 2.0 * PI)) * soft;
-  alb = deep * mix(0.35, 0.80, smoothstep(0.1, 0.8, t)) * (0.8 + 0.3 * tone) * (1.0 - 0.25 * veins);
+  alb = deep * mix(0.20, 0.50, smoothstep(0.1, 0.8, t)) * (0.8 + 0.3 * tone) * (1.0 - 0.25 * veins);
   thin = 0.45; gloss = 0.30;
   // the heart's light spills along the keel and fades out before the edge
-  emit = deep * (0.16 + (2.8 * exp(-t * 3.2) + 0.9 * rib * (1.0 - t)) * (1.0 - 0.5 * x) + 0.12 * veins) * (back ? 0.5 : 1.0) * beat * vM.y;
+  emit = deep * (0.10 + (4.2 * exp(-t * 3.4) + 1.2 * rib * (1.0 - t)) * (1.0 - 0.5 * x) + 0.12 * veins) * (back ? 0.5 : 1.0) * beat * vM.y;
   float own = step(vLit.y, 0.8);                                     // the meadow's own are paler and dimmer, so they need more
   alb *= 1.0 + 1.3 * own; emit *= 1.0 + 0.9 * own;
 }`,

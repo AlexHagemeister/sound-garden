@@ -1,7 +1,9 @@
 // Does the picture ever make the music late? Plays a full pretend room through a song change, the heaviest
 // moment there is, and reports the frames and how much time every sound had in hand when it was scheduled.
 //   npm run frame-timing            (run it alone: anything else drawing on this machine spoils the numbers)
+//   CROWD=20 npm run frame-timing   (adds twenty players, each tapping six times a second)
 //   QUERY='demo&quality=low' SECONDS=30 SIZE=2560x1440 DPR=2 npm run frame-timing
+// The full size is held (quality=high): left to itself, a slow picture is drawn smaller, and that would hide it.
 // Exits 1 if a sound was scheduled after its time, or if nothing was drawn.
 import { chromium } from 'playwright';
 import { startServer } from './test-server.mjs';
@@ -12,7 +14,7 @@ const browser = await chromium.launch({ channel: 'chrome', headless: !process.en
 const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: Number(process.env.DPR ?? 1) });
 page.on('pageerror', e => console.log('page error:', e.message));
 page.on('console', m => { if (['error', 'warning'].includes(m.type())) console.log(m.text().slice(0, 600)); });
-await page.goto(`${process.env.URL ?? own.url}/?${process.env.QUERY ?? 'demo&seed=3&clear=1&progressions=lament&tempos=140'}`);
+await page.goto(`${process.env.URL ?? own.url}/?${process.env.QUERY ?? 'demo&seed=3&clear=1&progressions=lament&tempos=140'}${/quality=/.test(process.env.QUERY ?? '') || process.env.ARGS ? '' : '&quality=high'}`);
 const game = page.frames().find(f => f.url().includes('/game/index.html'));
 await page.mouse.click(width / 2, height / 2);
 await game.waitForFunction(() => window.__sg?.view ? window.__sg.view.ready : window.__sg, null, { timeout: 60000 });
@@ -44,6 +46,15 @@ await game.evaluate(() => {
     if (open[0] && gl.getQueryParameter(open[0], gl.QUERY_RESULT_AVAILABLE)) T.gpu.push(gl.getQueryParameter(open.shift(), gl.QUERY_RESULT) / 1e6);
   };
 });
+await game.evaluate(crowd => {
+  const { band, garden } = window.__sg, kinds = ['bells', 'pluck', 'drums', 'bass', 'choir', 'arp', 'pads'];
+  for (let i = 0; i < crowd; i++) {
+    const p = { id: `crowd-${i}`, name: `Guest ${i}`, color: `hsl(${i * 47 % 360}, 90%, 65%)`, index: i + 8 }, inst = kinds[i % kinds.length];
+    band.addPlayer(p, inst); garden.addPlayer(p, inst);
+    let down = false;                              // held instruments press and let go; the rest tap
+    setInterval(() => ['choir', 'arp', 'pads'].includes(inst) ? band.xy(p.id, inst, (down = !down) ? 's' : 'e', Math.random(), Math.random()) : band.tap(p.id, inst, Math.floor(Math.random() * 8)), 160 + i);
+  }
+}, Number(process.env.CROWD ?? 0));
 await page.waitForTimeout(seconds * 1000);
 const r = await game.evaluate(() => { const v = window.__sg.view; return { ...window.__T, frames3d: v?.frames ?? 0, card: v?.card, mode: v?.mode, size: v?.size, calls: v?.renderer.info.render.calls, tris: v?.renderer.info.render.triangles, stats: window.__sg.garden.stats }; });
 // The card slows its clock when it has time to spare, so the time it takes over one frame says little. Drawn as

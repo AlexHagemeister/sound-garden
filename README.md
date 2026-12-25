@@ -151,8 +151,8 @@ Changes from the original:
   covers the ground, taller grass grows in clumps with a dark fringe along the bottom, the
   moon lights the ground beneath it, and each plant has a small soft shadow at its foot. The
   glow along the horizon, which never showed in the original, now does.
-- Wind and note light, in `game/garden.js`. Every 17 seconds or so a gust crosses the meadow,
-  bending grass and plants and carrying pollen (`?wind=<0 to 2>`, read in `game/main.js`), and
+- Wind and note light, in `game/garden.js`. Every half minute or so a slow swell of air crosses the meadow,
+  leaning grass and plants a little and carrying pollen (`?wind=<0 to 2>`, read in `game/main.js`), and
   old meadow plants now sway too. A note's colour lights the ground and grass where it lands.
 - The song cycle (new `game/song.js`). The original
   plays one 8-chord loop in D minor at 90 bpm forever. Now each new song
@@ -184,6 +184,8 @@ Changes from the original:
   above are replaced by a lit scene of the same things. `game/main.js` adds the canvas it draws on and
   `?quality=high|low`, and `game/index.html` says where three.js is. A note's light flies on from its plant to
   the aurora or the old tree, a chord change rolls over the land, and a song ends with the meadow going up as
-  light. The words are drawn by the new `game/words.js`.
+  light. A new plant takes the roomiest of a few places near its player's patch, and a lane of open grass is left
+  down to the lake. It arrives in a bloom of light with motes of its colour winding up round it, and someone's first
+  plant, or the first after a pause, carries their name for a moment. The words are drawn by the new `game/words.js`.
 - It runs until you stop it, with no 90-second timer. The sky still warms from
   night to pre-dawn over the first 90 seconds, then stays.

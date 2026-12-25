@@ -50,18 +50,38 @@ export function createLand(shared, { rows = 230, cols = 240 } = {}) {
     vertexShader: /* glsl */`out vec3 vP, vN; void main() { vP = position; vN = normal; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`,
     fragmentShader: GLSL + /* glsl */`
 in vec3 vP, vN; out vec4 o;
+// how high the rock stands out at a place on a far slope: great ribs, broken into smaller ones
+float crag(vec2 q) {
+  vec2 w = (texture(uNoise, q * 0.0043 + 0.37).rg - 0.5) * 26.0;            // bends the ribs, so none runs straight
+  float a = texture(uNoise, (q + w) * vec2(0.0070, 0.0021)).r, b = texture(uNoise, (q + w * 0.6) * vec2(0.0170, 0.0062)).g, c = texture(uNoise, (q + w * 0.4) * vec2(0.047, 0.021)).b;
+  float ra = 1.0 - abs(2.0 * a - 1.0), rb = 1.0 - abs(2.0 * b - 1.0), rc = 1.0 - abs(2.0 * c - 1.0);
+  return ra * ra * 1.3 + ra * rb * 0.55 + rb * rc * 0.13;
+}
 void main() {
   float d = length(vP - uEye);
   vec3 n = normalize(vN);
-  float a = texture(uNoise, vP.xz * 0.035).r, b = texture(uNoise, vP.xz * 0.37).g, c2 = texture(uNoise, vP.xz * 0.0071 + 0.3).b;
+  float far = smoothstep(205.0, 260.0, d), rock = 0.0;
+  if (far > 0.0) {
+    vec2 q = vec2(vP.x + vP.y * 0.35, vP.y * 1.25 - vP.z * 0.55);          // along the slope and up it: these faces all look our way
+    float e = 1.8;
+    rock = crag(q);
+    float gx = (crag(q + vec2(e, 0.0)) - rock) / e, gy = (crag(q + vec2(0.0, e)) - rock) / e;
+    n = normalize(n - far * 9.0 * (gx * vec3(1.0, 0.0, 0.0) + gy * vec3(0.0, 0.75, -0.45)));
+  }
+  float wood = smoothstep(46.0, 80.0, d) * (1.0 - far);            // treetops, too far off to be trees
+  vec2 turned = mat2(0.80, 0.60, -0.60, 0.80) * vP.xz;              // small patterns repeat, and from far off that reads as cloth: larger ones, set askew
+  float a = texture(uNoise, vP.xz * 0.035).r, b = mix(texture(uNoise, vP.xz * 0.37).g, texture(uNoise, turned * 0.053).g, smoothstep(24.0, 60.0, d)), c2 = texture(uNoise, vP.xz * 0.0071 + 0.3).b;
   n = normalize(n + vec3(b - 0.5, 0.0, a - 0.5) * 0.5);
   vec3 alb = mix(vec3(0.010, 0.026, 0.017), vec3(0.030, 0.056, 0.034), a) * (0.6 + 0.7 * b);
   alb = mix(alb, vec3(0.012, 0.026, 0.024) * (0.6 + c2), smoothstep(40.0, 90.0, d));       // woods on the hills
-  alb = mix(alb, vec3(0.055, 0.066, 0.085), smoothstep(260.0, 330.0, d) * smoothstep(0.55, 0.85, n.y + 0.4 * b));   // bare rock and snow far off
+  float tops = texture(uNoise, turned * vec2(0.047, 0.031)).b * 0.55 + texture(uNoise, vP.xz * vec2(0.021, 0.013) + 0.6).a * 0.45;
+  alb *= mix(1.0, 0.25 + 1.7 * smoothstep(0.35, 0.75, tops), wood);
+  float snow = smoothstep(0.42, 0.86, n.y + 0.30 * (rock - 0.8)) * smoothstep(16.0, 52.0, vP.y + 14.0 * a);
+  alb = mix(alb, mix(vec3(0.024, 0.031, 0.044), vec3(0.082, 0.100, 0.130), snow), far);      // bare rock, and snow where it can lie
   vec4 glow = glowAt(vP);
   float moon = pow(sat(dot(n, uMoonDir) * 0.6 + 0.4), 2.0);
   float graze = pow(1.0 - sat(dot(n, normalize(uEye - vP))), 3.0);
-  vec3 col = alb * (MOONLIGHT * (moon * 1.5 + graze * 0.9) * (1.0 - 0.75 * glow.a) + vec3(0.12, 0.20, 0.36) * (0.4 + 0.6 * n.y));
+  vec3 col = alb * (MOONLIGHT * (moon * 1.5 + graze * mix(0.9, 1.5, smoothstep(40.0, 90.0, d))) * (1.0 - 0.75 * glow.a) + vec3(0.12, 0.20, 0.36) * (0.4 + 0.6 * n.y));
   float under = smoothstep(26.0, 14.0, d);                 // the soil under the grass is all but black
   col *= 1.0 - 0.72 * under;
   col += alb * glow.rgb * mix(5.0, 1.6, under);
@@ -88,7 +108,7 @@ in vec3 vP; out vec4 o; uniform sampler2D uAurora; uniform vec2 uSize; uniform f
 void main() {
   vec3 v = normalize(vP - uEye);
   vec2 q = vP.xz * vec2(0.055, 0.16);
-  float a = texture(uNoise, q + vec2(uTime * 0.012, uTime * 0.021)).g - 0.5, b = texture(uNoise, q * 2.7 - vec2(uTime * 0.018, uTime * 0.03)).a - 0.5;
+  float a = texture(uNoise, q + vec2(uTime * 0.006, uTime * 0.0105)).g - 0.5, b = texture(uNoise, q * 2.7 - vec2(uTime * 0.009, uTime * 0.015)).a - 0.5;
   float calm = smoothstep(0.35, 0.65, texture(uNoise, vP.xz * vec2(0.006, 0.018) + uTime * 0.0013).r);      // cat's paws: here ruffled, there glassy
   vec3 n = normalize(vec3((a + b) * 0.05, 1.0, (a - b) * 0.10) * vec3(0.4 + calm, 1.0, 0.4 + calm));
   vec3 r = reflect(v, n); r.y = abs(r.y);
@@ -150,7 +170,7 @@ void main() {
 void main() {
   vec3 n = normalize(vec3(vL.x, 0.12, vL.z) + 1e-4);
   float rim = pow(sat(dot(n, normalize(vec3(uMoonDir.x, 0.0, uMoonDir.z)))), 2.0);
-  vec3 c = vec3(0.0045, 0.0105, 0.0125) * (0.5 + vL.y) + MOONLIGHT * vec3(0.020, 0.034, 0.036) * rim * (0.3 + vL.y);
+  vec3 c = vec3(0.0045, 0.0105, 0.0125) * (0.5 + vL.y) + MOONLIGHT * vec3(0.050, 0.075, 0.085) * rim * (0.2 + 1.1 * vL.y);
   o = vec4(haze(c, vP), 1.0);
 }`,
   });
@@ -162,7 +182,7 @@ void main() {
 
 /** Banks of mist lying between the hills, sliding slowly by. */
 export function createBanks(shared) {
-  const banks = [[-36, -3.4, -62, 100, 5.5], [-60, -2.6, -104, 170, 9], [72, -1.4, -178, 260, 4], [-30, -1, -182, 380, 17], [60, 3, -250, 560, 26]];
+  const banks = [[-42, -3.0, -56, 74, 4.4], [-52, -1.6, -78, 104, 5.0], [-60, -0.6, -104, 190, 9], [-20, 2.2, -138, 240, 9], [72, -1.4, -178, 260, 4], [-30, -1, -182, 380, 17], [60, 3, -250, 560, 26]];
   const g = new THREE.InstancedBufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0]), 3));
   g.setIndex([0, 1, 2, 0, 2, 3]);
@@ -177,12 +197,14 @@ export function createBanks(shared) {
     fragmentShader: GLSL + /* glsl */`in vec3 vP; in vec2 vQ; out vec4 o;
 void main() {
   float s = 1.0 / -vP.z;
-  vec2 q = vec2(vP.x * s * 0.45 + uTime * 0.0011 * (1.0 + 60.0 * s) + vP.z * 0.13, vP.y * s * 1.9);
+  vec2 q = vec2(vP.x * s * 0.45 + uTime * 0.0006 * (1.0 + 60.0 * s) + vP.z * 0.13, vP.y * s * 1.9);
   float n = texture(uNoise, q).r * 0.62 + texture(uNoise, q * vec2(2.7, 2.2) + 0.3).g * 0.38;
-  float a = smoothstep(0.30, 0.80, n + 0.20 * (1.0 - vQ.y) - 0.10) * smoothstep(1.0, -0.35, vQ.y) * smoothstep(-1.0, -0.6, vQ.y) * smoothstep(1.0, 0.65, abs(vQ.x)) * 0.62;
+  float torn = texture(uNoise, vec2(q.x * 0.8 + 0.6, vP.z * 0.031)).b * 1.5 + texture(uNoise, vec2(q.x * 3.1, 0.2 + vP.z * 0.017)).r * 0.55;      // how high it reaches here
+  float hi = vQ.y + 1.35 - torn;
+  float a = smoothstep(0.30, 0.80, n + 0.20 * (1.0 - vQ.y) - 0.10) * smoothstep(1.0, -0.45, hi) * smoothstep(1.0, 0.7, vQ.y) * smoothstep(-1.0, -0.6, vQ.y) * smoothstep(1.0, 0.65, abs(vQ.x)) * 0.74;
   vec3 d = normalize(vP - uEye); d.y = max(d.y, 0.015);
   float m = max(dot(d, uMoonDir), 0.0);
-  vec3 c = air(d) * 1.35 + vec3(0.10, 0.15, 0.23) * pow(m, 9.0) + uWaveCol * washAt(vP) * 0.2;
+  vec3 c = air(d) * 1.50 + vec3(0.012, 0.022, 0.042) + vec3(0.13, 0.19, 0.29) * pow(m, 7.0) + uWaveCol * washAt(vP) * 0.2;
   o = vec4(c * a, a);
 }`,
   });
@@ -231,7 +253,7 @@ export function createOldTree(shared, { rng, leaves = 8000 }) {
   g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(nn), 3));
   g.setIndex(ix);
   const uFoot = { value: foot };
-  const sway = /* glsl */`vec3 lean(vec3 p) { vec2 w = windAt(uFoot + p * 0.3); float k = p.y * p.y; p.xz += w * k * 0.0050 + vec2(sin(uTime * 0.7 + p.x), cos(uTime * 0.6 + p.z)) * k * 0.0006; return p; }`;
+  const sway = /* glsl */`vec3 lean(vec3 p) { vec2 w = windAt(uFoot + p * 0.3); float k = p.y * p.y; p.xz += w * k * 0.0050 + vec2(sin(uTime * 0.38 + p.x), cos(uTime * 0.31 + p.z)) * k * 0.0006; return p; }`;
   const bark = new THREE.ShaderMaterial({
     glslVersion: THREE.GLSL3, side: THREE.DoubleSide, uniforms: { ...shared, uFoot },
     vertexShader: GLSL + `uniform vec3 uFoot; out vec3 vP, vN, vL; ${sway} void main() { vL = position; vP = uFoot + lean(position); vN = normal; gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0); }`,
@@ -250,41 +272,51 @@ void main() {
   const lg = new THREE.InstancedBufferGeometry();
   lg.setAttribute('position', new THREE.BufferAttribute(new Float32Array([0, 0, 0, 0.27, 0.28, 0.07, 0.30, 0.58, 0.06, 0, 1, -0.10, -0.30, 0.58, 0.06, -0.27, 0.28, 0.07, 0, 0.45, -0.02]), 3));
   lg.setIndex([6, 0, 1, 6, 1, 2, 6, 2, 3, 6, 3, 4, 6, 4, 5, 6, 5, 0]);      // a small leaf, folded along its middle
-  const at = new Float32Array(leaves * 4), way = new Float32Array(leaves * 4);
+  const at = new Float32Array(leaves * 4), way = new Float32Array(leaves * 4), out = new Float32Array(leaves * 4);
+  // leaves grow in clumps, each round and lit as one: gather the twigs by where they are
+  const CLUMP = 0.95, clumps = new Map(), key = t => [t.x, t.y * 1.25, t.z].map(v => Math.round(v / CLUMP)).join();
+  for (const t of tips) { const k = key(t); if (!clumps.has(k)) clumps.set(k, { n: 0, c: V(0, 0, 0), slot: clumps.size % EMBERS }); const c = clumps.get(k); c.n++; c.c.add(t); }
+  const crown = V(0, 0, 0); for (const t of tips) crown.addScaledVector(t, 1 / tips.length);
+  for (const c of clumps.values()) c.c.divideScalar(c.n);
   for (let i = 0; i < leaves; i++) {
     const t = tips[Math.floor(rng() * tips.length)], r = 0.24 * rng();
     const a = rng() * 6.283, b = rng() * 2 - 1;
     at.set([t.x + Math.cos(a) * r, t.y + b * r * 0.8, t.z + Math.sin(a) * r, 0.050 + 0.050 * rng()], i * 4);
     way.set([rng() * 6.283, (rng() - 0.65) * 2.2, rng(), rng()], i * 4);
+    const c = clumps.get(key(t)), n = V(at[i * 4], at[i * 4 + 1], at[i * 4 + 2]).sub(c.c).multiplyScalar(1.5).addScaledVector(V(at[i * 4], at[i * 4 + 1], at[i * 4 + 2]).sub(crown), 0.35);
+    out.set([n.x, n.y + 0.05, n.z, c.slot], i * 4);
   }
   lg.setAttribute('iAt', new THREE.InstancedBufferAttribute(at, 4));
   lg.setAttribute('iWay', new THREE.InstancedBufferAttribute(way, 4));
+  lg.setAttribute('iOut', new THREE.InstancedBufferAttribute(out, 4));     // which way is out of its clump, and which note lights it
   lg.instanceCount = leaves;
   const leaf = new THREE.ShaderMaterial({
     glslVersion: THREE.GLSL3, side: THREE.DoubleSide,
     uniforms: { ...shared, uFoot, uEmber: { value: Array.from({ length: EMBERS }, () => new THREE.Vector4(0, 0, 0, -1e6)) }, uKeep: { value: 1 } },
-    vertexShader: GLSL + /* glsl */`uniform vec3 uFoot; in vec4 iAt, iWay; out vec3 vP, vN; out vec3 vK; out vec3 vLit;
+    vertexShader: GLSL + /* glsl */`uniform vec3 uFoot; in vec4 iAt, iWay, iOut; out vec4 vOut; out vec3 vP, vN; out vec3 vK; out vec3 vLit;
 uniform vec4 uEmber[${EMBERS}]; uniform float uKeep; ${sway}
 void main() {
   vec3 p0 = lean(iAt.xyz); vec2 w = windAt(uFoot + iAt.xyz);
-  float a = iWay.x, b = iWay.y + sin(uTime * (2.0 + 3.0 * iWay.z) + iWay.w * 40.0) * (0.12 + 0.6 * length(w));
+  float a = iWay.x, b = iWay.y + sin(uTime * (0.7 + 0.8 * iWay.z) + iWay.w * 40.0) * (0.09 + 0.35 * length(w));
   vec3 up = vec3(cos(a) * cos(b), sin(b), sin(a) * cos(b)), sd = normalize(vec3(-sin(a), 0.0, cos(a)) + 1e-4), n = cross(sd, up);
   vP = uFoot + p0 + (sd * position.x + up * position.y + n * position.z) * iAt.w; vN = n; vK = vec3(iWay.zw, position.y);
-  // a note that flew here lights a few leaves in its colour; they keep some of it for the rest of the song
-  vec4 e = uEmber[int(iWay.w * ${EMBERS}.0) % ${EMBERS}];
+  // a note that flew here lights a clump of leaves in its colour; they keep some of it for the rest of the song
+  vOut = vec4(normalize(iOut.xyz + 1e-4), smoothstep(0.05, 0.85, length(iOut.xyz)));
+  vec4 e = uEmber[int(iOut.w + 0.5)];
   float t = uTime - e.w - iWay.z * 0.35;
-  vLit = t > 0.0 ? e.rgb * (2.6 * exp(-t * 1.6) + (0.55 + 0.40 * uPulse) * exp(-t / 70.0) * uKeep) * smoothstep(0.0, 0.12, t) * (0.10 + 0.90 * sq(fract(iWay.z * 7.3))) : vec3(0.0);      // some leaves take much more of it than others
+  vLit = t > 0.0 ? e.rgb * (2.6 * exp(-t * 1.6) + (0.55 + 0.40 * uPulse) * exp(-t / 70.0) * uKeep) * smoothstep(0.0, 0.12, t) * (0.30 + 0.70 * sq(fract(iWay.z * 7.3))) : vec3(0.0);      // some leaves take much more of it than others
   gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0);
 }`,
-    fragmentShader: GLSL + /* glsl */`in vec3 vP, vN; in vec3 vK; in vec3 vLit; out vec4 o;
+    fragmentShader: GLSL + /* glsl */`in vec3 vP, vN; in vec4 vOut; in vec3 vK; in vec3 vLit; out vec4 o;
 void main() {
   vec3 n = normalize(vN), v = normalize(uEye - vP);
-  float side = abs(dot(n, uMoonDir));
+  float side = 0.35 * abs(dot(n, uMoonDir)) + 0.95 * sq(sat(dot(vOut.xyz, uMoonDir) * 0.62 + 0.38));      // a clump has a moonlit side and a dark one
+  float deep = 0.22 + 0.78 * vOut.w;                                    // and it is darker inside
   float through = pow(sat(dot(-v, uMoonDir)), 3.0);
   vec3 alb = mix(vec3(0.020, 0.052, 0.048), vec3(0.060, 0.085, 0.090), vK.x);
-  vec3 c = alb * MOONLIGHT * side * (0.6 + 2.6 * through) + alb * vec3(0.10, 0.17, 0.32);
+  vec3 c = (alb * MOONLIGHT * side * (0.8 + 2.6 * through) + alb * vec3(0.10, 0.17, 0.32) * (0.6 + 0.4 * vOut.y)) * deep;
   c += uWaveCol * washAt(vP) * 0.35 * (0.2 + vK.y);
-  c += vLit * (0.55 + 0.45 * vK.z);
+  c += vLit * (0.55 + 0.45 * vK.z) * deep;
   float spark = step(0.965, vK.y) * (0.5 + 0.5 * sin(uTime * (0.6 + vK.x) + vK.x * 60.0));
   c += vec3(0.35, 0.85, 0.80) * spark * (0.30 + 1.2 * uPulse * vK.x);           // a few of them glow
   o = vec4(haze(c, vP), 1.0);
@@ -293,6 +325,9 @@ void main() {
   const foliage = new THREE.Mesh(lg, leaf);
   for (const m of [wood, foliage]) { m.frustumCulled = false; m.renderOrder = 4; group.add(m); }
   // where its leaves are, for things that fly to them or fall from them
+  const boughs = [...clumps.values()].filter(c => c.n > 5);
+  /** A bough for a light to fly to: its middle goes in `out`, and its number (the uEmber that lights it) is returned. */
+  const bough = out => { const c = boughs[Math.floor(rng() * boughs.length)]; out.copy(c.c).add(foot); return c.slot; };
   const somewhere = out => { const t = tips[Math.floor(rng() * tips.length)]; return out.copy(t).add(foot); };
-  return { group, somewhere, uniforms: leaf.uniforms };
+  return { group, bough, somewhere, uniforms: leaf.uniforms };
 }

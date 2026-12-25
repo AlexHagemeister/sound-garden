@@ -27,12 +27,13 @@ const MEADOW = ['daisy', 'daisy', 'bell', 'bell', 'mushroom', 'fern', 'lily', 't
 // The band plays on while the screen is hidden. What was played then isn't grown when it's back: half an hour of it at
 // once would stall the music.
 const STALE = 2;                        // seconds
+const NAMED = 7;                        // seconds without a plant after which the next one shows its player's name
 const PLAYED = new Set(['note', 'drum', 'hold']);
 const WAVE = 1.8;                       // seconds the light takes to cross the meadow when the drums come back
 const MOON_X = 0.8;                     // where the moon hangs, across the screen (world/common.js puts it there)
-const GUST_EVERY = 17;                  // seconds between gusts of wind, give or take
-const GUST_CROSS = 5;                   // seconds one takes to cross the meadow
-const LIGHT = 1.1;                      // seconds a note's light stays on the grass
+const GUST_EVERY = 31;                  // seconds between gusts of wind, give or take
+const GUST_CROSS = 11;                  // seconds one takes to cross the meadow
+const LIGHT = 1.9;                      // seconds a note's light stays on the grass
 const MAX_OLD = 260;                    // old meadow plants kept; past that the oldest fold away. More than one song grows
 
 export function createGarden(c, { rng = Math.random, clearEvery = 300, wind = 1, view = null } = {}) {
@@ -59,12 +60,12 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, wind = 1,
   let rest = null;                      // { from, to } while a new song's drum loops rest (ring round the moon, sprouting meadow), then the wave
 
   // ---- geometry -------------------------------------------------------------
-  const homeOf = index => 0.1 + 0.8 * ((0.5 + index * 0.618034) % 1);
+  const homeOf = index => 0.09 + 0.77 * ((0.5 + index * 0.618034) % 1);
   const gauss = () => (rng() + rng() + rng() - 1.5) / 1.5;
 
   // ---- plants -------------------------------------------------------------------------
   const drifts = Array.from({ length: 6 }, (_, i) => ({ x: (i + 0.2 + 0.6 * rng()) / 6, z: 0.15 + 0.75 * rng(), wide: 0.05 + 0.06 * rng(), deep: 0.10 + 0.16 * rng() }));
-  function addPlant(type, { pid = null, color, x, z, pitch = 0.5, preGrown = false, at }) {
+  function addPlant(type, { pid = null, color, x, z, pitch = 0.5, preGrown = false, loop = false, at }) {
     const now = at ?? performance.now() / 1000;
     const p = {
       type, pid, color, x: clamp(x, 0.02, 0.98), z, pitch, seed: rng(), lean: (rng() - 0.5) * 1.6,
@@ -85,6 +86,9 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, wind = 1,
       p.leaves = []; p.growing = true; p.bloom = 0; p.tx = p.x; p.len = 0; p.grow = 0.01;
     }
     if (preGrown && type === 'vine') { p.growing = false; }
+    // someone's first plant, or the first after a pause, carries their name for a moment
+    const pl = pid != null ? players.get(pid) : null;
+    if (pl && !loop) { if (now - (pl.grewAt ?? -99) > NAMED) pl.tag = { p, at: now }; pl.grewAt = now; }
     // keep the list sorted far → near
     let i = plants.length;
     while (i > 0 && plants[i - 1].z > z) i--;
@@ -92,26 +96,41 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, wind = 1,
     return p;
   }
 
-  function spot(pid) {
+  /** Where the next plant goes: near its player's patch, `from` to `to` of the way towards us. */
+  function spot(pid, from = 0.10, to = 1) {
     const pl = pid != null ? players.get(pid) : null;
-    if (pl) pl.home = clamp(pl.home + (rng() - 0.5) * 0.012, 0.06, 0.94);   // patches wander, so the garden fills
-    if (!pl) return { ...wild(), color: MOON[Math.floor(rng() * MOON.length)] };
-    const x = pl.home + gauss() * 0.11;
-    const z = 0.12 + rng() * 0.88;
-    return { x, z, color: pl.color };
+    if (pl) pl.home = clamp(pl.home + (rng() - 0.5) * 0.012, 0.12, 0.86);   // patches wander, so the garden fills
+    if (!pl) return { ...(from > 0.10 ? roomy(() => ({ ...wander(), z: from + rng() * (to - from) })) : wild()), color: MOON[Math.floor(rng() * MOON.length)] };
+    from = Math.max(from, 0.36); to = Math.min(to, 0.93);                // near enough to see which one is yours, and not cut off by the edge
+    return { ...roomy(() => ({ x: clamp(pl.home + gauss() * 0.13, 0.09, 0.91), z: from + rng() * (to - from) })), color: pl.color };
+  }
+  // Of a few places, the one with the most room round it, so a crowd stays separate plants. A lane of open grass is
+  // left through the meadow, from the middle of the near edge to the lake, for the eye to walk down.
+  function roomy(pick) {
+    let best = null, most = -1;
+    for (let i = 0; i < 6; i++) {
+      const s = pick(), lane = 0.635 + 0.10 * (1 - s.z), wide = 0.035 + 0.030 * s.z, off = s.x - lane;
+      if (Math.abs(off) < wide) s.x = lane + (off < 0 ? -1 : 1) * (wide + 0.02 * rng());
+      s.x = clamp(s.x, 0.03, 0.97);
+      let room = 1;
+      for (const p of plants) room = Math.min(room, ((p.x - s.x) * 5) ** 2 + ((p.z - s.z) * 1.6) ** 2);
+      if (room > most) { most = room; best = s; }
+    }
+    return best;
   }
   // The meadow's own plants stand in drifts, with open grass between, and a stray here and there.
-  function wild() {
+  function wild() { return roomy(wander); }
+  function wander() {
     if (rng() < 0.18) return { x: 0.03 + rng() * 0.94, z: 0.1 + rng() * 0.9 };
     const d = drifts[Math.floor(rng() * drifts.length)];
     return { x: clamp(d.x + gauss() * d.wide, 0.03, 0.97), z: clamp(d.z + gauss() * d.deep, 0.05, 1) };
   }
 
   // ---- wind ------------------------------------------------------------------------------
-  // Now and then a gust crosses, one way or the other: things lean over as its front arrives, then rock back.
+  // Now and then a slow swell of air crosses, one way or the other: things lean a little, then come back.
   // The view works out how far each blade leans from when each gust set off.
   function gustAt(n) {
-    return { from: (n + 0.25 + 0.5 * speck(n * 3 + 1)) * GUST_EVERY, way: speck(n * 5 + 2) < 0.7 ? -1 : 1, force: (0.7 + 0.3 * speck(n * 7 + 3)) * wind };
+    return { from: (n + 0.25 + 0.5 * speck(n * 3 + 1)) * GUST_EVERY, way: speck(n * 5 + 2) < 0.7 ? -1 : 1, force: (0.20 + 0.12 * speck(n * 7 + 3)) * wind };
   }
   // ---- events from the band ------------------------------------------------------------
   // a new song: start fading FADE early, so the wipe lands on its first beat
@@ -141,7 +160,7 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, wind = 1,
         // a new mushroom now and then; in between, the last one glows again
         if (pl?.shroom && now - pl.shroom.born < 2.6) { grown = pl.shroom; grown.flash = now; ripple(pl.shroom.x, pl.shroom.z, s.color, 0.6); }
         else {
-          const m = addPlant('mushroom', { ...s, z: 0.55 + rng() * 0.45, pid: ev.pid, pitch: ev.pitch, at: now });
+          const m = addPlant('mushroom', { ...spot(ev.pid, 0.55), ...(ev.x != null && { x: ev.x }), pid: ev.pid, pitch: ev.pitch, at: now });
           if (pl) pl.shroom = m;
           ripple(m.x, m.z, s.color, 0.6);
           grown = m;
@@ -155,12 +174,15 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, wind = 1,
       if (grown) light(grown, pl ? 1 : 0.55);
     } else if (ev.kind === 'drum') {
       notes += 0.5;
-      const s = spot(ev.pid);
+      const s = spot(ev.pid, 0.55);
       const d = ev.drum;
-      if (d === 'kick') { ripple(s.x, 0.7 + rng() * 0.3, s.color, 1); kick = 1; if (rng() < 0.25) addPlant('puff', { ...s, pid: ev.pid, at: now }); }
-      else if (d === 'snare' || d === 'clap') { burst(s.x, s.z, s.color, 14); if (rng() < 0.3) addPlant('star', { ...s, pid: ev.pid, at: now }); }
-      else if (d === 'lowtom' || d === 'hightom') { ripple(s.x, s.z, s.color, 0.5); if (rng() < 0.55) addPlant('puff', { ...s, pid: ev.pid, at: now }); }
-      else { burst(s.x, s.z, s.color, 3); if (rng() < 0.35) addPlant('tuft', { ...s, pid: ev.pid, at: now }); }
+      // a hit after a pause always grows something, so a player sees what they did; in a stream of hits only some do
+      const fresh = pl && !ev.loop && now - (pl.sown ?? -9) > 0.8;
+      const grow = (type, chance) => { if (rng() < chance || fresh) { addPlant(type, { ...s, pid: ev.pid, loop: ev.loop, at: now }); if (pl && !ev.loop) pl.sown = now; } };
+      if (d === 'kick') { ripple(s.x, s.z, s.color, 1); kick = 1; burst(s.x, s.z, s.color, 8); grow('puff', 0.25); }
+      else if (d === 'snare' || d === 'clap') { burst(s.x, s.z, s.color, 18); grow('star', 0.3); }
+      else if (d === 'lowtom' || d === 'hightom') { ripple(s.x, s.z, s.color, 0.5); burst(s.x, s.z, s.color, 8); grow('puff', 0.55); }
+      else { burst(s.x, s.z, s.color, 6); grow('tuft', 0.35); }
     } else if (ev.kind === 'hold' && pl) {
       hold(pl, ev, now);
     }
@@ -172,8 +194,7 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, wind = 1,
     if (ev.inst === 'pads') {
       if (ev.ph === 's') {
         if (pl.vine) finishVine(pl.vine, now);
-        const s = spot(pl.id);
-        pl.vine = addPlant('vine', { ...s, z: 0.35 + rng() * 0.6, pid: pl.id, at: now });
+        pl.vine = addPlant('vine', { ...spot(pl.id, 0.35, 0.95), pid: pl.id, at: now });
         pl.vine.tx = clamp(pl.home + (ev.x - 0.5) * 0.3, 0.03, 0.97);
         pl.vine.speed = 0.05 + ev.y * 0.07;
       } else if (ev.ph === 'm' && pl.vine) {
@@ -220,7 +241,7 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, wind = 1,
     const i = lights.findIndex(l => l.p === p);
     if (i >= 0) lights.splice(i, 1);
     lights.push({ p, x: p.x, z: p.z, color: p.color, a, t: i >= 0 ? 0.05 : 0 });
-    if (lights.length > 24) lights.shift();
+    if (lights.length > 80) lights.shift();          // enough for the fullest room: one dropped while bright would flicker
   }
   function ripple(x, z, color, size) { ripples.push({ x, z, color, size, t: 0 }); if (ripples.length > 40) ripples.shift(); }
   function burst(x, z, color, n) { view?.burst(x, z, color, n); }
@@ -281,7 +302,7 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, wind = 1,
     for (const l of lights) l.t += dt;
     while (lights.length && lights[0].t > LIGHT) lights.shift();
     for (const r of ripples) r.t += dt;
-    while (ripples.length && ripples[0].t > 1.2) ripples.shift();
+    while (ripples.length && ripples[0].t > 2.2) ripples.shift();
     // players' plants: once settled they live PLANT_LIFE, then fade over PLANT_FADE and go
     let mine = 0;                              // players' plants not yet fading
     for (const p of plants) {
@@ -319,8 +340,8 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, wind = 1,
     ripples.length = 0;
     lights.length = 0;
     for (const { pl, vine, lily } of held) {
-      pl.vine = pl.lily = pl.fern = pl.shroom = null;
-      if (vine) Object.assign(pl.vine = addPlant('vine', { ...spot(pl.id), z: 0.35 + rng() * 0.6, pid: pl.id, at: now }), vine);
+      pl.vine = pl.lily = pl.fern = pl.shroom = pl.tag = null;
+      if (vine) Object.assign(pl.vine = addPlant('vine', { ...spot(pl.id, 0.35, 0.95), pid: pl.id, at: now }), vine);
       if (lily) Object.assign(pl.lily = addPlant('lily', { ...spot(pl.id), pid: pl.id, pitch: (lily.hT - 0.15) / 0.3, at: now }), lily, { held: true });
     }
     notes = 0;
@@ -391,7 +412,7 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, wind = 1,
     ctx.setTransform(c.dpr, 0, 0, c.dpr, 0, 0);
     ctx.globalCompositeOperation = 'source-over';
     ctx.clearRect(0, 0, Wd, Hd);
-    if (showHud) words(Wd, Hd, now, { chord, beat, pulse, players, about: [progression, keyName, bpm && `${bpm} bpm`, nextChord && `next ${nextChord}`].filter(Boolean).join('  ·  ') });
+    if (showHud) words(Wd, Hd, now, { chord, beat, pulse, players, where: view?.where, about: [progression, keyName, bpm && `${bpm} bpm`, nextChord && `next ${nextChord}`].filter(Boolean).join('  ·  ') });
   }
 
   // ---- public ------------------------------------------------------------------------------

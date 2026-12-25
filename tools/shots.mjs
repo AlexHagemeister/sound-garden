@@ -20,7 +20,7 @@ async function shoot(job) {
   const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: Number(process.env.DPR ?? 1) });
   page.on('console', m => { if (['error', 'warning'].includes(m.type())) say(`${name}: ${m.text().split('\n').filter((l, i) => !i || /^ERROR|^>/.test(l)).join('\n').slice(0, 700)}`); });
   page.on('pageerror', e => say(`${name}: ${e.message}`));
-  await page.goto(`${srv.url}/?${query}`);
+  await page.goto(`${srv.url}/?${query.includes('quality=') ? query : `${query}&quality=high`}`);     // at full size, however busy the machine
   const t0 = Date.now();
   const frame = page.frames().find(f => f.url().includes('/game/index.html'));
   await page.mouse.click(width / 2, height / 2);

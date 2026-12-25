@@ -23,37 +23,40 @@ export function createComets(shared, { max = 640 }) {
     transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
     vertexShader: GLSL + /* glsl */`
 in vec4 aFrom, aTo, aCol;           // where and when it left; where it is going and how long it takes; colour, chance
-uniform float uPxH; out vec3 vC; out vec2 vAt_;
+uniform float uPxH; out vec3 vC; out vec2 vAt_; out float vSeed;
 vec3 way(float k) {
-  float e = k * k * (1.6 - 0.6 * k), turn = k * 7.0 + aCol.a * 6.28;
+  float e = k * k * (1.6 - 0.6 * k), turn = k * 8.0 + aCol.a * 6.28;
   vec3 p = mix(aFrom.xyz, aTo.xyz, vec3(e * e, e, e * e));
-  return p + (vec3(cos(turn), 0.25 * sin(turn * 0.7), sin(turn)) - vec3(cos(aCol.a * 6.28), 0.25 * sin(aCol.a * 4.4), sin(aCol.a * 6.28))) * 0.34 * k * (1.0 - k * k);
+  p.y += aTo.y < 6.0 ? 2.1 * sin(PI * e) : 0.0;      // up and over to the tree
+  return p + (vec3(cos(turn), 0.25 * sin(turn * 0.7), sin(turn)) - vec3(cos(aCol.a * 6.28), 0.25 * sin(aCol.a * 4.4), sin(aCol.a * 6.28))) * 0.62 * k * (1.0 - k * k);
 }
 void main() {
-  float k = (uTime - aFrom.w) / aTo.w, tail = 0.17 * smoothstep(0.0, 0.35, k);
-  if (k <= 0.0 || k >= 1.17) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vC = vec3(0.0); vAt_ = vec2(0.0); return; }
+  float k = (uTime - aFrom.w) / aTo.w, tail = 0.150 * smoothstep(0.0, 0.35, k);
+  if (k <= 0.0 || k >= 1.10) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vC = vec3(0.0); vAt_ = vec2(0.0); vSeed = 0.0; return; }
   float here = clamp(k - position.x * tail, 0.0, 1.0);
   vec3 p = way(here), d = way(min(here + 0.004, 1.004)) - way(here - 0.004);
   vec4 v = viewMatrix * vec4(p, 1.0);
   vec3 dir = (viewMatrix * vec4(d, 0.0)).xyz;
   vec2 side = normalize(vec2(-dir.y, dir.x) + 1e-6);
   float pix = max(-v.z, 0.4) / (uPxH * projectionMatrix[1][1]);           // how big a pixel is out there
-  float wide = 0.040 * (1.0 - 0.75 * position.x), least = pix * 2.2;
+  float wide = 0.046 * (1.0 - 0.75 * position.x), least = pix * 2.2;
   v.xy += side * position.y * max(wide, least);
   if (position.x == 0.0) v.xyz += normalize(dir + 1e-6) * max(wide, least); // a round nose
   gl_Position = projectionMatrix * v;
-  float fade = smoothstep(0.0, 0.04, k) * (1.0 - smoothstep(0.90, 1.0, here)) * (1.0 - smoothstep(1.0, 1.17, k));
+  float fade = smoothstep(0.0, 0.04, k) * (1.0 - smoothstep(0.90, 1.0, here)) * (1.0 - smoothstep(1.0, 1.10, k));
   float thin = 1.0 - position.x;
-  vC = aCol.rgb * fade * thin * thin * min(1.0, wide / least + 0.25);
-  vAt_ = vec2(position.x, position.y);
+  fade *= aTo.y > 6.0 ? 1.0 - 0.70 * smoothstep(4.0, 8.5, p.y) : 1.0;            // it thins out as it nears the ridge; the aurora takes over
+  vC = aCol.rgb * 1.35 * fade * thin * thin * min(1.0, wide / least + 0.25);
+  vAt_ = vec2(position.x, position.y); vSeed = aCol.a * 57.0 + here * 34.0;
 }`,
     fragmentShader: /* glsl */`precision highp float;
-in vec3 vC; in vec2 vAt_; out vec4 o;
+in vec3 vC; in vec2 vAt_; in float vSeed; out vec4 o;
 void main() {
   vec2 vAt = clamp(vAt_, vec2(0.0, -1.0), vec2(1.0));       // a sliver thinner than a pixel reads far outside its own edges
   float r = abs(vAt.y), core = exp(-r * r * 14.0), halo = (1.0 - r) * (1.0 - r), nose = smoothstep(0.0, 0.02, vAt.x);
-  float head = exp(-vAt.x * 16.0);
-  o = vec4(vC * (core * (0.9 + 3.2 * head) + halo * 0.28) * nose + vec3(1.0) * dot(vC, vec3(0.33)) * core * head * 1.6 * nose, 1.0);
+  float head = exp(-vAt.x * 11.0);
+  float broken = mix(1.0, 0.35 + 0.65 * smoothstep(-0.5, 0.7, sin(vSeed) + 0.6 * sin(vSeed * 2.7 + 1.0)), smoothstep(0.08, 0.5, vAt.x));   // the tail comes apart into embers
+  o = vec4(vC * (core * (0.9 + 3.2 * head) + halo * 0.28) * nose * broken + vec3(1.0) * dot(vC, vec3(0.33)) * core * head * 1.6 * nose, 1.0);
 }`,
   });
   const mesh = new THREE.Mesh(g, m);
@@ -67,7 +70,7 @@ void main() {
       from.array[j] = a.x; from.array[j + 1] = a.y; from.array[j + 2] = a.z; from.array[j + 3] = born;
       to.array[j] = b.x; to.array[j + 1] = b.y; to.array[j + 2] = b.z; to.array[j + 3] = life;
       col.array[j] = c.r * bright; col.array[j + 1] = c.g * bright; col.array[j + 2] = c.b * bright; col.array[j + 3] = chance;
-      until[i] = born + life * 1.17;
+      until[i] = born + life * 1.10;
       if (first < 0) first = i;
       count++;
       head = (head + 1) % max;

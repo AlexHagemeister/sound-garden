@@ -7,7 +7,7 @@ import { createBand } from '../public/game/band.js';
 import { createConductor, readSong, seeded } from '../public/game/song.js';
 import { OF_A_KIND, LIGHTS, LIGHTS_PER_PLANT, VINES, VINE_POINTS } from '../public/game/world/limits.js';
 
-const ctx = new Proxy({ measureText: () => ({ width: 0 }) }, { get: (t, k) => (k in t ? t[k] : () => ({})), set: (t, k, v) => { t[k] = v; return true; } });
+const ctx = new Proxy({ measureText: () => ({ width: 0 }) }, { get: (t, k) => (k in t ? t[k] : () => ({ addColorStop() {} })), set: (t, k, v) => { t[k] = v; return true; } });
 const silent = new Proxy({}, { get: () => () => ({ release() {}, setNotes() {} }) });
 const HELD = ['pads', 'choir', 'arp'];
 

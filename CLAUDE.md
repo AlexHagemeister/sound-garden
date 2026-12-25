@@ -71,8 +71,9 @@ npm run frame-timing # does drawing ever make the music late? run it alone, abou
   `public/game/song.js`. To hear it soon: `/?demo&clear=1&progressions=lament` changes song every 14 to 24 s.
 - `?dim=<0 to 0.8>` on the screen sets how far the plants are dimmed into the night (default 0.25; 0 is brightest).
 - `?quality=high|low` on the screen picks how much the 3D picture draws. Left out, a machine with no graphics card
-  (CI) gets `low`. The numbers are `QUALITY` at the top of `public/game/world/view.js`.
-- `?wind=<0 to 2>` on the screen sets how hard the gusts blow (default 1, 0 for a still night).
+  (CI) gets `low`, and `high` is drawn smaller for a while if frames come slowly; `?quality=high` in the address holds it at full size. The numbers are `QUALITY` at the top of `public/game/world/view.js`.
+- `?wind=<0 to 2>` on the screen sets how far the slow swells of air lean things over (default 1, 0 for none). Alex wants the
+  whole scene mellow: idle motion slow enough to miss, and nothing bright or quick but a player's own plant arriving.
 - `/play?pulse` on a phone brings back the playing surface's beat pulse (off by default: it read as out of step).
 - Keys on the screen: Q toggles the QR code, F toggles fullscreen.
 - `.claude/launch.json` has a `sound-garden` preview entry for the desktop app.
@@ -110,6 +111,7 @@ first two on every PR and every push to main.
 - **Measurement, `npm run frame-timing`**: a full `?demo` room through a song change. It names the graphics card,
   then gives the frame times and how long before its moment each sound was scheduled (0 or less is late, and fails).
   Run it after touching anything the screen draws, with nothing else drawing on the machine.
+  `CROWD=20` adds twenty players tapping fast (2026-12-24: 58 a second, nothing late).
   On 2026-12-24, 1920x1080, Apple M1 Pro: 60 a second, least time in hand 84 ms, 7 ms a frame drawn
   flat out. Go by that last one: the card slows its clock when it can, so its time over a single frame reads up to 16 ms.
 - **Looking, `node tools/shots.mjs`**: takes pictures of the screen at given moments, or close up on one kind of plant.
@@ -150,6 +152,8 @@ public/game/         the game (from vibenight, nearly unchanged)
     common.js        where a place in the meadow is in the world; the night air, wind and light every shader shares
     sky.js land.js grass.js plants.js sparks.js comets.js birds.js   the parts of the scene (a comet is a note's light, flying)
     plants/          one file for each kind of plant (its shape and its two shaders), and kit.js, what they share
+    foreground.js    a few dark blades close to the eye
+    steady.js        draws smaller when the machine can't keep up
     lightmap.js      what glows and what is shaded, seen from above; grass, ground and mist read it
     post.js          mist, bloom, and the final grade
   controller.html    the phone interface (instrument picker, pads, XY surfaces)
