@@ -40,9 +40,9 @@ void main() {
     p += aVel.xyz * s; p.y -= 0.30 * t * t * 0.5;
     p.xz += windAt(p).xy * t * 0.35;
     a = min(1.0, t * 14.0) * (1.0 - k) * (0.65 + 0.35 * sin(t * 7.0 + ph));
-  } else if (aKind.x > 3.5) {     // a plant arrives: a white-hot point of light that climbs its stem and opens out at the top
+  } else if (aKind.x > 3.5) {     // a plant arrives: a white-hot point of light that climbs its stem, spending itself on the way
     p.y += aVel.y * (1.0 - exp(-t * 2.6)) / (1.0 - exp(-2.6 * aVel.w));
-    a = min(1.0, t * 6.0) * sq(1.0 - k); size *= 0.55 + 0.55 * smoothstep(0.1, 0.6, k); vSoft = 0.12; hot = 1.0;
+    a = min(1.0, t * 6.0) * sq(1.0 - k); size *= 1.0 - 0.75 * smoothstep(0.0, 0.55, k); vSoft = 0.12; hot = 1.0;
   } else if (aKind.x > 2.5) {     // and motes of its colour wind up round it from the grass (aVel: how wide, how high)
     float e = 1.0 - sq(1.0 - k), turn = ph + t * (1.5 + 0.7 * fract(ph * 3.7));
     p += vec3(cos(turn), 0.0, sin(turn)) * aVel.x * (1.0 - 0.45 * e + 0.5 * k * k);

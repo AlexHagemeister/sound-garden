@@ -75,7 +75,7 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, wind = 1,
     if (type === 'bell') { p.h = 0.1 + 0.24 * pitch; p.bells = 1 + Math.floor(rng() * 3); p.grow = 1.3; }
     else if (type === 'daisy') { p.h = 0.07 + 0.2 * pitch; p.petals = 7 + Math.floor(rng() * 5); p.size = 0.6 + rng() * 0.6; }
     else if (type === 'mushroom') {
-      p.h = 0.025 + 0.04 * (1 - pitch); p.capW = 0.03 + 0.045 * (1 - pitch); p.grow = 0.9;
+      p.h = 0.045 + 0.06 * (1 - pitch); p.capW = 0.045 + 0.055 * (1 - pitch); p.grow = 0.9;
       p.cluster = Array.from({ length: 1 + Math.floor(rng() * 3) }, (_, i) => ({ dx: i ? (rng() - 0.5) * 0.05 : 0, k: i ? 0.45 + rng() * 0.35 : 1 }));
     } else if (type === 'puff') { p.h = 0.008 + rng() * 0.018; p.r = 0.005 + rng() * 0.006; p.grow = 0.5; }
     else if (type === 'star') { p.h = 0.02 + rng() * 0.035; p.r = 0.007 + rng() * 0.005; p.grow = 0.6; }
@@ -104,10 +104,16 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, wind = 1,
   /** Where the next plant goes: near its player's patch, `from` to `to` of the way towards us. */
   function spot(pid, from = 0.10, to = 1) {
     const pl = pid != null ? players.get(pid) : null;
-    if (pl) pl.home = clamp(pl.home + (rng() - 0.5) * 0.012, 0.12, 0.86);   // patches wander, so the garden fills
+    if (pl) {     // patches wander, so the garden fills, and ease away from each other, so each stays someone's
+      const apart = 0.70 / Math.max(3, players.size);
+      let push = 0;
+      for (const o of players.values()) { const d = pl.home - o.home; if (o !== pl && Math.abs(d) < apart) push += (d ? Math.sign(d) : pl.id < o.id ? -1 : 1) * (1 - Math.abs(d) / apart); }
+      pl.home = clamp(pl.home + (rng() - 0.5) * 0.012 + push * 0.012, 0.12, 0.86);
+    }
     if (!pl) return { ...(from > 0.10 ? roomy(() => ({ ...wander(), z: from + rng() * (Math.min(to, 0.90) - from) })) : wild()), color: MOON[Math.floor(rng() * MOON.length)] };
     from = Math.max(from, 0.46); to = Math.min(to, 0.87);                // near enough to see which one is yours, and not cut off by the edge
-    return { ...roomy(() => { const z = from + rng() * (to - from); return { x: clamp(pl.home + gauss() * 0.13, 0.09, 0.93 - 0.08 * z), z }; }), color: pl.color };      // (the QR code covers the near right corner)
+    const wide = clamp(0.42 / players.size, 0.06, 0.21);                 // alone, someone can fill the meadow; the more people, the closer each one's plants
+    return { ...roomy(() => { const z = from + rng() * (to - from); return { x: clamp(pl.home + gauss() * wide, 0.09, 0.93 - 0.08 * z), z }; }), color: pl.color };      // (the QR code covers the near right corner)
   }
   // Of a few places, the one with the most room round it, so a crowd stays separate plants. A lane of open grass is
   // left through the meadow, from the middle of the near edge to the lake, for the eye to walk down.
@@ -380,7 +386,7 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, wind = 1,
   function growVine(v, dt, now) {
     if (v.letGo && v.pts.length >= VINE_LEAST) return finishVine(v, now);
     if (v.len > 0.48) return;
-    v.acc = (v.acc ?? 0) + v.speed * dt;
+    v.acc = (v.acc ?? 0) + (v.pts.length < VINE_LEAST ? Math.max(v.speed, 0.26) : v.speed) * dt;      // up at once to a height that shows, then as the finger says
     if (v.acc < 0.008) return;
     const last = v.pts[v.pts.length - 1];
     const age = now - v.born;

@@ -74,10 +74,10 @@ void main() {
       float f = footprint(vec2(x + w * 37.0, z - zc), w);
       if (i > 0.0) {
         float dz = 2.0 * span / N; float df = f - f0;
-        float zm = z - dz * abs(f) / (abs(f) + abs(f0) + 1e-4), zm_ = zm;      // where the ray meets the sheet, or, passing by, comes nearest
+        float zm = z - dz * (abs(f) + 0.35) / (abs(f) + abs(f0) + 0.70), zm_ = zm;      // where the ray meets the sheet, or, passing by, comes nearest; the middle where it only grazes a fold, or the light would tear there
         float cover = abs(df) > 1e-4 ? (erfish(f / wide) - erfish(f0 / wide)) / df : 1.1284 / wide * exp(-f * f / (wide * wide));
         float xm = d.x * inv * zm;
-        float soft = (exp(-f * f * 0.055) + exp(-f0 * f0 * 0.055)) * 0.022;     // a veil of light spilling round it
+        float soft = (exp(-f * f * 0.022) + exp(-f0 * f0 * 0.022)) * 0.026;     // a veil of light spilling round it
         float edge_ = (zm_ - zc) / span; float inside = smoothstep(1.0, 0.70, abs(edge_)), amount = max(cover, 0.0) * wide * 0.62 * inside; soft *= inside;
         if (amount + soft > 0.002) {
           float y = d.y * inv * zm;

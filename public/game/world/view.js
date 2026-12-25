@@ -169,7 +169,7 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
     const far = Math.max(1, (camera.position.z - s.z) / 4.2);          // further off it is made larger, so it is seen as well
     const big = (0.9 + 1.0 * Math.min(1, tall / 1.4)) * far, wide = 0.20 + 0.12 * big;
     sparks.throw_(FLARE, s.x, s.y + 0.04, s.z + 0.05, 0, tall * 0.9, 0, 1.5 + 0.6 * much, c, 0.85 * much, big * 0.26 * (0.5 + 0.5 * Math.min(1, much)), clock);      // a smaller one in a full room, so it costs little
-    for (let i = Math.round(44 * much); i > 0; i--) {
+    for (let i = Math.round(30 * much); i > 0; i--) {
       sparks.throw_(SPROUT, s.x, s.y + 0.03, s.z, wide * (0.6 + 0.9 * rng()), tall * (0.7 + 0.6 * rng()) + 0.35 * rng() * far, 0, 2.2 + 2.6 * rng(), c, 2.8, (0.030 + 0.045 * rng() * rng()) * far, clock + rng() * 0.9);
     }
   };
@@ -213,9 +213,9 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
       case 'lily': return lilyTall(p) + 0.15;
       case 'fern': return p.L * TALL * 0.9;
       case 'vine': return p.pts[p.pts.length - 1][1] * TALL * 1.15;
-      case 'mushroom': return p.h * TALL * 1.6 + 0.15;
-      case 'puff': return (0.12 + p.h * TALL * 2.8) * grandOf(p);
-      case 'star': return (0.10 + p.h * TALL * 1.5) * grandOf(p);
+      case 'mushroom': return (0.09 + p.h * TALL * 1.45) * 1.55 + p.capW * TALL * 0.5;       // (their shaders make these three taller than they are told)
+      case 'puff': return (0.12 + p.h * TALL * 2.8 + p.r * TALL * 2.0) * grandOf(p) * 1.15 + 0.20;
+      case 'star': return (0.10 + p.h * TALL * 1.5) * grandOf(p) + 0.20;
       default: return (0.20 + p.h * TALL * 2.0) * grandOf(p);
     }
   };
@@ -266,7 +266,7 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
         // the tip climbs smoothly between points: always a little behind the newest, so there is one to bend towards
         const end_ = p.pts.length - 1.5, tip = Math.max(0, p.growing ? end_ - 1 + Math.min(1, (p.acc ?? 0) / 0.008) : end_);
         w.tip = p.growing || w.tip == null ? tip : w.tip + (tip - w.tip) * 0.12;
-        put(1, w.tip, lit, p.growing || p.bloomAt == null ? 0 : (now - p.bloomAt) / 1.6, row);
+        put(1, w.tip, lit, p.growing || p.bloomAt == null ? 0 : Math.max(1e-3, (now - p.bloomAt) / 1.6), row);
         r = 1.0; glow = 0.34 + 0.40 * lit; wide = 0.08;
         const end = p.pts[p.pts.length - 1];
         light.pool(w.x + (end[0] - p.x) * w.wide, w.z, 0.9, c, 0.40 * lit * left * Math.max(0.35, 1 - end[1] * 1.4));
@@ -276,7 +276,7 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
     const up = p.type === 'vine' && !p.growing ? 1 : Math.min(1, age / 0.5);     // (letting go of a vine counts as its birth)
     light.pool(w.x, w.z, r * (0.8 + 0.2 * up), c, (glow * ember * (p.ambient ? 1 : 1.15) + 0.30 * S * ember + 0.35 * fresh) * left * up, 0.30 * left * up);
     // a player's plant comes up in light that runs out through the grass from its foot
-    if (!p.ambient && age < ARRIVING) light.pool(w.x, w.z, 0.35 + 2.5 * (1 - Math.exp(-age * 1.8)), c, 2.6 * (p.much ?? 0) * (1 - age / ARRIVING) ** 2 * Math.min(1, age * 6) * left);
+    if (!p.ambient && age < ARRIVING) light.pool(w.x, w.z, 0.35 + 2.9 * (1 - Math.exp(-age * 1.6)), c, 2.8 * (p.much ?? 0) * (1 - age / ARRIVING) ** 2 * Math.min(1, age * 6) * left);
     light.shade(w.x, w.z, tall * up, wide * 1.5, 0.55 * left);
   }
 
@@ -336,7 +336,11 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
     before = now;
     for (let i = arrivals.length - 1; i >= 0; i--) if (arrivals[i].when <= clock) arrivals.splice(i, 1)[0].go();
     let k = 0;
-    const put = (c, v, x) => { if (k < CURTAINS) { cu.uCurtain.value[k].set(c.r, c.g, c.b, v); cu.uCurtainAt.value[k++] = x; } };
+    const put = (c, v, x) => {
+      if (k >= CURTAINS) return;
+      const r = Math.max(c.r, 1e-3), warm = clamp01(2.5 * (c.r - c.g) / r - 1) * clamp01(2 * (c.g - c.b) / r);      // faint orange light on a dark sky looks brown, so it leans to rose
+      cu.uCurtain.value[k].set(c.r, c.g * (1 - warm), c.b + 0.5 * warm * c.r, v); cu.uCurtainAt.value[k++] = x;
+    };
     const holding = [...s.players.values()].filter(p => (p.aur ?? 0) > 0.01).sort((a, b) => b.aur - a.aur);
     const share = Math.min(1, 1.7 / Math.sqrt(holding.length || 1));
     for (const p of holding) put(col(p.color), p.aur * share, p.home);
@@ -532,7 +536,7 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
     /** Where the top of a plant is in the picture: across and down, 0 to 1. Null if it is out of it. */
     where(p) {
       const s = standing(p);
-      spot.set(s.x, s.y + topOf(p) + 0.10, s.z).project(camera);
+      spot.set(s.x, s.y + topOf(p) + 0.16, s.z).project(camera);
       return Math.abs(spot.x) < 0.97 && spot.z < 1 ? [spot.x * 0.5 + 0.5, 0.5 - spot.y * 0.5] : null;
     },
     /** Hold the camera at `eye` looking at `to` (arrays), or let it go with null. */

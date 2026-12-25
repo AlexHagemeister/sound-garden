@@ -116,7 +116,7 @@ Changes from the original:
   on time instead of early. Each beat also says whether the sound is on (`live`).
 - Drum sequencer: a Pads | Sequence switch on the drums. Sequence
   is a two-bar loop of eighth notes, nine drums with kick and snare at the
-  bottom; tap or drag to paint. The screen plays each player's pattern on its own
+  bottom; tap or drag to paint (`/play?steps=down` runs it down the screen, with wider steps). The screen plays each player's pattern on its own
   grid (`game/band.js` `seqSet`/`seqClear`/`pattern`), so it's exactly in time and
   follows tempo changes; it keeps playing on another instrument and ends when the
   player leaves. Three drums a step at most, like taps, and the same drum from two
@@ -132,6 +132,7 @@ Changes from the original:
   that floods with light under a finger, a held finger grows a stem and a flower, and every touch sends a seed of light up
   the phone. One canvas draws the light, only while something is alive. The messages it sends are unchanged.
   The countdown after a song change shows on every instrument, not only the sequencer.
+  Song, chords and beat dots are one quiet line beside the name, and an instrument's hint fades after four touches and stays away until the page is opened afresh.
   Clear in the sequencer turns into Undo for 5 s. The night drifts slowly and comes to rest 6 s after the last touch,
   so an idle phone draws nothing.
 - `game/shared.js`: the tips say what to do ("tap or slide"), and the drums' names what they
@@ -175,7 +176,7 @@ Changes from the original:
   gained `setTempo()` for the delay and bass lengths; `game/shared.js` no longer
   holds the tempo or key; `game/main.js` builds the song from the URL. The
   progression's name shows in the screen's corner and, via the beat message
-  (`prog`), on each phone's chord bar (`game/controller.html`).
+  (`prog`), on each phone's music line (`game/controller.html`).
 - Breath, the transition between songs. For a new song's first 4 bars the drum loops
   rest, so its chords and tempo can settle, then they come back on beat 1; live drum
   taps still play. `game/song.js` holds the setting (`TRANSITION`, `?breath=<bars>`,
@@ -193,7 +194,7 @@ Changes from the original:
   above are replaced by a lit scene of the same things. `game/main.js` adds the canvas it draws on and
   `?quality=high|low`, and `game/index.html` says where three.js is. A note's light flies on from its plant to
   the aurora or the old tree, where it opens a few small flowers of light, a chord change rolls over the land, and a song ends with the meadow going up as
-  light. A new plant takes the roomiest of a few places near its player's patch, and a lane of open grass is left
+  light. A new plant takes the roomiest of a few places near its player's patch (patches ease apart, so each stays someone's), and a lane of open grass is left
   down to the lake; the meadow's own plants fold away where a player's stand. It arrives in light that climbs its stem
   and runs out through the grass, with motes of its colour winding up round it. A tall flower comes now and then with smaller ones between, and someone's first
   plant, or the first after a pause, carries their name for a moment. The words are drawn by the new `game/words.js`.
