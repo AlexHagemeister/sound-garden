@@ -72,7 +72,8 @@ npm run frame-timing # does drawing ever make the music late? run it alone, abou
 - `?dim=<0 to 0.8>` on the screen sets how far the plants are dimmed into the night (default 0.25; 0 is brightest).
 - `?quality=high|low` on the screen picks how much the 3D picture draws. Left out, a machine with no graphics card
   (CI) gets `low`, and `high` is drawn smaller for a while if frames come slowly; `?quality=high` in the address holds it at full size. The numbers are `QUALITY` at the top of `public/game/world/view.js`.
-- `?wind=<0 to 2>` on the screen sets how hard the gusts blow (default 1, 0 for a still night).
+- `?wind=<0 to 2>` on the screen sets how far the slow swells of air lean things over (default 1, 0 for none). Alex wants the
+  whole scene mellow: idle motion slow enough to miss, and nothing bright or quick but a player's own plant arriving.
 - `/play?pulse` on a phone brings back the playing surface's beat pulse (off by default: it read as out of step).
 - Keys on the screen: Q toggles the QR code, F toggles fullscreen.
 - `.claude/launch.json` has a `sound-garden` preview entry for the desktop app.
