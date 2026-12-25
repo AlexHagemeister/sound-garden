@@ -1,7 +1,7 @@
 // Tufts: a fountain of fine grass, strung with light. Each stalk arches over into a loose plume of hair-thin threads, and
 // every thread carries a drop of light at its end, as dew does. The plumes come up furled, then spill open and droop.
 import { Shape, LEAFY } from './kit.js';
-import { THREAD, STEEPED } from './puff.js';
+import { THREAD, EMBER } from './puff.js';
 
 const STALKS = 6, HAIRS = 22, BLADES = 6, BENDS = 5;
 
@@ -71,7 +71,7 @@ void form(inout Pt q) {
   q.p = at + hang * (position.y * 3.0 - 0.2) * big + beside(at, hang) * position.x * big; q.n = nz(eyeAt - at);
   vM = vec4(3.0, 0.86 + 0.14 * sin(uTime * 0.7 + own * 40.0), f, 1.0);
 }`,
-  frag: LEAFY + STEEPED + /* glsl */`
+  frag: LEAFY + EMBER + /* glsl */`
 uniform float uBeat;
 in float vOwn;
 void surface(inout vec3 alb, inout vec3 emit, inout float thin, inout float gloss, inout vec3 n, vec3 v, bool back) {
@@ -81,17 +81,17 @@ void surface(inout vec3 alb, inout vec3 emit, inout float thin, inout float glos
   float calm = live / (0.72 + 0.30 * live);                          // as it arrives the drops blaze, and the rest keeps its colour
   gloss = 0.05;
   float round_ = 1.25 - 0.75 * x * x;                               // a strip is flat, so it is shaded as if it were a rod
-  if (vM.x < 0.5) { alb = green(0.4); emit = steeped(vCol, 0.9 - 0.5 * mz) * (0.05 + 0.85 * mz * mz * mz) * round_ * calm; return; }      // light runs up the stalk to the plume
-  if (vM.x < 1.5) { alb = green(0.25 + 0.5 * t); thin = 0.9; emit = steeped(vCol, 0.9) * (0.02 + 0.16 * t * t) * calm; return; }
+  if (vM.x < 0.5) { alb = green(0.4); emit = ember(vCol, (0.04 + 1.1 * mz * mz * mz) * round_ * calm); return; }      // light runs up the stalk to the plume
+  if (vM.x < 1.5) { alb = green(0.25 + 0.5 * t); thin = 0.9; emit = ember(vCol, (0.02 + 0.20 * t * t) * calm); return; }
   if (vM.x < 2.5) { alb = mix(vCol, vec3(1.0), 0.2) * 0.16; thin = 1.0; 
   // light runs along each thread as it does down a glass fibre, and now and then a slow glint goes with it to the drop
   float glint = exp(-sq((t - 1.6 * fract(uTime * 0.09 + vOwn) + 0.2) * 5.0));
-  emit = steeped(vCol, 0.55 - 0.3 * t) * (0.24 + 1.4 * t * t + 1.1 * glint) * round_ * calm * mz; return;
+  emit = ember(vCol, (0.24 + 1.7 * t * t + 1.2 * glint) * round_ * calm * mz); return;
   }
   // a drop: deep colour round its edge, and the light gathered low in it, as in dew with the moon behind
   float f = sat(1.0 - x * x - sq((t - 0.62) * 2.1));
   alb = vCol * 0.08; gloss = 0.0;
-  emit = mix(steeped(vCol, 0.6), mix(vCol, vec3(1.0, 0.96, 0.88), 0.36 * f * f), f) * (0.30 + 5.2 * f * f) * (0.75 + 0.4 * mz) * mix(calm, live, 0.5 * f);
+  emit = ember(mix(vCol, vec3(1.0, 0.96, 0.88), 0.30 * f * f), (0.25 + 6.4 * f * f) * (0.75 + 0.4 * mz) * mix(calm, live, 0.5 * f));
   emit /= 1.0 + 0.14 * max(emit.r, max(emit.g, emit.b));            // at its brightest it keeps its colour
 }`,
 };
