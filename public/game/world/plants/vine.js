@@ -161,8 +161,8 @@ void surface(inout vec3 alb, inout vec3 emit, inout float thin, inout float glos
   float fresh = sat(vM.z);
   thin = 0.75; gloss = 0.14;
   if (!gl_FrontFacing) {
-  float skin = (0.035 + limb * mix(2.1, 0.17, far)) * (0.55 + 0.90 * grain) * (1.0 - 0.22 * veins) * (0.35 + 0.65 * face_) * (0.80 + 0.50 * n.y);
-  emit = mix(rich, vCol, 0.65 * limb * (1.0 - far)) * skin + mix(vCol, vec3(1.0, 0.95, 0.88), 0.10) * (star * (0.25 + 2.3 * limb) + 0.35 * rib * limb)
+  float skin = (0.035 + limb * mix(2.1, 0.40, far)) * (0.55 + 0.90 * grain) * (1.0 - 0.22 * veins) * (0.35 + 0.65 * face_) * (0.80 + 0.50 * n.y);
+  emit = mix(rich, vCol, 0.65 * limb * (1.0 - far)) * skin + mix(vCol, vec3(1.0, 0.95, 0.88), 0.10) * (star * (0.25 + 2.0 * limb) + 0.35 * rib * limb)
     + mix(vCol, vec3(1.0, 0.88, 0.62), 0.55 * throat) * 7.0 * throat;
   } else {
   // from outside, the tube is a small lantern and the folds are drawn in shadow
