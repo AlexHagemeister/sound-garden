@@ -2,6 +2,16 @@
 
 A brief, not a status file. What was tried and what lost lives in commits and PR bodies.
 
+## In short
+
+A still summer night, never weather, and a dark one: the land is quiet and low, and light belongs to what people
+play. Motion is slow enough to miss. The one thing allowed to be bright and quick is a player's own plant arriving.
+Words stay at the edges, small. This is where Alex's notes (at the end) have brought it; where anything below pulls
+the other way, this wins.
+
+The phone is a window onto the same meadow: you touch the plant you'll grow, light gathers under the finger, and a
+seed of it flies up to the big screen. It comes to rest when nobody touches it, and says only what a guest needs.
+
 ## What Alex asked for (his words, 2026-12-24)
 
 > i like the core aspects of how it sounds and functions, so can leave the music generation scheme
@@ -59,6 +69,3 @@ who plays a note has to be told which plant was theirs. The music never stumbles
 
 > I don't think the current chord needs to be as front and center as it is. Like it's kind of neat to be able to see
 > it but it kind of distracts away from the garden as it is now
-
-So: a still summer night, never weather, and a dark one: the land is quiet and low, and light belongs to what people play. Motion is slow enough to miss. The one thing allowed to be bright and
-quick is a player's own plant arriving. Words stay at the edges, small.

@@ -243,7 +243,7 @@ function leave() {
   document.documentElement.classList.add('away');
   setTimeout(() => document.documentElement.classList.add('gone'), 800);
 }
-// The night drifts while someone plays and settles to a stop 6 s after the last touch, so a phone left alone does nothing.
+// The night drifts while someone plays and settles to a stop 6 s after the last touch: on a phone left alone only the beat dots move.
 let settle = null, asleep = false;
 const drifting = () => [document, pad.contentDocument].flatMap(d => d?.getAnimations?.() ?? []).filter(a => a.effect.getTiming().iterations === Infinity);
 function stir() {

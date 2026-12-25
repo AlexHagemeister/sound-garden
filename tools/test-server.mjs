@@ -34,7 +34,7 @@ export async function startServer(env = {}) {
     url: `http://localhost:${port}`,
     get log() { return log; },
     stop: () => new Promise(resolve => {
-      if (child.exitCode != null) return resolve();
+      if (child.exitCode != null || child.signalCode != null) return resolve();
       child.once('exit', () => resolve());
       child.kill();
     }),

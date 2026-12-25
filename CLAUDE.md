@@ -153,10 +153,11 @@ public/game/         the game (from vibenight, nearly unchanged)
     view.js          puts it together: quality, camera, and turning the garden's state into numbers each frame
     common.js        where a place in the meadow is in the world; the night air, wind and light every shader shares
     sky.js land.js grass.js plants.js sparks.js comets.js birds.js   the parts of the scene (a comet is a note's light, flying)
-    plants/          one file for each kind of plant (its shape and its two shaders), and kit.js, what they share
+    plants/          one file for each kind of plant (its shape, its two shaders, and how tall and bright it is), and kit.js, what they share
     foreground.js    a few dark blades close to the eye
     steady.js        draws smaller when the machine can't keep up
     lightmap.js      what glows and what is shaded, seen from above; grass, ground and mist read it
+    limits.js        how much there is room for; test/limits.test.mjs plays rooms of thirty against it
     post.js          mist, bloom, and the final grade
   controller.html    the phone interface (picker, pads, sequencer, XY surfaces); plants are SVG, light under fingers is one canvas (`fx`)
   demo.js            ?demo pretend band
@@ -198,7 +199,8 @@ clock covers delay added by the speakers past what the browser reports
 
 - On the phone, `play.html` owns the safe area (`--t --r --b --l`) and the controller reads it from there, because `env()` can't
   be relied on inside a frame. The controller also sets `data-view` (`up` or `down`) on the page around it to tilt the scene.
-  Neither goes through `postMessage`, whose protocol is unchanged.
+  `play.html` sets `--who`, the width of the name, and pauses the controller's drifting animations when the phone rests.
+  None of this goes through `postMessage`, whose protocol is unchanged.
 - The host pages must attach their `message` listener before the iframe loads.
   If they don't, the controller's `hello` is lost, it never gets its player, and
   every phone shows the default blue. `play.html` sets `pad.src` only after the

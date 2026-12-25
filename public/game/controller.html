@@ -716,16 +716,15 @@ vnc.onReady(({ player }) => {
   paint(color);
   if (!current) select(picked ? remembered : STARTERS[(player?.index ?? 0) % STARTERS.length], true);
 });
-// The pad can open before the join is confirmed: watch for the colour arriving.
-setInterval(() => {
-  const c = vnc.player?.color;
+// The pad can open before the join is confirmed, and a restarted server may give another colour.
+vnc.onPlayer(({ color: c }) => {
   if (!c || c === color) return;
   color = c;
   paint(c);
   const id = current;
   current = null;
   select(id, false);
-}, 400);
+});
 addEventListener('resize', safeArea);
 
 // Text is written only when it changes, so a beat repaints nothing but its dot.

@@ -92,6 +92,8 @@
           // the server may be back at a new address (another Wi-Fi), so fetch the code that matches
           document.querySelector('#qr img').src = `/qr.svg?for=${encodeURIComponent(m.join)}`;
           const now = new Set(m.players.map(p => p.id));
+          // someone whose place or colour changed while we were away (the server restarted) leaves and joins again
+          for (const p of m.players) { const old = players.get(p.id); if (old && (old.color !== p.color || old.index !== p.index)) { players.delete(p.id); if (pieceReady) toPiece({ t: 'leave', player: old }); } }
           for (const [id, p] of players) if (!now.has(id)) { players.delete(id); if (pieceReady) toPiece({ t: 'leave', player: p }); }
           for (const p of m.players) {
             if (!players.has(p.id)) { players.set(p.id, p); if (pieceReady) toPiece({ t: 'join', player: p }); }
