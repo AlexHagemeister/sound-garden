@@ -28,6 +28,7 @@ const MEADOW = ['daisy', 'daisy', 'bell', 'bell', 'mushroom', 'fern', 'lily', 't
 // once would stall the music.
 const STALE = 2;                        // seconds
 const NAMED = 7;                        // seconds without a plant after which the next one shows its player's name
+const TALL_EVERY = 3.5;                 // seconds between a player's full-height flowers
 const PLAYED = new Set(['note', 'drum', 'hold']);
 const WAVE = 1.8;                       // seconds the light takes to cross the meadow when the drums come back
 const MOON_X = 0.8;                     // where the moon hangs, across the screen (world/common.js puts it there)
@@ -88,6 +89,10 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, wind = 1,
     if (preGrown && type === 'vine') { p.growing = false; }
     // someone's first plant, or the first after a pause, carries their name for a moment
     const pl = pid != null ? players.get(pid) : null;
+    if (pl && (type === 'bell' || type === 'daisy' || type === 'lily')) {     // a tall one now and then with smaller ones round it, so a bed has a shape and isn't a heap
+      if (now - (pl.tallAt ?? -99) > TALL_EVERY) { pl.tallAt = now; if (p.hT) p.hT *= 1.15; else p.h = Math.max(p.h, 0.20) * 1.35; if (p.size) p.size = Math.max(p.size, 0.9) * 1.5; }
+      else { const k = 0.45 + 0.35 * rng(); if (p.hT) p.hT *= k; else p.h *= k; if (p.size) p.size *= 0.65 + 0.35 * k; }
+    }
     if (pl && !loop) { if (now - (pl.grewAt ?? -99) > NAMED) pl.tag = { p, at: now }; pl.grewAt = now; }
     // keep the list sorted far → near
     let i = plants.length;
@@ -101,8 +106,8 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, wind = 1,
     const pl = pid != null ? players.get(pid) : null;
     if (pl) pl.home = clamp(pl.home + (rng() - 0.5) * 0.012, 0.12, 0.86);   // patches wander, so the garden fills
     if (!pl) return { ...(from > 0.10 ? roomy(() => ({ ...wander(), z: from + rng() * (to - from) })) : wild()), color: MOON[Math.floor(rng() * MOON.length)] };
-    from = Math.max(from, 0.36); to = Math.min(to, 0.93);                // near enough to see which one is yours, and not cut off by the edge
-    return { ...roomy(() => ({ x: clamp(pl.home + gauss() * 0.13, 0.09, 0.91), z: from + rng() * (to - from) })), color: pl.color };
+    from = Math.max(from, 0.46); to = Math.min(to, 0.87);                // near enough to see which one is yours, and not cut off by the edge
+    return { ...roomy(() => { const z = from + rng() * (to - from); return { x: clamp(pl.home + gauss() * 0.13, 0.09, 0.93 - 0.08 * z), z }; }), color: pl.color };      // (the QR code covers the near right corner)
   }
   // Of a few places, the one with the most room round it, so a crowd stays separate plants. A lane of open grass is
   // left through the meadow, from the middle of the near edge to the lake, for the eye to walk down.

@@ -48,15 +48,16 @@ void main() {
   if (d.y < -0.01) { o = vec4(0.0); return; }
   vec3 sum = vec3(0.0);
   float az = d.x / max(-d.z, 0.2) * 0.86 + 0.5;
-  vec3 tint = vec3(0.0); float held = 0.0;
+  vec3 tint = vec3(0.0); float held = 0.0, owns = 0.0;
   for (int i = 0; i < ${CURTAINS}; i++) {
     float w = (az - uCurtainAt[i]) / 0.24;
     w = uCurtain[i].a * exp(-w * w);
-    tint += uCurtain[i].rgb * w; held += w;
+    float own = w * w * w + 1e-5 * w;                    // the strongest here all but wins: colours side by side, never stirred to cream
+    tint += uCurtain[i].rgb * own; owns += own; held += w;
   }
   vec3 low = vec3(0.05, 0.95, 0.50), mid = vec3(0.04, 0.55, 0.72), top = vec3(0.42, 0.16, 0.80);
   if (held > 0.001) {
-    vec3 c = tint / held; float k = 0.86 * (1.0 - exp(-held * 2.2));
+    vec3 c = tint / owns; float k = 0.86 * (1.0 - exp(-held * 2.2));
     low = mix(low, c, k); mid = mix(mid, c * 0.75 + vec3(0.02, 0.05, 0.12), k); top = mix(top, c * 0.45 + vec3(0.10, 0.04, 0.24), k);
   }
   // Two curtains, one behind the other. The ray is walked through each one's folds; between steps the sheet's
@@ -88,7 +89,7 @@ void main() {
           float h = (y - hem) / reach_;
           float up_ = smoothstep(-0.42, 0.16, (y - hem) / 1.3) * exp(-max(h, 0.0) * 1.7) * (1.0 + 1.1 * exp(-sq((y - hem) * 3.2)));
           float veil = smoothstep(-3.2, 2.2, y - hem) * exp(-max(h, 0.0) * 1.1);
-          float patch_ = smoothstep(0.30, 0.66, n1(vec2(xm * 0.0105 - uWhen * 0.0011, 0.63 + w * 0.2)));
+          float patch_ = smoothstep(0.36, 0.72, n1(vec2(xm * 0.0105 - uWhen * 0.0011, 0.63 + w * 0.2)));
           vec3 c = mix(low, mid, smoothstep(0.15, 1.0, h));
           c = mix(c, top, smoothstep(0.75, 2.2, h));
           c += vec3(0.55, 0.10, 0.42) * smoothstep(0.10, -0.06, h) * 0.55;      // the pink lower hem
@@ -101,7 +102,7 @@ void main() {
   sum *= 0.62;
   float el = smoothstep(0.015, 0.10, d.y);
   float moonward = 1.0 - 0.55 * smoothstep(0.90, 1.0, dot(d, uMoonDir));   // washed out round the moon
-  o = vec4(0.0); vec3 lit = sum * el * moonward * (uGlow + 1.15 * (1.0 - exp(-held * 1.2)));
+  o = vec4(0.0); vec3 lit = sum * el * moonward * (uGlow + 0.52 * (1.0 - exp(-held * 1.2)));
   o = vec4(lit / (1.0 + 0.55 * max(lit.r, max(lit.g, lit.b))), 1.0);      // never so bright that its colour is lost
 }`,
   });
