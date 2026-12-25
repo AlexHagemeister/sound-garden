@@ -43,7 +43,7 @@ npm install      # the test drives your installed Google Chrome; no browser down
 npm start        # http://localhost:8370/ is the screen; phones join at http://<LAN IP>:8370/play
 npm test         # unit tests, a few seconds: music, band timing, clock sync, server
 npm run e2e      # browser smoke test: one headless screen plus two phones tap, drag, paint a drum
-                 # sequence, and count notes
+                 # sequence, lock and wake, change song, and outlive a server restart
                  # (starts its own server on a spare port; URL=... points it at a running one instead;
                  #  exits 1 on a page error or if no notes grew)
 npm run test:all # both, as CI runs them
@@ -112,8 +112,8 @@ first two on every PR and every push to main.
 - **Measurement, `npm run frame-timing`**: a full `?demo` room through a song change. It names the graphics card,
   then gives the frame times and how long before its moment each sound was scheduled (0 or less is late, and fails).
   Run it after touching anything the screen draws, with nothing else drawing on the machine.
-  `CROWD=20` adds twenty players tapping fast (2026-12-24: 58 a second, nothing late).
-  On 2026-12-24, 1920x1080, Apple M1 Pro: 60 a second, least time in hand 84 ms, 7 ms a frame drawn
+  `CROWD=20` adds twenty players tapping fast (2026-12-24: 60 a second, least in hand 28 ms, nothing late; twelve of them for ten minutes, the same).
+  On 2026-12-24, 1920x1080, Apple M1 Pro: 60 a second, least time in hand 76 ms, 8 to 9 ms a frame drawn
   flat out. Go by that last one: the card slows its clock when it can, so its time over a single frame reads up to 16 ms.
 - **Looking, `node tools/shots.mjs`**: takes pictures of the screen at given moments, or close up on one kind of plant.
   `node tools/phone-shots.mjs <folder> [name]` does the same for the phone, with a pretend notch and no big screen running.

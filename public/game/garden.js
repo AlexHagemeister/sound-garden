@@ -117,7 +117,7 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, wind = 1,
     from = Math.max(from, 0.46); to = Math.min(to, rest && updated < rest.to ? 0.68 : 0.87);                // near enough to see which one is yours, and not cut off by the edge
     const wide = clamp(0.42 / players.size, 0.06, 0.21);                 // alone, someone can fill the meadow; the more people, the closer each one's plants
     const place = roomy(() => {
-      const z = from + rng() * (to - from), lo = 0.08 + 0.07 * z, hi = 0.92 - 0.11 * z, half = wide * 0.5;      // (the QR code covers the near right corner)
+      const z = from + rng() * (to - from), lo = 0.12 + 0.07 * z, hi = 0.92 - 0.11 * z, half = wide * 0.5;      // (the QR code covers the near right corner)
       const x = clamp(pl.home, lo + half, hi - half) + gauss() * wide;
       return { x: x < lo ? 2 * lo - x : x > hi ? 2 * hi - x : x, z };      // folded back in: held at the edge, they would stand in a row
     });
