@@ -3,6 +3,7 @@
 // All the player's colour is in the flowers.
 // Let go, and the rest open, the largest always at the tip, so even a short touch leaves a flower. Where it has been is written to a small texture, one row for each vine.
 import { Shape, LEAFY } from './kit.js';
+import { VINE_POINTS } from '../limits.js';
 
 const LEAVES = 20, FLOWERS = 13, THREADS = 6;
 const FIRST = 4, APART = 4.2;          // where on the vine the flowers sit, in points along it: close enough that a short vine has a few
@@ -29,7 +30,7 @@ vec3 path(float i) {
   int row = int(iB.w);
   vec3 p = texelFetch(uPaths, ivec2(int(max(a - 1.0, 0.0)), row), 0).xyz * 0.5 * (0.5 - f) * (0.5 - f)
     + texelFetch(uPaths, ivec2(int(a), row), 0).xyz * (0.75 - f * f)
-    + texelFetch(uPaths, ivec2(int(min(a + 1.0, iB.x)), row), 0).xyz * 0.5 * (0.5 + f) * (0.5 + f);
+    + texelFetch(uPaths, ivec2(int(min(a + 1.0, ${VINE_POINTS - 1}.0)), row), 0).xyz * 0.5 * (0.5 + f) * (0.5 + f);
   float s = i * 0.27 + seed * 20.0, r = 0.050 * smoothstep(0.0, 14.0, i) * smoothstep(0.0, 9.0, iB.x - i);
   // the young end is too soft to stand: it leans out and nods, and straightens as the vine climbs on past it
   float long_ = clamp(iB.x * 0.8, 1.0, 20.0), b = max(1.0 - (iB.x - i) / long_, 0.0), k = long_ / 20.0;

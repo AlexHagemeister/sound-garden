@@ -179,7 +179,7 @@ vec3 haze(vec3 col, vec3 p) {
   return mix(col, air(d) * 1.12, hazeAmount(p));
 }
 
-// ---- wind: a breath that never stops, and gusts that cross with a front -------------------------
+// ---- wind: a breath that never stops, and slow swells that cross with a front -------------------------
 vec2 windAt(vec3 p) {
   float n = texture(uNoise, p.xz * 0.021 + vec2(uTime * 0.0075, uTime * 0.0032)).r - 0.5;
   float f = texture(uNoise, p.xz * 0.11 + vec2(uTime * 0.022, -uTime * 0.012)).g - 0.5;
