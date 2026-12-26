@@ -16,6 +16,9 @@ npm start
   audio off until someone clicks).
 - **Phones:** scan the QR code in the corner. Phones must be on the same Wi-Fi as the laptop.
 
+**On a Mac, without the terminal:** `npm run mac-app` once makes a *Sound Garden* app in your Applications folder (the one
+in your home folder). Open it and the garden opens in your browser; quit it and the server stops.
+
 Keys on the screen: **Q** hides or shows the QR, **F** toggles fullscreen.
 `http://localhost:8370/?demo` adds seven pretend players jamming, for testing
 without phones.
