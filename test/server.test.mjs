@@ -7,9 +7,12 @@ import zlib from 'node:zlib';
 import WebSocket from 'ws';
 import { startServer } from '../tools/test-server.mjs';
 
-let srv;
-before(async () => { srv = await startServer({ SG_LEAVE_GRACE_MS: '400', SG_HEARTBEAT_MS: '150' }); });
-after(() => srv?.stop());
+let srv, many;   // one garden, as at home, and one server with many, as on a public address
+before(async () => {
+  const env = { SG_LEAVE_GRACE_MS: '400', SG_HEARTBEAT_MS: '150', SG_GARDENS: '' };
+  [srv, many] = await Promise.all([startServer(env), startServer({ ...env, SG_GARDENS: 'many', SG_MAX_PHONES: '2' })]);
+});
+after(() => Promise.all([srv?.stop(), many?.stop()]));
 
 // a raw GET, so odd paths like '//' reach the server unchanged
 const get = (path, headers = {}, port = srv.port) => new Promise((resolve, reject) => {
@@ -21,8 +24,8 @@ const get = (path, headers = {}, port = srv.port) => new Promise((resolve, rejec
 });
 
 // a WebSocket client that queues what it receives
-async function connect(role) {
-  const ws = new WebSocket(`ws://localhost:${srv.port}/ws?role=${role}`);
+async function connect(role, garden, headers) {
+  const ws = new WebSocket(`ws://localhost:${garden ? many.port : srv.port}/ws?role=${role}${garden ? `&g=${garden}` : ''}`, { headers });
   const inbox = [];
   const waiters = [];
   ws.on('message', raw => {
@@ -292,4 +295,90 @@ test('a phone that vanishes without closing leaves the garden; a quiet one that 
   assert.equal(here.readyState, WebSocket.OPEN);
   gone.terminate(); here.close(); screen.close();
   await sleep(600);
+});
+
+// ---- many gardens on one server, as on a public address
+const publicly = (path, headers) => get(path, headers, many.port);
+
+test('public: everyone who opens the site gets a garden of their own, and its settings come along', async () => {
+  const [a, b] = [await publicly('/?demo&clear=60'), await publicly('/')];
+  assert.equal(a.status, 302);
+  assert.match(a.headers.location, /^\/garden\/[a-z]{5}\?demo&clear=60$/);
+  assert.notEqual(a.headers.location.slice(0, 13), b.headers.location.slice(0, 13));
+  const code = b.headers.location.slice(-5);
+  for (const path of [`/garden/${code}`, `/play/${code}`, '/play']) assert.equal((await publicly(path)).status, 200, path);
+  assert.equal((await publicly(`/play/${code.toUpperCase()}`)).headers.location, `/play/${code}`, 'typed in capitals');
+  assert.equal((await publicly('/play/nonsense')).headers.location, '/play');
+  assert.equal((await publicly('/garden/%0d%0ax')).headers.location, '/');
+});
+
+test('public: the big screen tells phones the address it was itself opened at, and which garden', async () => {
+  const front = { host: 'garden.example', 'x-forwarded-proto': 'https' };
+  const screen = await connect('screen', 'bcdfg', front);
+  assert.equal((await screen.next(is('init'))).join, 'https://garden.example/play/bcdfg');
+  screen.close();
+  const qr = await publicly('/qr.svg?g=bcdfg', front);
+  assert.equal(qr.status, 200);
+  assert.notEqual(qr.body, (await publicly('/qr.svg?g=bcdfh', front)).body);
+  assert.equal((await publicly('/qr.svg')).status, 404);
+  assert.ok(!(await publicly('/info')).body.includes('bcdfg'), 'codes stay private');
+});
+
+test('public: two gardens never hear each other', async () => {
+  const [sa, sb] = [await connect('screen', 'ccccc'), await connect('screen', 'ddddd')];
+  const [pa, pb] = [await connect('phone', 'ccccc'), await connect('phone', 'ddddd')];
+  const heard = { sa: [], sb: [], pa: [], pb: [] };
+  for (const [k, ws] of Object.entries({ sa, sb, pa, pb })) ws.on('message', raw => heard[k].push(JSON.parse(raw)));
+  // the same phone may be in both, and each garden hands out its own colours from the first
+  pa.send2({ t: 'hello', id: 'phone-same1', name: 'Ann' });
+  pb.send2({ t: 'hello', id: 'phone-same1', name: 'Ben' });
+  await sleep(100);
+  assert.equal(heard.pa[0].player.index, 0);
+  assert.equal(heard.pb[0].player.index, 0);
+  for (let i = 0; i < 6; i++) { sa.send2(beat('a', true)); sb.send2(beat('b', false)); }   // a sounding, b not: b's phones still get b's beat
+  pa.send2({ t: 'in', d: { from: 'a' } });
+  pb.send2({ t: 'in', d: { from: 'b' } });
+  await sleep(150);
+  const froms = k => [...new Set(heard[k].filter(m => m.d).map(m => m.d.from))].join();
+  assert.deepEqual([froms('sa'), froms('sb'), froms('pa'), froms('pb')], ['a', 'b', 'a', 'b']);
+  assert.equal(heard.pb.filter(is('msg')).length, 6, 'every beat of its own');
+  assert.equal(heard.sa.find(is('join')).player.name, 'Ann');
+  assert.equal(heard.sa.filter(is('join')).length, 1);
+  for (const w of [sa, sb, pa, pb]) w.close();
+  await sleep(600);
+  assert.equal(JSON.parse((await publicly('/info')).body).gardens, 0, 'an empty garden is forgotten');
+});
+
+test('public: a garden that is full says so, and the others stay open', async () => {
+  const join = async (id, garden) => { const ws = await connect('phone', garden); ws.send2({ t: 'hello', id }); return ws; };
+  const [a, b] = [await join('phone-full1', 'fffff'), await join('phone-full2', 'fffff')];
+  await a.next(is('you')); await b.next(is('you'));
+  assert.equal(await (await join('phone-full3', 'fffff')).closed, 4001);
+  const back = await join('phone-full1', 'fffff');   // someone who already has a place keeps it
+  await back.next(is('you'));
+  const other = await join('phone-full3', 'ggggg');
+  await other.next(is('you'));
+  for (const w of [a, b, back, other]) w.close();
+});
+
+test('public: a phone or screen that names no garden is told so', async () => {
+  for (const role of ['phone', 'screen']) for (const g of ['&', 'BAD', 'aeiou', '../..']) assert.equal(await (await connect(role, g)).closed, 4004, `${role} ${g}`);
+});
+
+test('public: a flood from one phone is cut short', async () => {
+  const [screen, phone] = [await connect('screen', 'hhhhh'), await connect('phone', 'hhhhh')];
+  phone.send2({ t: 'hello', id: 'phone-flood' });
+  await phone.next(is('you'));
+  let got = 0;
+  screen.on('message', raw => { if (JSON.parse(raw).t === 'in') got++; });
+  for (let i = 0; i < 5000; i++) phone.send2({ t: 'in', d: { i } });
+  await sleep(300);
+  assert.ok(got > 100 && got <= 800, `${got} of 5000 got through`);
+  phone.close(); screen.close();
+});
+
+test('at home there is one garden, and no codes', async () => {
+  assert.equal((await get('/')).status, 200);
+  assert.equal((await get('/garden/bcdfg')).status, 404);
+  assert.equal((await get('/play/bcdfg')).status, 404);
 });
