@@ -9,9 +9,11 @@
 //   { k: 'seq', i: 'drums', clear: 1 }     clear my pattern;  { k: 'seq', i: 'drums' } just ask for it
 // piece → phone (vn.toPhone):
 //   { k: 'hi', i }                         your starting instrument
-//   { k: 'beat', b, chord, next, prog, bpm, bar, rest } every beat: beat in bar (0..3), current and next chord names,
+//   { k: 'beat', b, chord, next, prog, bpm, bar, rest, at, live } every beat: beat in bar (0..3), current and next chord names,
 //                                          the progression's title, the tempo, the bar number,
-//                                          bars until the drum loops come back (0: they're playing)
+//                                          bars until the drum loops come back (0: they're playing),
+//                                          when it sounds (epoch ms, this machine), whether the sound is on
+//                                          (screen.html adds st, the same moment on the server's clock)
 //   { k: 'pat', p }                        my drum pattern: 16 steps, each a bitmask of the drums' labels
 
 // Tempo, key and chords live in song.js (the knobs) and music.js (the progressions).
@@ -19,14 +21,14 @@
 // mode 'grid': cols × rows pads, pad 0 bottom-left, rising to the right then up.
 // mode 'xy': a held surface; x and y shape the sound while you hold.
 export const INSTRUMENTS = [
-  { id: 'bells', name: 'Bells', emoji: '🔔', mode: 'grid', cols: 3, rows: 4, plant: 'bellflowers', tip: 'FM glass bells' },
-  { id: 'pads', name: 'Pads', emoji: '☁️', mode: 'xy', plant: 'vines', tip: 'hold · ↑ higher · → brighter' },
-  { id: 'drums', name: 'Drums', emoji: '🥁', mode: 'grid', cols: 3, rows: 3, plant: 'mushrooms & grass', tip: 'locked to the groove',
+  { id: 'bells', name: 'Bells', emoji: '🔔', mode: 'grid', cols: 3, rows: 4, plant: 'bellflowers', tip: 'tap or slide' },
+  { id: 'pads', name: 'Pads', emoji: '☁️', mode: 'xy', plant: 'vines', tip: 'hold and move' },
+  { id: 'drums', name: 'Drums', emoji: '🥁', mode: 'grid', cols: 3, rows: 3, plant: 'puffballs, stars & grass', tip: 'tap or slide',
     labels: ['Kick', 'Snare', 'Clap', 'Hat', 'Open hat', 'Shaker', 'Low tom', 'High tom', 'Rim'] },
-  { id: 'pluck', name: 'Pluck', emoji: '🌼', mode: 'grid', cols: 3, rows: 4, plant: 'daisies', tip: 'filtered plucks' },
-  { id: 'bass', name: 'Bass', emoji: '🍄', mode: 'grid', cols: 2, rows: 4, plant: 'mushrooms', tip: 'follows the chords' },
-  { id: 'choir', name: 'Choir', emoji: '🌙', mode: 'xy', plant: 'lantern lilies', tip: 'hold · ↑ higher · ← oo … ee →' },
-  { id: 'arp', name: 'Arp', emoji: '✨', mode: 'xy', plant: 'ferns', tip: 'hold · ↑ higher · → faster' },
+  { id: 'pluck', name: 'Pluck', emoji: '🌼', mode: 'grid', cols: 3, rows: 4, plant: 'daisies', tip: 'tap or slide' },
+  { id: 'bass', name: 'Bass', emoji: '🍄', mode: 'grid', cols: 2, rows: 4, plant: 'mushrooms', tip: 'tap or slide' },
+  { id: 'choir', name: 'Choir', emoji: '🌙', mode: 'xy', plant: 'lantern lilies', tip: 'hold and move' },
+  { id: 'arp', name: 'Arp', emoji: '✨', mode: 'xy', plant: 'ferns', tip: 'hold and move' },
 ];
 
 export const INST = Object.fromEntries(INSTRUMENTS.map(i => [i.id, i]));

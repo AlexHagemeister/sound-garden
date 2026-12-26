@@ -81,11 +81,14 @@ server.js              static files + one WebSocket hub, QR code at /qr.svg
 public/screen.html     the big screen: hosts the game in a frame, shows the QR
 public/play.html       the phone: hosts the controller in a frame, joins the hub
 public/clock.js        syncs each page's clock with the server's (for beat timing)
-public/game/           the game itself (nearly unchanged from the original, see below)
+public/game/           the game itself (from vibenight, with the visuals rebuilt; see below)
+public/vendor/three/   three.js, which draws the 3D picture, with its licence
 public/sdk/            the vibenight SDK files the game and controller import
 test/                  unit tests (npm test)
 tools/test-server.mjs  starts the server on a spare port for tests
 tools/e2e.mjs          headless smoke test (npm run e2e)
+tools/shots.mjs        pictures of the big screen, and tools/phone-shots.mjs of the phone
+tools/frame-timing.mjs does drawing ever make the music late? (npm run frame-timing)
 tools/beat-timing.mjs  measures phone beat dots against the sound (npm run beat-timing)
 ```
 
@@ -97,7 +100,7 @@ screen.
 The music lives in `public/game/`: `shared.js` (instruments), `music.js`
 (the chord progressions, scales), `song.js` (the song cycle: which tempo, key and
 progression play when, and every knob for it), `band.js` (timing and the groove), `audio.js` (the synths),
-`garden.js` (the visuals), `controller.html` (the phone interface).
+`garden.js` (what grows and when), `world/` (the 3D picture of it), `controller.html` (the phone interface).
 
 ## Where it came from
 
@@ -113,20 +116,31 @@ Changes from the original:
 - `game/main.js`: a click or keypress on the screen starts the audio, and each
   beat sent to the phones says when it will sound (`at`), so their beat dots light
   on time instead of early. Each beat also says whether the sound is on (`live`).
-- Drum sequencer: a Pads | Sequence switch on the drums. Sequence
+- Drum sequencer: a Tap | Loop switch on the drums. Loop
   is a two-bar loop of eighth notes, nine drums with kick and snare at the
   bottom; tap or drag to paint. The screen plays each player's pattern on its own
   grid (`game/band.js` `seqSet`/`seqClear`/`pattern`), so it's exactly in time and
-  follows tempo changes; it keeps playing on another instrument and ends when the
-  player leaves. Three drums a step at most, like taps, and the same drum from two
+  follows tempo changes; it keeps playing on another instrument and stops when the
+  player leaves, but `game/main.js` keeps it for 20 minutes, so a phone that locked gets it back. Three drums a step at most, like taps, and the same drum from two
   players' loops sounds once. Plants grow on edits and on each bar's first hit, not
   every hit, and a loop doesn't change the player's label on the screen.
   `game/main.js` relays the `seq` and `pat` messages and adds `bar` to beats for
   the phone's playhead.
 - `game/main.js`: an error while drawing one frame is logged and the next frame
-  still draws (it used to freeze the picture for good).
-- `game/controller.html`: the hold-and-drag surface redraws once a second while
-  nothing on it is moving, not every frame, to save the phone's battery.
+  still draws (it used to freeze the picture for good). If there can be no picture, the music, the words and the
+  joining go on, and a line on the screen says so.
+- `game/controller.html`: redrawn as a window onto the big screen's meadow. `play.html` draws the night behind it
+  (sky, moon, aurora, hills, lake, grass: built once, then moved only by the compositor) and tilts it up for the open-air
+  instruments and down for the ones you tap. Each instrument is drawn as the plant it grows, each pad is a dim flower
+  that floods with light under a finger, a held finger grows its plant (a vine, a lily or a fern), and every touch sends a seed of light up
+  the phone. One canvas draws the light, only while something is alive. The messages it sends are unchanged.
+  The countdown after a song change shows on every instrument, not only the sequencer.
+  Song, chords and beat dots are one quiet line beside the name, and an instrument's hint fades after four touches and stays away until the page is opened afresh.
+  Clear in the sequencer turns into Undo for 5 s. The night drifts slowly and comes to rest 6 s after the last touch,
+  and then only the beat dots move. A phone that hears no beat for 5 s says it is waiting for the big screen.
+  A small light on Drums means your loop is playing, whatever you play now, and a step that is full says so.
+- `game/shared.js`: the tips say what to do ("tap or slide"), and the drums' names what they
+  really grow (puffballs, stars and grass).
 - `game/controller.html`: the playing surface (pads and hold-and-drag alike)
   can pulse softly in the player's colour on each beat, stronger on beat 1, and
   stays still while the screen's sound is off. Off by default, since it never
@@ -134,26 +148,13 @@ Changes from the original:
   (`play.html` passes it to the controller).
 - `game/garden.js`: `renamePlayer()`, so name changes show on screen. When a new
   song starts (every 3 minutes, see below) the garden fades out and starts over
-  from its first meadow, so a long session never turns into a mess. Its header
-  shows the key and tempo the band says are playing.
-  Players' plants stay about 10 seconds once grown (or let go), then fade away
+  from its first meadow, so a long session never turns into a mess.
+  Players' plants stay about 10 seconds once grown or let go (the drums' 5), then fade away
   over 4, so new notes always show; only the ambient meadow piles up
-  (to 260 plants at most, if a song never ends).
-- Depth, in `game/garden.js`. The original drew every plant part see-through and half the
-  grass over all the plants. Now plants and grass are solid and drawn together from back to
-  front, dimmed a little towards the night (`?dim=<0 to 0.8>`), distant plants are tinted towards the night sky instead of being see-through, and
-  old meadow plants, kept as small still pictures, stay in their own place among the rest. Leaves, petals, bells, caps and ferns
-  have a lit side facing the moon, a shaded side and some detail (veins, creases, the inside
-  of a bell), and each plant lights the ground at its foot. A player's plant shrinks back into
-  the ground as it goes, and at a new song the whole meadow fades as one picture.
-- The ground, in `game/garden.js`. The original was a flat dark floor with a ruler-straight
-  edge and thin scattered grass. Now the far edge rolls gently with mist along it, short turf
-  covers the ground, taller grass grows in clumps with a dark fringe along the bottom, the
-  moon lights the ground beneath it, and each plant has a small soft shadow at its foot. The
-  glow along the horizon, which never showed in the original, now does.
-- Wind and note light, in `game/garden.js`. Every 17 seconds or so a gust crosses the meadow,
-  bending grass and plants and carrying pollen (`?wind=<0 to 2>`, read in `game/main.js`), and
-  old meadow plants now sway too. A note's colour lights the ground and grass where it lands.
+  (to 80 plants, then the oldest fold away).
+- Wind and note light. Every half minute or so a slow swell of air crosses the meadow, leaning grass and plants
+  a little and carrying pollen (`?wind=<0 to 2>`, read in `game/main.js`), and a note's colour lights the ground and
+  grass where it lands. `game/garden.js` says when; `game/world/` draws it.
 - The song cycle (new `game/song.js`). The original
   plays one 8-chord loop in D minor at 90 bpm forever. Now each new song
   (every 3 minutes, `?clear=<seconds>`) changes three things on its first beat and
@@ -165,8 +166,8 @@ Changes from the original:
   of fixed values and keeps its grid in step across tempo changes; `game/audio.js`
   gained `setTempo()` for the delay and bass lengths; `game/shared.js` no longer
   holds the tempo or key; `game/main.js` builds the song from the URL. The
-  progression's name shows in the screen's header and, via the beat message
-  (`prog`), on each phone's chord bar (`game/controller.html`).
+  progression's name shows in the screen's corner and, via the beat message
+  (`prog`), on each phone's music line (`game/controller.html`).
 - Breath, the transition between songs. For a new song's first 4 bars the drum loops
   rest, so its chords and tempo can settle, then they come back on beat 1; live drum
   taps still play. `game/song.js` holds the setting (`TRANSITION`, `?breath=<bars>`,
@@ -178,5 +179,15 @@ Changes from the original:
   beat and washes out during the rest (`sweep()` in `game/audio.js`, timed by
   `game/band.js`; `?rise=<bars>`, `?riseLevel=<0 to 2>`).
   The `?demo` drummer now plays a painted loop instead of taps, so it rests too.
+- The 3D garden. `game/garden.js` no longer draws plants: it keeps what grows, when and for how
+  long, and the words on top. The new `game/world/` draws it all as a 3D meadow with three.js (vendored in
+  `public/vendor/three/`, MIT licence): the original's flat ground, grass, hills, sky, aurora and plants are
+  replaced by a lit scene of the same things (`?dim=<0 to 0.8>` sets how far the plants sink into the night). `game/main.js` adds the canvas it draws on and
+  `?quality=high|low`, and `game/index.html` says where three.js is. A note's light flies on from its plant to
+  the aurora or the old tree, where it opens a few small flowers of light, a chord change rolls over the land, and a song ends with the meadow going up as
+  light. A new plant takes the roomiest of a few places near its player's patch (patches ease apart, so each stays someone's), and a lane of open grass is left
+  down to the lake; the meadow's own plants fold away where a player's stand. It arrives in light that climbs its stem
+  and runs out through the grass, with motes of its colour winding up round it. A tall flower comes now and then with smaller ones between, and someone's first
+  plant, or the first after a pause or on a new instrument, carries their name for a moment. The words are drawn by the new `game/words.js`.
 - It runs until you stop it, with no 90-second timer. The sky still warms from
   night to pre-dawn over the first 90 seconds, then stays.

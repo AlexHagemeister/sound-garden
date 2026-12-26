@@ -15,6 +15,27 @@ Built for play and tinkering, not production. It's a sandbox: Alex tries several
 directions at once, and main is the version that always works for a room (see
 "Experiments" under "How work happens").
 
+## The look, and its limits
+
+The garden is a real-time 3D scene, and the phone is a window onto the same meadow (from `exp/immersive`, brought to
+main on 2026-12-25 at Alex's word). **Read `docs/art-direction.md` before changing how anything looks,** and again
+after a compaction. It holds the look and Alex's words. The fixed limits:
+
+- The sounds and the music scheme stay as they are (`audio.js`, `band.js`, `music.js`, `song.js`), unless
+  timing needs a change; then the PR says why.
+- Music timing holds under full visual load. `band.tick()` shares the drawing thread and has about 0.2 s of
+  lookahead, so one long frame makes notes late and an agent can't hear it. Build every geometry, texture and
+  shader at load; a note may only write numbers into buffers that already exist. Measure with a full `?demo` room.
+- Joining stays one scan. Every note grows something in its player's colour. The player list, chord display,
+  song countdown and QR code keep working.
+- 60 fps at 1080p on an M1 Pro, scaling resolution on bigger displays. Trust no frame rate until the renderer
+  string names the Apple GPU.
+- Phones stay light and instant. They load over plain `http` on the LAN, so no WebGPU, and iPhone Safari must work.
+- No build step, and it works offline. Open-source npm code is fine: what the browser needs is vendored under
+  `public/` with its licence file. Art is procedural. List any asset worth downloading for Alex; don't download it.
+- Ports 8370 and 8372 are Alex's; never test on them.
+- CI has no GPU, so a low-quality mode has to run there. Never loosen the e2e timing checks to pass.
+
 ## Run and check
 
 ```bash
@@ -22,10 +43,11 @@ npm install      # the test drives your installed Google Chrome; no browser down
 npm start        # http://localhost:8370/ is the screen; phones join at http://<LAN IP>:8370/play
 npm test         # unit tests, a few seconds: music, band timing, clock sync, server
 npm run e2e      # browser smoke test: one headless screen plus two phones tap, drag, paint a drum
-                 # sequence, and count notes
+                 # sequence, lock and wake, change song, and outlive a server restart
                  # (starts its own server on a spare port; URL=... points it at a running one instead;
                  #  exits 1 on a page error or if no notes grew)
 npm run test:all # both, as CI runs them
+npm run frame-timing # does drawing ever make the music late? run it alone, about 40 s
 ```
 
 - The screen needs one click before it makes sound (browser autoplay rules).
@@ -47,9 +69,11 @@ npm run test:all # both, as CI runs them
   `?breath=<bars>` sets the length (1 to 8, always leaving the loops two bars of the shortest progression), `?rise=<bars>` the noise's rise (0 to 8, 0 is no noise) and `?riseLevel=` its loudness (0 to 2, default 0.5);
   `?transition=none` turns it all off. The knob is `TRANSITION` in
   `public/game/song.js`. To hear it soon: `/?demo&clear=1&progressions=lament` changes song every 14 to 24 s.
-- `?dim=<0 to 0.8>` on the screen sets how far the plants are dimmed into the night (default 0.25, `DIM` in
-  `public/game/garden.js`; 0 is brightest). Glows aren't dimmed.
-- `?wind=<0 to 2>` on the screen sets how hard the gusts blow (default 1, 0 for a still night).
+- `?dim=<0 to 0.8>` on the screen sets how far the plants are dimmed into the night (default 0.25; 0 is brightest).
+- `?quality=high|low` on the screen picks how much the 3D picture draws. Left out, a machine with no graphics card
+  (CI) gets `low`, and `high` is drawn smaller for a while if frames come slowly; `?quality=high` in the address holds it at full size. The numbers are `QUALITY` at the top of `public/game/world/view.js`.
+- `?wind=<0 to 2>` on the screen sets how far the slow swells of air lean things over (default 1, 0 for none). Alex wants the
+  whole scene mellow: idle motion slow enough to miss, and nothing bright or quick but a player's own plant arriving.
 - `/play?pulse` on a phone brings back the playing surface's beat pulse (off by default: it read as out of step).
 - Keys on the screen: Q toggles the QR code, F toggles fullscreen.
 - `.claude/launch.json` has a `sound-garden` preview entry for the desktop app.
@@ -84,6 +108,14 @@ first two on every PR and every push to main.
 - **Browser, `npm run e2e`** (Playwright driving Google Chrome). Run before a PR; CI runs it too.
 - **Measurement, `npm run beat-timing`**: not a pass/fail test. Run it after touching beat or clock code
   and compare with the numbers under "Beat timing" below.
+- **Measurement, `npm run frame-timing`**: a full `?demo` room through a song change. It names the graphics card,
+  then gives the frame times and how long before its moment each sound was scheduled (0 or less is late, and fails).
+  Run it after touching anything the screen draws, with nothing else drawing on the machine.
+  `CROWD=20` adds twenty players tapping fast (2026-12-24: 60 a second, least in hand 28 ms, nothing late; twelve of them for ten minutes, the same).
+  On 2026-12-24, 1920x1080, Apple M1 Pro: 60 a second, least time in hand 76 ms, 8 to 9 ms a frame drawn
+  flat out. Go by that last one: the card slows its clock when it can, so its time over a single frame reads up to 16 ms.
+- **Looking, `node tools/shots.mjs`**: takes pictures of the screen at given moments, or close up on one kind of plant.
+  `node tools/phone-shots.mjs <folder> [name]` does the same for the phone, with a pretend notch and no big screen running.
 
 Rules for writing and using tests here:
 
@@ -105,23 +137,38 @@ Rules for writing and using tests here:
 ```
 server.js            static files, one WebSocket hub at /ws, QR at /qr.svg, /info
 public/screen.html   big screen: hosts the game in an iframe, QR overlay, click-to-start-sound
-public/play.html     phone: hosts the controller in an iframe, name bar, joins the hub
+public/play.html     phone: draws the night meadow, hosts the see-through controller in an iframe over it, name bar, joins the hub
 public/clock.js      server-clock sync (NTP-style pings) used by screen and phone
-public/game/         the game (from vibenight, nearly unchanged)
+public/game/         the game (from vibenight, visuals rebuilt since)
   main.js            wires the SDK to band and garden
   shared.js          instrument list and the phone↔screen message shapes
   music.js           the chord progressions (written in D), transposing, the safe scale for each chord
   song.js            the song cycle: which key, progression and tempo play when, and all its knobs (SONG)
   band.js            timing: the 16th-note grid, snapping taps onto it, the backing bed
   audio.js           every sound, synthesized live with Web Audio (no samples), plus the mix chain
-  garden.js          all the visuals (canvas 2D)
-  controller.html    the phone interface (instrument picker, pads, XY surfaces)
+  garden.js          what grows, when and for how long; draws no plants, so tests run it in Node
+  words.js           the words on the screen: chord, beat, who is playing
+  world/             the 3D picture of the garden (three.js, WebGL2), made of shaders and shapes built at load
+    view.js          puts it together: quality, camera, and turning the garden's state into numbers each frame
+    common.js        where a place in the meadow is in the world; the night air, wind and light every shader shares
+    sky.js land.js grass.js plants.js sparks.js comets.js birds.js   the parts of the scene (a comet is a note's light, flying)
+    plants/          one file for each kind of plant (its shape, its two shaders, and how tall and bright it is), and kit.js, what they share
+    foreground.js    a few dark blades close to the eye
+    steady.js        draws smaller when the machine can't keep up
+    lightmap.js      what glows and what is shaded, seen from above; grass, ground and mist read it
+    limits.js        how much there is room for; test/limits.test.mjs plays rooms of thirty against it
+    post.js          mist, bloom, and the final grade
+  controller.html    the phone interface (picker, pads, sequencer, XY surfaces); plants are SVG, light under fingers is one canvas (`fx`)
   demo.js            ?demo pretend band
+public/vendor/three/ three.js, unmodified, with its MIT licence (VERSION.txt says which)
 public/sdk/          vibenight SDK files the game imports from /sdk/ (vendored from 2fcd3da, unchanged)
 test/                unit tests (npm test)
 tools/test-server.mjs  starts server.js on a spare port, for tests and tools
 tools/e2e.mjs        headless smoke test
 tools/beat-timing.mjs  phone beat dots vs the sound, in ms (SKEW= and JITTER= for hard cases)
+tools/frame-timing.mjs frame times and whether sounds are scheduled in time, under a full room
+tools/shots.mjs      pictures of the big screen, for judging how it looks
+tools/phone-shots.mjs  the same for the phone: every instrument and mode, touched, joining, resting, on its side
 ```
 
 How the pieces connect: the game and controller still speak the vibenight
@@ -131,7 +178,8 @@ WebSocket. Phone input goes to every screen. Messages from the game to phones
 are forwarded from one screen only, so two screens don't double them: the first
 that connected, unless another's sound is on and its isn't, or it goes silent
 (`voice` in `server.js`). Phone ids are kept in localStorage, and a dropped phone
-keeps its slot and colour for 8 s.
+keeps its slot and colour for 8 s. Its drum loop stops when it leaves, but the screen keeps it for 20 minutes for its return
+(`loops` in `main.js`; a screen reload forgets it). It stays silent while they are away, on purpose: it leaves room for others (Alex, 2026-12-25).
 
 Dead connections: a phone or TV that loses power or Wi-Fi never closes its
 socket. The server pings every socket each 10 s and drops one that misses two;
@@ -149,6 +197,10 @@ clock covers delay added by the speakers past what the browser reports
 
 ## Gotchas already hit
 
+- On the phone, `play.html` owns the safe area (`--t --r --b --l`) and the controller reads it from there, because `env()` can't
+  be relied on inside a frame. The controller also sets `data-view` (`up` or `down`) on the page around it to tilt the scene.
+  `play.html` sets `--who`, the width of the name, and pauses the controller's drifting animations when the phone rests.
+  None of this goes through `postMessage`, whose protocol is unchanged.
 - The host pages must attach their `message` listener before the iframe loads.
   If they don't, the controller's `hello` is lost, it never gets its player, and
   every phone shows the default blue. `play.html` sets `pad.src` only after the
@@ -163,6 +215,9 @@ clock covers delay added by the speakers past what the browser reports
   host pages now depend on it: `screen.html` reads `__sg.ac.state` for the sound
   overlay and calls `__sg.garden.renamePlayer`, and `tools/e2e.mjs` reads it to
   count notes. Don't remove or rename it.
+- The music is scheduled on the thread that draws. Everything the 3D picture needs is made in `createView` or
+  `warm()` before it is shown; adding a light, a shader define or a new shape later would stall a frame and make
+  notes late. A note may only write numbers into buffers that exist.
 
 ## Open threads
 

@@ -137,8 +137,31 @@ test('a song that never ends keeps a full meadow without piling up', () => {
   const { garden, run, sing } = setup(0);
   let most = 0;
   for (let i = 0; i < 600; i++) { sing(); run(1); most = Math.max(most, garden.stats.live + garden.stats.baked); }
-  assert.ok(garden.stats.baked > 150, `still a full meadow (${garden.stats.baked})`);
-  assert.ok(most < 320, `at most ${most} plants at once`);
+  assert.ok(garden.stats.baked > 60, `still a full meadow (${garden.stats.baked})`);
+  assert.ok(most < 100, `at most ${most} plants at once`);
+});
+
+test("a drum's plant makes way sooner than a flower grown at the same moment", () => {
+  const { garden, run } = setup(0);
+  const mine = () => garden.feet.slice(0).filter(f => f.pid === 'p1').map(f => f.type).sort().join();
+  run(1);
+  garden.event({ kind: 'drum', pid: 'p1', inst: 'drums', drum: 'kick', at: 0 });
+  garden.event({ kind: 'note', pid: 'p1', inst: 'bells', pitch: 0.5, at: 0 });
+  run(3);
+  assert.equal(mine(), 'bell,puff');
+  run(9);
+  assert.equal(mine(), 'bell');
+});
+
+test('while the camera is lifted for a new song, what people play comes up where it can be seen', () => {
+  const { garden, run } = setup(0);
+  run(1);
+  garden.event({ kind: 'song', at: 4, rest: 8 });            // the old meadow goes, and the drums rest till 12 s
+  run(6);
+  for (let i = 0; i < 40; i++) garden.event({ kind: 'note', pid: 'p1', inst: 'bells', pitch: 0.5, at: 0 });
+  run(0.2);
+  const near = Math.max(...garden.feet.filter(f => f.pid === 'p1').map(f => f.z));
+  assert.ok(near < 0.7, `the nearest came up ${near.toFixed(2)} of the way towards us`);
 });
 
 test('an arp player who pauses and plays again grows a fresh fern', () => {
@@ -233,4 +256,104 @@ test('a song heard of only after its rest is over still starts the garden again'
   run(4);
   assert.equal(garden.stats.notes, 0);
   assert.ok(garden.stats.live + garden.stats.baked >= 20, 'the fresh meadow never came');
+});
+
+// ---- a screen that was hidden --------------------------------------------------------------
+test("a screen back from being hidden doesn't grow everything it missed at once", () => {
+  const { garden, run } = setup(0);
+  run(2);
+  const all = () => garden.stats.live + garden.stats.baked, before = all();
+  // half an hour of notes arrives while nothing is drawn, and then the screen is shown again
+  for (let i = 0; i < 14400; i++) garden.event({ kind: 'note', pid: 'p1', inst: 'bells', pitch: 0.5, at: 2 + i / 8 });
+  garden.event({ kind: 'note', pid: 'p1', inst: 'bells', pitch: 0.5, at: 1802 });
+  garden.update(1802, 1 / 30);
+  const grown = all() - before;
+  assert.ok(grown >= 1 && grown <= 20, `${grown} plants grew in one frame`);
+});
+
+test("a drum hit after a pause always grows something, even while the player's own loop is growing things", () => {
+  let mine = 0;                              // plants of theirs standing, as the picture is told
+  const view = { burst() {}, seed() {}, blown() {}, draw(s) { mine = s.plants.filter(p => p.pid === 'p1').length; } };
+  const garden = createGarden({ ctx: fakeCtx(), width: 1920, height: 1080, dpr: 1, canvas: fakeCanvas() }, { rng: seeded(), clearEvery: 0, view });
+  garden.addPlayer({ id: 'p1', name: 'Ada', color: '#ff8899', index: 0 }, 'drums');
+  let now = 0;
+  const step = () => { now += 1 / 30; garden.update(now, 1 / 30); garden.draw(now); };
+  const hit = loop => { garden.event({ kind: 'drum', pid: 'p1', inst: 'drums', drum: 'kick', loop, at: now }); step(); };
+  step();
+  for (let i = 0; i < 40; i++) {
+    for (let k = 0; k < 8; k++) { hit(true); for (let f = 0; f < 6; f++) step(); }   // a loop on every eighth note
+    const before = mine;
+    hit(false);
+    assert.ok(mine > before, `tap ${i} grew a plant`);
+  }
+});
+
+test("a player's name shows over their first plant and again after a pause, but never for a loop playing by itself", () => {
+  let shown = null;
+  const view = { burst() {}, seed() {}, blown() {}, draw(s) { shown = s.players.get('p1').tag?.p ?? null; } };
+  const garden = createGarden({ ctx: fakeCtx(), width: 1920, height: 1080, dpr: 1, canvas: fakeCanvas() }, { rng: seeded(), clearEvery: 0, view });
+  garden.addPlayer({ id: 'p1', name: 'Ada', color: '#ff8899', index: 0 }, 'drums');
+  let now = 0;
+  const run = s => { for (const end = now + s; now < end;) { now += 1 / 30; garden.update(now, 1 / 30); garden.draw(now); } };
+  const hit = loop => { garden.event({ kind: 'drum', pid: 'p1', inst: 'drums', drum: 'kick', loop, at: now }); run(0.1); };
+  run(1);
+  for (let i = 0; i < 40; i++) { hit(true); run(9); }
+  assert.equal(shown, null, 'the loop alone shows no name');
+  hit(false);
+  const first = shown;
+  assert.ok(first, 'the first tap does');
+  run(1); hit(false);
+  assert.equal(shown, first, 'a tap soon after does not');
+  run(9); hit(false);
+  assert.notEqual(shown, first, 'one after a pause does');
+});
+
+test('a held lily follows the finger and keeps its own size as it does', () => {
+  let lilies = [];
+  const view = { burst() {}, seed() {}, blown() {}, draw(s) { lilies = s.plants.filter(p => p.pid === 'p1'); } };
+  const garden = createGarden({ ctx: fakeCtx(), width: 1920, height: 1080, dpr: 1, canvas: fakeCanvas() }, { rng: seeded(), clearEvery: 0, view });
+  garden.addPlayer({ id: 'p1', name: 'Ada', color: '#ff8899', index: 0 }, 'choir');
+  let now = 0;
+  const hold = (ph, y) => { garden.event({ kind: 'hold', pid: 'p1', inst: 'choir', ph, x: 0.5, y, at: now }); now += 1 / 30; garden.update(now, 1 / 30); garden.draw(now); };
+  for (let i = 0; i < 4; i++) {
+    hold('s', 0.5);
+    const lily = lilies.reduce((a, b) => (b.born > a.born ? b : a)), tall = lily.hT;
+    hold('m', 0.5);
+    assert.ok(Math.abs(lily.hT - tall) < 1e-9, 'a finger that stays at its height changes nothing');
+    hold('m', 0.9);
+    assert.ok(lily.hT > tall, 'higher up, it grows taller');
+    hold('e', 0.9);
+  }
+});
+
+test('in a full room each player\'s plants stand mostly together, not among someone else\'s', () => {
+  for (const seed of [1, 2, 3]) {
+    let plants = [];
+    const view = { burst() {}, seed() {}, blown() {}, draw(s) { plants = s.plants; } };
+    const garden = createGarden({ ctx: fakeCtx(), width: 1920, height: 1080, dpr: 1, canvas: fakeCanvas() }, { rng: seeded(seed), clearEvery: 0, view });
+    for (let i = 0; i < 7; i++) garden.addPlayer({ id: 'p' + i, name: 'P' + i, color: '#ff8899', index: i }, 'pluck');
+    let now = 0;
+    for (let n = 0; n < 700; n++) { garden.event({ kind: 'note', inst: 'pluck', pid: 'p' + n % 7, pitch: 0.5, at: now }); now += 0.1; garden.update(now, 0.1); }
+    garden.draw(now);
+    const mine = plants.filter(p => !p.ambient);
+    let own = 0;
+    for (const p of mine) {
+      let near = null, best = Infinity;
+      for (const q of mine) if (q !== p) { const d = ((q.x - p.x) * 5) ** 2 + ((q.z - p.z) * 1.6) ** 2; if (d < best) { best = d; near = q; } }
+      if (near?.pid === p.pid) own++;
+    }
+    assert.ok(own / mine.length > 0.8, `${Math.round(100 * own / mine.length)}% of plants have their own player's plant nearest`);
+  }
+});
+
+test('two people whose places start on the same spot end up with places of their own', () => {
+  let plants = [];
+  const view = { burst() {}, seed() {}, blown() {}, draw(s) { plants = s.plants; } };
+  const garden = createGarden({ ctx: fakeCtx(), width: 1920, height: 1080, dpr: 1, canvas: fakeCanvas() }, { rng: seeded(), clearEvery: 0, view });
+  for (const id of ['a', 'b']) garden.addPlayer({ id, name: id, color: '#ff8899', index: 0 }, 'pluck');
+  let now = 0;
+  const middle = pid => { const xs = plants.filter(p => p.pid === pid).map(p => p.x); return xs.reduce((s, x) => s + x, 0) / xs.length; };
+  for (let n = 0; n < 400; n++) { garden.event({ kind: 'note', inst: 'pluck', pid: n % 2 ? 'a' : 'b', pitch: 0.5, at: now }); now += 0.2; garden.update(now, 0.2); }
+  garden.draw(now);
+  assert.ok(Math.abs(middle('a') - middle('b')) > 0.15, `their gardens are ${Math.abs(middle('a') - middle('b')).toFixed(2)} of the picture apart`);
 });

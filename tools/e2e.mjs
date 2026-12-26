@@ -2,22 +2,31 @@
 // garden should count the notes. Needs Google Chrome; starts its own server.
 //   npm run e2e        (screenshots go to $OUT, default /tmp: sg-screen.png, sg-phone.png, sg-seq.png,
 //                   and sg-rest.png, sg-rest-phone.png, sg-back.png for a song change)
+// ARGS='--use-angle=swiftshader --enable-unsafe-swiftshader' draws without a graphics card, as CI does.
 // URL=http://host:port points it at a running server instead. Exits 1 on any page error, or if
 // the taps grew no notes.
 
 import { chromium } from 'playwright';
 import { startServer } from './test-server.mjs';
 // URL= points it at a running server; otherwise it starts its own on a spare port (never the live 8370)
-const own = process.env.URL ? null : await startServer();
+let again = null;
+const own = process.env.URL ? null : await startServer({ SG_LEAVE_GRACE_MS: '1500' });
 const B = process.env.URL ?? own.url;
 const OUT = process.env.OUT ?? '/tmp';
-const browser = await chromium.launch({ channel: 'chrome', args: ['--autoplay-policy=no-user-gesture-required'] });
+const browser = await chromium.launch({ channel: 'chrome', args: ['--autoplay-policy=no-user-gesture-required', ...(process.env.ARGS?.split(' ') ?? [])] });
 const errs = [];
+let away = false;                     // the server is stopped on purpose, so pages may complain
 const screen = await browser.newPage({ viewport: { width: 1600, height: 900 } });
-screen.on('console', m => { if (m.type() === 'error') errs.push('screen: ' + m.text()); });
+screen.on('console', m => { if (m.type() === 'error' && !away) errs.push('screen: ' + m.text()); });
 screen.on('pageerror', e => errs.push('screen: ' + e.message));
 await screen.goto(B + '/');
 await screen.waitForTimeout(1500);
+// which graphics this machine gives the page: a frame rate means nothing from a software renderer
+console.log('webgl2:', await screen.evaluate(() => {
+  const gl = document.createElement('canvas').getContext('webgl2');
+  const info = gl?.getExtension('WEBGL_debug_renderer_info');
+  return gl ? gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER) : 'none';
+}));
 await screen.mouse.click(800, 450);
 
 const phones = [];
@@ -25,7 +34,7 @@ for (let i = 0; i < 2; i++) {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
   const ph = await ctx.newPage();
   ph.on('pageerror', e => errs.push(`phone${i}: ` + e.message));
-  ph.on('console', m => { if (m.type() === 'error') errs.push(`phone${i}: ` + m.text()); });
+  ph.on('console', m => { if (m.type() === 'error' && !away) errs.push(`phone${i}: ` + m.text()); });
   await ph.goto(B + '/play');
   phones.push(ph);
 }
@@ -49,14 +58,18 @@ for (const [i, ph] of phones.entries()) {
 await screen.waitForTimeout(1500);
 const after = await frame.evaluate(() => ({ players: [...window.__sg.band.players.keys()].length, stats: window.__sg.garden.stats }));
 console.log('after', JSON.stringify(after));
+// the 3D picture is really being drawn: a black screen would pass everything else here
+const drawn = await frame.evaluate(() => { const v = window.__sg.view; return v && { mode: v.mode, size: v.size, ready: v.ready, frames: v.frames }; });
+console.log('picture', JSON.stringify(drawn));
+if (!(drawn?.frames > 0)) errs.push('the 3D picture never drew a frame');
 const chord = await phones[0].frames().find(f => f.url().includes('controller.html')).textContent('#chord');
 console.log('phone0 chord bar:', chord);
-// the drum sequencer: phone 1 picks drums, switches to Sequence, paints a beat; the screen should play it
+// the drum sequencer: phone 1 picks drums, switches to Loop, paints a beat; the screen should play it
 {
   const ph = phones[1];
   const pf = ph.frames().find(f => f.url().includes('controller.html'));
   await pf.click('.inst[data-id="drums"]');
-  await pf.click('.modes button:has-text("Sequence")');
+  await pf.click('.modes button:has-text("Loop")');
   await frame.evaluate(() => { const e = window.__sg.engine; window.__drums = 0; const d = e.drum; e.drum = (...a) => { window.__drums++; return d(...a); }; });
   for (const [s, d] of [[0, 0], [4, 0], [8, 0], [12, 0], [2, 1], [10, 1], [6, 3], [14, 3]]) await pf.click(`.cell[data-s="${s}"][data-d="${d}"]`);
   await screen.waitForTimeout(3500);
@@ -67,28 +80,66 @@ console.log('phone0 chord bar:', chord);
   if (seq.pattern.filter(Boolean).length !== 8 || lit !== 8) errs.push('the sequencer pattern did not reach the screen and back');
   if (!(seq.drums > 0)) errs.push('the sequencer pattern never played');
   await ph.screenshot({ path: `${OUT}/sg-seq.png` });
+  // Clear empties the loop on the screen, and the same button then puts it back
+  const played = () => frame.evaluate(id => JSON.stringify(window.__sg.band.pattern(id)), id);
+  await pf.click('.clear');
+  await screen.waitForTimeout(700);
+  const cleared = await played();
+  await pf.click('.clear');
+  await screen.waitForTimeout(1200);
+  const back = await played(), relit = await pf.$$eval('.cell.on', cs => cs.length);
+  console.log('clear then undo:', cleared, back, 'cells lit on phone', relit);
+  if (/[1-9]/.test(cleared)) errs.push('Clear left some of the loop playing');
+  if (back !== JSON.stringify(seq.pattern) || relit !== lit) errs.push('Undo did not bring the loop back');
+  // a phone locks for longer than the server holds its place, then wakes: its loop and its instrument are as it left them
+  await ph.goto('about:blank');
+  await frame.waitForFunction(id => !window.__sg.band.players.has(id), id, { timeout: 15000 });
+  await ph.goto(B + '/play');
+  await screen.waitForTimeout(2000);
+  const woke = await frame.evaluate(id => ({ pattern: JSON.stringify(window.__sg.band.pattern(id)), inst: window.__sg.band.players.get(id)?.inst }), id);
+  const wf = ph.frames().find(f => f.url().includes('controller.html'));
+  const wokeLit = await wf.$$eval('.cell.on', cs => cs.length), dot = await wf.$$eval('.inst.looping', b => b.map(x => x.dataset.id).join());
+  console.log('after a locked phone wakes:', JSON.stringify(woke), 'cells lit on phone', wokeLit, 'loop marked on', dot);
+  if (woke.pattern !== back || wokeLit !== lit) errs.push('a phone that locked for a while lost its loop');
+  if (woke.inst !== 'drums') errs.push('the screen and a phone that came back disagree about the instrument');
+  if (dot !== 'drums') errs.push('the phone does not show that its loop is playing');
+  // the same on another instrument: the loop comes back quietly, not as if every step had just been tapped, and its light shows
+  await wf.click('.inst[data-id="pads"]');
+  await ph.goto('about:blank');
+  await frame.waitForFunction(id => !window.__sg.band.players.has(id), id, { timeout: 15000 });
+  await frame.evaluate(() => { const g = window.__sg.garden, e = g.event; window.__tapped = 0; g.event = ev => { if (ev.kind === 'drum' && !ev.loop) window.__tapped++; return e(ev); }; });
+  await ph.goto(B + '/play');
+  await screen.waitForTimeout(2000);
+  const quiet = await frame.evaluate(id => ({ pattern: JSON.stringify(window.__sg.band.pattern(id)), tapped: window.__tapped }), id);
+  const af = ph.frames().find(f => f.url().includes('controller.html')), light = await af.$$eval('.inst.looping', b => b.length);
+  console.log('and on another instrument:', JSON.stringify(quiet), 'loop light', light);
+  if (quiet.pattern !== back || quiet.tapped) errs.push('a loop that comes back should come back whole, and quietly');
+  if (!light) errs.push('the phone forgot to say that its loop is playing');
+  await af.click('.inst[data-id="drums"]');
   // the screen reloads: its players start fresh with no loops, and the phone must show that
   await screen.reload();
   await screen.waitForTimeout(3000);
-  const stale = await pf.$$eval('.cell.on', cs => cs.length);
+  const stale = await af.$$eval('.cell.on', cs => cs.length);
   console.log('after a screen reload, cells lit on phone', stale);
   if (stale !== 0) errs.push('the phone still shows a loop the screen forgot');
 }
 await screen.screenshot({ path: `${OUT}/sg-screen.png` });
 // a song change: the drum loops rest, screen and phone count down, and the drums come back.
-// Lament at 140 is the shortest loop, so ?clear=1 changes song about 14 s in, with a 7 s rest.
+// Lament at 140 is the shortest loop, so ?clear=15 changes song about 27 s in, with a 7 s rest: long enough
+// for a slow machine to be listening well before the noise begins.
 {
   const ph = phones[1];
   const pf = ph.frames().find(f => f.url().includes('controller.html'));
-  await screen.goto(B + '/?clear=1&progressions=lament&tempos=140');
-  await screen.waitForTimeout(1500);
-  await screen.mouse.click(800, 450);
+  await screen.goto(B + '/?clear=15&progressions=lament&tempos=140');
   const fr = screen.frames().find(f => f.url().includes('/game/index.html'));
+  await fr.waitForFunction(() => window.__sg);
+  await screen.mouse.click(800, 450);
+  await fr.waitForFunction(() => window.__sg.ac.state === 'running');
   // when each drum loop hit and each beat sounds, in song time
   await fr.evaluate(() => { const { engine: e, ac, clock } = window.__sg; window.__hits = []; const d = e.drum; e.drum = (name, at, o) => { if (name === 'kick') window.__hits.push(clock.now() + at - ac.currentTime); return d(name, at, o); }; window.__sweeps = []; const sw = e.sweep; e.sweep = (at, peak, wash, o) => { window.__sweeps.push({ rise: peak - at, wash, peak: clock.now() + peak - ac.currentTime }); return sw(at, peak, wash, o); }; });
   for (const s of [0, 2, 4, 6, 8, 10, 12, 14]) await pf.click(`.cell[data-s="${s}"][data-d="0"]`);
   try {
-    await pf.waitForSelector('.seq.rest', { timeout: 20000 });
+    await pf.waitForSelector('.seq.rest', { timeout: 40000 });
     const t0 = Date.now();
     await screen.waitForTimeout(3400);
     const tip = await pf.textContent('#tip .txt');
@@ -112,8 +163,27 @@ await screen.screenshot({ path: `${OUT}/sg-screen.png` });
   } catch (e) { errs.push('song change: ' + e.message.split('\n')[0]); }
 }
 await phones[0].screenshot({ path: `${OUT}/sg-phone.png` });
+// the server restarts and the phones come back in another order, so their colours change places: the garden must
+// follow, or someone's notes would grow in another player's colour
+if (own) {
+  away = true;
+  await phones[0].goto('about:blank');
+  await own.stop();
+  again = await startServer({ SG_LEAVE_GRACE_MS: '1500', PORT: String(own.port) });
+  await phones[1].waitForFunction(() => document.getElementById('conn').textContent === '', null, { timeout: 15000 });
+  await phones[0].goto(B + '/play');
+  await screen.waitForTimeout(3000);
+  const fr = screen.frames().find(f => f.url().includes('/game/index.html'));
+  const seen = await Promise.all(phones.map(ph => ph.evaluate(() => [localStorage.getItem('sg-id'), document.documentElement.style.getPropertyValue('--me')])));
+  const grown = await fr.evaluate(ids => ids.map(id => window.__sg.band.players.get(id)?.color), seen.map(s => s[0]));
+  console.log('after a server restart, colours on the phones', seen.map(s => s[1]).join(), 'and in the garden', grown.join());
+  away = false;
+  if (seen.some((s, i) => s[1] !== grown[i])) errs.push('after a server restart the garden has a player in the wrong colour');
+  const pads = await Promise.all(phones.map(ph => ph.frames().find(f => f.url().includes('controller.html')).evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--me').trim())));
+  if (seen.some((s, i) => s[1] !== pads[i])) errs.push(`after a server restart a phone's instrument is in the wrong colour (${pads})`);
+}
 if (after.stats.notes <= before.stats.notes) errs.push('no new notes: the taps never reached the game');
 console.log('errors:', errs.length ? errs : 'none');
 process.exitCode = errs.length ? 1 : 0;
 await browser.close();
-await own?.stop();
+await (again ?? own)?.stop();

@@ -5,9 +5,15 @@ import { createEngine } from './audio.js';
 import { createBand } from './band.js';
 import { createConductor, readSong, readTransition, seeded } from './song.js';
 import { createGarden } from './garden.js';
+import { createView } from './world/view.js';
 
 const params = new URLSearchParams(location.search);
-const c = vn.canvas({ background: '#04061a' });
+// two canvases: the 3D meadow underneath, and the words (who's playing, the chord) on a clear one over it
+const c = vn.canvas({ background: 'transparent' });
+document.documentElement.style.background = document.body.style.background = '#03050f';
+const picture = document.createElement('canvas');
+Object.assign(picture.style, { position: 'fixed', inset: '0', width: '100vw', height: '100vh', display: 'block' });
+document.body.prepend(picture);
 const ac = vn.audio();
 // The song cycle: SONG in song.js, with anything the URL sets (?clear=, ?tempos=, ?key= …).
 // ?seed=<n> makes the random choices repeatable.
@@ -32,19 +38,21 @@ const clock = {
 
 // The garden starts over when a new song does (?clear=<seconds> sets how long a song is,
 // read by readSong), so it keeps no clock of its own.
-// ?dim=<0 to 0.8> tries a different brightness for the plants (DIM in garden.js; higher is darker).
+// ?dim=<0 to 0.8> tries a different brightness for the plants (0.25 as usual; higher is darker).
 const dim = parseFloat(params.get('dim'));
-// ?wind=<0 to 2> sets how hard the gusts blow (1 as usual, 0 for a still night).
+// ?wind=<0 to 2> sets how far the swells of air lean things (1 as usual, 0 for a still night).
 const wind = parseFloat(params.get('wind'));
-const garden = createGarden(c, {
-  clearEvery: 0, dim: dim >= 0 && dim <= 0.8 ? dim : undefined, wind: wind >= 0 && wind <= 2 ? wind : undefined,
-});
+// ?quality=high|low picks how much is drawn; left out, a machine with no graphics card gets low.
+let view = null;                // without a picture the music, the words and the joining go on
+try { view = createView(picture, { quality: params.get('quality'), dim: dim >= 0 && dim <= 0.8 ? dim : undefined }); } catch (e) { console.error('no 3D picture:', e); }
+const garden = createGarden(c, { clearEvery: 0, wind: wind >= 0 && wind <= 2 ? wind : undefined, view });
 garden.seedGarden();
 
+let restoring = false;          // a loop is being given back: nobody tapped it, so nothing grows
 const band = createBand({
   engine, clock, song,
   restBars: transition.bars, riseBars: transition.rise, riseLevel: transition.riseLevel,
-  onVisual: ev => garden.event(ev),
+  onVisual: ev => { if (!restoring) garden.event(ev); },
   onChord: ch => garden.event({ kind: 'chord', ...ch }),
   onSong: sg => garden.event({ kind: 'song', ...sg }),
   onBeat: b => {
@@ -59,15 +67,25 @@ const band = createBand({
 
 // ---- players --------------------------------------------------------------------
 const STARTERS = ['bells', 'pads', 'drums', 'pluck', 'bass', 'choir', 'arp'];
+const KEEP = 20 * 60;           // seconds a drum loop waits for its player: a locked phone leaves, and comes back when it wakes
+const loops = new Map();        // player id → { pattern, at }, for those who have left
 vn.onJoin(p => {
   const inst = STARTERS[(p.index ?? 0) % STARTERS.length];
   band.addPlayer(p, inst);
   garden.addPlayer(p, inst);
   vn.toPhone(p.id, { k: 'hi', i: inst });
-  // a fresh player has no drum loop: tell the phone, which may still show one from before (screen reload, a rejoin)
+  const was = loops.get(p.id);
+  loops.delete(p.id);
+  restoring = true;
+  if (was && clock.now() - was.at < KEEP) was.pattern.forEach((bits, s) => { for (let d = 0; bits >> d; d++) if (bits >> d & 1) band.seqSet(p.id, s, d, true); });
+  restoring = false;
+  // tell the phone what its loop is now: it may still show one from before this screen was reloaded
   vn.toPhone(p.id, { k: 'pat', p: band.pattern(p.id) });
 });
 vn.onLeave(p => {
+  const now = clock.now(), pattern = band.pattern(p.id);
+  for (const [id, l] of loops) if (now - l.at > KEEP) loops.delete(id);
+  if (pattern.some(Boolean)) loops.set(p.id, { pattern, at: now });
   band.removePlayer(p.id);
   garden.removePlayer(p.id);
 });
@@ -149,7 +167,7 @@ vn.loop(dt => {
 });
 
 if (params.has('demo')) import('./demo.js').then(m => m.startDemo({ band, garden, vn }));
-window.__sg = { engine, band, garden, ac, clock };
+window.__sg = { engine, band, garden, view, ac, clock };
 
 // Standalone server: the browser keeps sound off until someone clicks or presses
 // a key on the screen, and that has to land in this frame to count.
