@@ -30,6 +30,10 @@ after a compaction. It holds the look and Alex's words. The fixed limits:
   song countdown and QR code keep working.
 - 60 fps at 1080p on an M1 Pro, scaling resolution on bigger displays. Trust no frame rate until the renderer
   string names the Apple GPU.
+- Easy on the machine: 60 pictures a second at most, on any display, and 30 once nobody has played for 8 s (`pace.js`). Judge the
+  load in watts, not by Activity Monitor's percentage: the card slows down when it can, so it reads 70 to 100% busy while
+  working at about a third of its strength. On 2026-12-25 at 2352x1323: 12 W with people playing, 7 W with nobody (12.5 W before it
+  rested), 1 W with the garden closed.
 - Phones stay light and instant. They load over plain `http` on the LAN, so no WebGPU, and iPhone Safari must work.
 - No build step, and it works offline. Open-source npm code is fine: what the browser needs is vendored under
   `public/` with its licence file. Art is procedural. List any asset worth downloading for Alex; don't download it.
@@ -159,6 +163,7 @@ public/game/         the game (from vibenight, visuals rebuilt since)
     plants/          one file for each kind of plant (its shape, its two shaders, and how tall and bright it is), and kit.js, what they share
     foreground.js    a few dark blades close to the eye
     steady.js        draws smaller when the machine can't keep up
+    pace.js          how often it draws: 60 a second at most, 30 while nobody is playing
     lightmap.js      what glows and what is shaded, seen from above; grass, ground and mist read it
     limits.js        how much there is room for; test/limits.test.mjs plays rooms of thirty against it
     post.js          mist, bloom, and the final grade

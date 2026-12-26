@@ -18,6 +18,7 @@ import { createSparks, POLLEN, SEED, RISE, SPROUT, FLARE } from './sparks.js';
 import { createComets } from './comets.js';
 import { createBirds } from './birds.js';
 import { createSteady } from './steady.js';
+import { createPace } from './pace.js';
 import { createForeground } from './foreground.js';
 import { createPost } from './post.js';
 
@@ -92,7 +93,7 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
   const at = {};
   const rows = new Array(VINES).fill(null);     // which vine has each row of the path texture
 
-  let W = 0, H = 0, scale = 1;
+  let W = 0, H = 0, scale = 1, stale = true;           // stale: the aurora has to be drawn afresh
   let asked = '', askedAt = 0;
   // While a window is being dragged the picture just stretches: remaking everything it is drawn on, once a
   // frame, would stall the music. It is remade when the size has held still a moment.
@@ -110,6 +111,7 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
     W = nw; H = nh;
     renderer.setSize(W, H, false);
     post.size(W, H);
+    stale = true;
     auroraTo.setSize(Math.ceil(W / Q.aurora), Math.ceil(H / Q.aurora));
     camera.aspect = W / H;
     // a window narrower than 16:9 keeps the meadow's width by looking wider; a wider one sees more, up to WIDEST,
@@ -415,8 +417,12 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
     lu.uSize.value.set(W, H);
     aim.set(camera.position.x, camera.position.y, camera.position.z - 1e4).project(camera);
     lu.uHorizon.value = aim.y * 0.5 + 0.5;
-    renderer.setRenderTarget(auroraTo);
-    renderer.render(sky.auroraScene, camera);
+    // the aurora hardly moves from one picture to the next, and is dear: every other one does, unless the view is moving or pictures are few
+    if (stale || lift.v > 0.001 || held || lastScene?.quiet || frames % 2 === 0) {
+      stale = false;
+      renderer.setRenderTarget(auroraTo);
+      renderer.render(sky.auroraScene, camera);
+    }
     renderer.setRenderTarget(post.main);
     renderer.setClearColor(0, 1);
     renderer.clear(true, true, false);
@@ -442,6 +448,7 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
   const kinds = Object.values(plants.kinds);
   const world = [land, lake, trees, oldTree.group, banks, grass.group, florets, sky.mesh, sparks.points, sparks.fireflies, comets.mesh, birds.mesh];
   function prepare() {
+    stale = true;
     ready = compiled = false;
     step = 0;
     rows.fill(null);                               // every vine sends its whole path again
@@ -475,8 +482,8 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
     shown = now;
   }
 
-  const steady = createSteady();
-  let last = -1, frames = 0, lastScene = null, called = 0, every = 1 / 60, passed = 0;
+  const steady = createSteady(), pace = createPace();
+  let last = -1, frames = 0, lastScene = null;
   const now_ = () => performance.now() / 1000;
   let lost = false, lostAt = 0;
   canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); lost = true; lostAt = now_(); console.warn('the 3D picture was lost'); });
@@ -496,14 +503,11 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
 
   return {
     burst, seed, blown, mode, card, renderer, scene, camera, post, shared, plants, grass, sky,
+    /** False if this frame was left out on purpose: what is on the screen stands. */
     draw(s, now) {
       if (lost || !innerWidth || !innerHeight) return;
       if (mode === 'low') { if (ready && (resting(now) || now - last < 1 / Q.fps - 0.002)) return; }
-      else {      // a fast display needn't make the card work for frames nobody can tell apart: 120 a second draws every other one
-        every += (Math.min(0.05, now - called) - every) * 0.02; called = now;
-        if (ready && ++passed < Math.floor(0.0175 / every)) return;
-        passed = 0;
-      }
+      else if (!pace(now, s.quiet) && ready) return false;
       last = now; lastScene = s;
       if (!ready) return warm(s, now);
       settle(now);
@@ -512,7 +516,7 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
       render();
       frames++;
       if (mode === 'low') { fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); }
-      if (mode === 'high' && quality !== 'high') scale = steady(now);      // asked for by name, it stays at its full size
+      if (mode === 'high' && quality !== 'high' && !s.quiet) scale = steady(now);      // asked for by name, it stays at its full size
     },
     get ready() { return ready; },
     /** True if part of the picture can't be drawn on this machine. */
