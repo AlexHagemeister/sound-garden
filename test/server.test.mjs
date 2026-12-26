@@ -2,6 +2,8 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
+import fs from 'node:fs';
+import zlib from 'node:zlib';
 import WebSocket from 'ws';
 import { startServer } from '../tools/test-server.mjs';
 
@@ -10,11 +12,11 @@ before(async () => { srv = await startServer({ SG_LEAVE_GRACE_MS: '400', SG_HEAR
 after(() => srv?.stop());
 
 // a raw GET, so odd paths like '//' reach the server unchanged
-const get = path => new Promise((resolve, reject) => {
-  http.get({ host: 'localhost', port: srv.port, path }, res => {
-    let body = '';
-    res.on('data', d => { body += d; });
-    res.on('end', () => resolve({ status: res.statusCode, type: res.headers['content-type'], body }));
+const get = (path, headers = {}, port = srv.port) => new Promise((resolve, reject) => {
+  http.get({ host: 'localhost', port, path, headers }, res => {
+    const parts = [];
+    res.on('data', d => { parts.push(d); });
+    res.on('end', () => { const raw = Buffer.concat(parts); resolve({ status: res.statusCode, type: res.headers['content-type'], headers: res.headers, raw, body: String(raw) }); });
   }).on('error', reject);
 });
 
@@ -55,6 +57,46 @@ test('pages and the QR are served', async () => {
   assert.equal((await get('/nope.html')).status, 404);
   const info = JSON.parse((await get('/info')).body);
   assert.match(info.join, /\/play$/);
+});
+
+test('files arrive whole, compressed for a browser that takes it, and a second visit costs nothing', async () => {
+  const path = '/vendor/three/three.core.js', file = fs.readFileSync(new URL(`../public${path}`, import.meta.url));
+  const undo = { br: zlib.brotliDecompressSync, gzip: zlib.gunzipSync };
+  for (const [accept, how] of [['gzip, deflate, br, zstd', 'br'], ['gzip, deflate', 'gzip'], ['br;q=0, gzip;q=0.5', 'gzip'], ['identity', undefined], [undefined, undefined]]) {
+    const ask = accept ? { 'accept-encoding': accept } : {};
+    const r = await get(path, ask);
+    assert.equal(r.status, 200);
+    assert.equal(r.headers['content-encoding'], how, accept);
+    assert.ok((how ? undo[how](r.raw) : r.raw).equals(file), `${accept}: the same bytes`);
+    if (how) assert.ok(r.raw.length < file.length / 3, `${accept}: ${r.raw.length} of ${file.length}`);
+    const again = await get(path, { ...ask, 'if-none-match': r.headers.etag });
+    assert.equal(again.status, 304, 'a second visit costs nothing');
+    assert.equal(again.raw.length, 0);
+  }
+  assert.equal((await get(path, { 'if-none-match': '"an-older-version"' })).status, 200);
+});
+
+test('an edited file is never served stale', async () => {
+  const name = `edit-${process.pid}.js`, file = new URL(`../public/${name}`, import.meta.url), ask = { 'accept-encoding': 'gzip' };
+  try {
+    let etag;
+    for (const text of ['one', 'two']) {   // the same length, moments apart
+      fs.writeFileSync(file, text);
+      const r = await get(`/${name}`, { ...ask, ...(etag && { 'if-none-match': etag }) });
+      assert.equal(r.status, 200);
+      assert.equal(String(zlib.gunzipSync(r.raw)), text);
+      etag = r.headers.etag;
+    }
+  } finally { fs.rmSync(file, { force: true }); }
+});
+
+test('no request header can hold the server up', async () => {
+  await get('/clock.js');
+  for (const gap of [' ', ';', ',', 'q=0.']) {
+    const t = performance.now();
+    assert.equal((await get('/clock.js', { 'accept-encoding': `a${gap.repeat(15000 / gap.length)}b` })).status, 200);
+    assert.ok(performance.now() - t < 100, `${JSON.stringify(gap)}: ${Math.round(performance.now() - t)} ms`);
+  }
 });
 
 test('malformed URLs answer 400 and the server stays up', async () => {
@@ -242,15 +284,16 @@ test('phones follow the screen that is making the sound, and never two at once',
   const { s1, s2, phone, done } = await twoScreensAndAPhone('phone-hhhh8');
   const heard = [];
   phone.on('message', raw => { const m = JSON.parse(raw); if (m.t === 'msg') heard.push(m.d.from); });
+  const hears = async () => { await sleep(100); return heard.splice(0); };   // once everything sent has arrived
   const round = async (a, b) => { s1.send2(beat(1, a)); await sleep(20); s2.send2(beat(2, b)); await sleep(20); };
   for (let i = 0; i < 6; i++) await round(false, false);
-  assert.deepEqual(heard.splice(0), [1, 1, 1, 1, 1, 1], 'both silent: the first');
+  assert.deepEqual(await hears(), [1, 1, 1, 1, 1, 1], 'both silent: the first');
   await round(false, true);
-  heard.length = 0;
+  await hears();
   for (let i = 0; i < 6; i++) await round(false, true);
-  assert.deepEqual(heard.splice(0), [2, 2, 2, 2, 2, 2], 'only the second sounds: the second');
+  assert.deepEqual(await hears(), [2, 2, 2, 2, 2, 2], 'only the second sounds: the second');
   for (let i = 0; i < 6; i++) await round(true, true);
-  assert.deepEqual(heard.splice(0), [2, 2, 2, 2, 2, 2], 'both sound: no change');
+  assert.deepEqual(await hears(), [2, 2, 2, 2, 2, 2], 'both sound: no change');
   s2.close();
   await s2.closed;
   await sleep(30);

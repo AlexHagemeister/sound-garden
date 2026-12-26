@@ -11,6 +11,9 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
+import zlib from 'node:zlib';
+import { createHash } from 'node:crypto';
+import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import QRCode from 'qrcode';
@@ -69,11 +72,41 @@ async function handle(req, res) {
   if (p === '/play') p = '/play.html';
   const file = path.normalize(path.join(ROOT, p));
   if (!file.startsWith(ROOT + path.sep)) { res.writeHead(403); return res.end(); }
-  fs.readFile(file, (err, buf) => {
-    if (err) { res.writeHead(404); return res.end('not found'); }
-    res.writeHead(200, { 'content-type': TYPES[path.extname(file)] ?? 'application/octet-stream', 'cache-control': 'no-cache' });
-    res.end(buf);
-  });
+  let buf;
+  try { buf = await fs.promises.readFile(file); }
+  catch { res.writeHead(404); return res.end('not found'); }
+  const type = TYPES[path.extname(file)] ?? 'application/octet-stream';
+  const how = SQUASHABLE.test(type) ? encodingFor(req.headers['accept-encoding']) : null;
+  const hash = createHash('sha1').update(buf).digest('base64url');
+  // no-cache: the browser asks every time, so an edit shows on the next reload, and hears "unchanged" if it is
+  const headers = { 'content-type': type, 'cache-control': 'no-cache', vary: 'accept-encoding', etag: `"${hash}${how ? `-${how}` : ''}"` };
+  if (req.headers['if-none-match']?.includes(headers.etag)) { res.writeHead(304, headers); return res.end(); }
+  if (how) { buf = await squash(file, hash, how, buf); headers['content-encoding'] = how; }
+  res.writeHead(200, { ...headers, 'content-length': buf.length });
+  res.end(buf);
+}
+
+// Text goes out compressed: the big screen's 2.5 MB is about 0.5 MB. Each file is squashed once per version, off
+// this thread (which relays everyone's taps), and kept.
+const SQUASHABLE = /^text|json|svg/;
+const SQUASH = {
+  br: b => promisify(zlib.brotliCompress)(b, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 9, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: b.length } }),
+  gzip: b => promisify(zlib.gzip)(b, { level: 9 }),
+};
+const squashed = new Map();   // file and encoding → { hash, body }, body a promise so two askers share the work
+function squash(file, hash, how, buf) {
+  const key = `${how} ${file}`;
+  let hit = squashed.get(key);
+  if (hit?.hash !== hash) {
+    squashed.set(key, hit = { hash, body: SQUASH[how](buf) });
+    hit.body.catch(() => squashed.delete(key));   // this once it fails; next time it is tried afresh
+  }
+  return hit.body;
+}
+/** The best encoding this browser says it takes (browsers only offer br over https), or null for none. */
+function encodingFor(accept = '') {
+  const takes = new Set(accept.toLowerCase().split(',').map(e => e.split(';').map(x => x.trim())).filter(([, q]) => !/^q=0(\.0*)?$/.test(q ?? '')).map(([e]) => e));
+  return ['br', 'gzip'].find(e => takes.has(e)) ?? null;
 }
 
 // ---- the hub ----------------------------------------------------------------------
