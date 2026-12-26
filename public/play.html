@@ -337,7 +337,7 @@ function connect() {
     if (REFUSED[ev.code]) return trouble(REFUSED[ev.code]);
     if (LATER[ev.code]) {
       trouble(LATER[ev.code]);
-      retry = setTimeout(connect, ev.code === 4001 ? 5000 : Math.min(30000, 2000 * 2 ** refusals++) * (0.75 + Math.random() / 2));
+      retry = setTimeout(connect, (ev.code === 4001 ? 15000 : Math.min(30000, 2000 * 2 ** refusals++)) * (0.75 + Math.random() / 2));  // a crowd waiting shares one address, so not too often
       return;
     }
     $('conn').textContent = 'reconnecting…';

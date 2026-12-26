@@ -177,7 +177,7 @@ const send = (ws, m) => {
   if (ws.bufferedAmount > LIMIT.queued) return ws.terminate();   // it stopped reading, and would fill the memory
   ws.send(JSON.stringify(m));
 };
-// Phones are known to screens, and to each other's screens, by this: the id a phone sends is what proves it is that phone.
+// What everyone else calls a phone. The id it sends is a secret, which proves it is the same phone when it comes back.
 const publicId = id => `p-${createHash('sha256').update(id).digest('base64url').slice(0, 16)}`;
 const toScreens = (g, m) => { for (const s of g.screens) send(s, m); };
 const cleanName = (s, fallback) => (typeof s === 'string' ? s : '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 16) || fallback;
@@ -232,21 +232,27 @@ function speaks(g, ws, d) {
   return true;
 }
 
-const wss = new WebSocketServer({ server, path: '/ws', maxPayload: LIMIT.message });
+const wss = new WebSocketServer({ server, path: '/ws', maxPayload: LIMIT.message, closeTimeout: 2000 });
 // Who is connecting, by address: how many are connected, and how many came this minute.
 const visitors = new Map();
+let here = 0;   // let in and still connected; not wss.clients.size, which counts those being turned away too
+/** An IPv6 address's first half: one home has a whole block of them. An IPv4 address as it is. */
+function network(ip) {
+  if (!ip.includes(':') || ip.includes('.')) return ip;
+  const [start, end] = ip.split('::').map(part => part.split(':').filter(Boolean));
+  return [...start, ...Array(end ? Math.max(0, 8 - start.length - end.length) : 0).fill('0'), ...(end ?? [])].slice(0, 4).join(':');
+}
 /** Count this connection in, or say no. The host's front door tells us the address (x-real-ip). */
 function admit(ws, req) {
   if (!MANY) return true;
-  const ip = req.headers['x-real-ip'] ?? req.socket.remoteAddress ?? '';
-  const who = ip.includes(':') && !ip.includes('.') ? ip.split(':').slice(0, 4).join(':') : ip;   // one home has a whole block of IPv6 addresses
+  const who = network(req.headers['x-real-ip'] ?? req.socket.remoteAddress ?? '');
   const minute = Math.floor(Date.now() / 60000);
   let v = visitors.get(who);
   if (!v) visitors.set(who, v = { here: 0, minute, came: 0 });
   if (v.minute !== minute) { v.minute = minute; v.came = 0; }
-  if (++v.came > LIMIT.arrivals || v.here >= LIMIT.visitor || wss.clients.size > LIMIT.all) return false;
-  v.here++;
-  ws.on('close', () => { v.here--; });
+  if (++v.came > LIMIT.arrivals || v.here >= LIMIT.visitor || here >= LIMIT.all) return false;
+  v.here++; here++;
+  ws.on('close', () => { v.here--; here--; });
   return true;
 }
 
@@ -269,8 +275,9 @@ wss.on('connection', (ws, req) => {
   const url = new URL(req.url, 'http://x');
   const isScreen = url.searchParams.get('role') === 'screen';
   const code = MANY ? codeIn(url) : '';
+  if (!admit(ws, req)) return ws.close(1013, 'busy');   // the pages try again
   if (code == null) return ws.close(4004, 'which garden?');
-  if (!admit(ws, req) || (isScreen && gardens.get(code)?.screens.size >= LIMIT.screens)) return ws.close(1013, 'busy');   // the pages try again
+  if (isScreen && gardens.get(code)?.screens.size >= LIMIT.screens) return ws.close(1013, 'busy');
   const g = gardenFor(code), { screens, players } = g;
   g.sockets++;
   ws.on('close', () => { g.sockets--; closeIfEmpty(g); });

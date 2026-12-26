@@ -435,7 +435,7 @@ test('public: one address cannot take every place, or try codes for ever', async
   other.close();
   for (const w of mine) w.close();
   let refused = 0;
-  for (let i = 0; i < 130; i++) { const ws = await connect('screen', 'mmmmmm', from('2001:db8:0:1::' + i.toString(16))); if (await Promise.race([ws.closed, ws.next(is('init')).then(() => 0)]) === 1013) refused++; ws.close(); await ws.closed; }
+  for (let i = 0; i < 130; i++) { const ws = await connect('screen', 'mmmmmm', from('2001:db8::' + i.toString(16))); if (await Promise.race([ws.closed, ws.next(is('init')).then(() => 0)]) === 1013) refused++; ws.close(); await ws.closed; }
   assert.ok(refused >= 10, `${refused} of 130 refused`);   // 60 a minute, and the run may straddle two
 });
 
@@ -463,4 +463,16 @@ test('public: a screen that stops reading is dropped before it fills the memory'
     assert.ok(six.every(w => w.readyState === WebSocket.OPEN), 'the stuck screen still holds its place');
     for (const w of [...six, phone, stuck]) w.terminate();
   } finally { await small.stop(); }
+});
+
+test('public: connections being turned away take nobody\'s place', async () => {
+  const small = await startServer({ SG_GARDENS: 'many', SG_LIMITS: '{"all":10,"visitor":5}' });
+  const rude = [];
+  const open = (g, ip) => new Promise((resolve, reject) => { const ws = new WebSocket(`ws://localhost:${small.port}/ws?role=screen&g=${g}`, { headers: from(ip) }); ws.first = new Promise(r => { ws.once('message', m => r(JSON.parse(m).t)); ws.once('close', r); }); ws.once('error', reject); ws.once('open', () => resolve(ws)); });
+  try {
+    for (let i = 0; i < 30; i++) { const ws = await open('bad', '4.4.4.4'); ws._socket.pause(); rude.push(ws); }   // never answers the goodbye
+    const ws = await open('qqqqqq', '5.5.5.5');
+    assert.equal(await ws.first, 'init');
+    ws.terminate();
+  } finally { for (const ws of rude) ws.terminate(); await small.stop(); }
 });
