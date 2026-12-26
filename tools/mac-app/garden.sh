@@ -10,7 +10,10 @@ export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"      # an app opened from t
 fail() { echo "$1" >&2; exit 1; }
 
 holder() { lsof -nP -tiTCP:"$PORT" -sTCP:LISTEN 2>/dev/null | head -1; }      # whoever has the port
-ours() { [ -n "$1" ] && [ "$(lsof -a -p "$1" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p')" = "$PROJECT" ]; }
+ours() {                                                                   # is that this folder's garden server?
+  [[ -n "$1" && "$(ps -o command= -p "$1")" == *server.js* ]] &&
+    [ "$(lsof -a -p "$1" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p')" = "$PROJECT" ]
+}
 
 case "$1" in
 start)
