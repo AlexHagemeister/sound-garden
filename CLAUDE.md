@@ -15,11 +15,11 @@ Built for play and tinkering, not production. It's a sandbox: Alex tries several
 directions at once, and main is the version that always works for a room (see
 "Experiments" under "How work happens").
 
-## This branch: exp/immersive
+## The look, and its limits
 
-A rebuild of the visuals as a real-time 3D version of the same scene, then a phone interface to match.
-**Read `docs/art-direction.md` after every compaction and before every milestone.** It holds the look and
-Alex's words. The fixed limits:
+The garden is a real-time 3D scene, and the phone is a window onto the same meadow (from `exp/immersive`, brought to
+main on 2026-12-25 at Alex's word). **Read `docs/art-direction.md` before changing how anything looks,** and again
+after a compaction. It holds the look and Alex's words. The fixed limits:
 
 - The sounds and the music scheme stay as they are (`audio.js`, `band.js`, `music.js`, `song.js`), unless
   timing needs a change; then the PR says why.
@@ -33,7 +33,7 @@ Alex's words. The fixed limits:
 - Phones stay light and instant. They load over plain `http` on the LAN, so no WebGPU, and iPhone Safari must work.
 - No build step, and it works offline. Open-source npm code is fine: what the browser needs is vendored under
   `public/` with its licence file. Art is procedural. List any asset worth downloading for Alex; don't download it.
-- `main` is off limits: Alex decides what graduates. Ports 8370 and 8372 are his; never test on them.
+- Ports 8370 and 8372 are Alex's; never test on them.
 - CI has no GPU, so a low-quality mode has to run there. Never loosen the e2e timing checks to pass.
 
 ## Run and check
@@ -75,7 +75,6 @@ npm run frame-timing # does drawing ever make the music late? run it alone, abou
 - `?wind=<0 to 2>` on the screen sets how far the slow swells of air lean things over (default 1, 0 for none). Alex wants the
   whole scene mellow: idle motion slow enough to miss, and nothing bright or quick but a player's own plant arriving.
 - `/play?pulse` on a phone brings back the playing surface's beat pulse (off by default: it read as out of step).
-- `/play?steps=down` on a phone held upright runs the drum sequencer down the screen, a column to a drum: steps about 40 points wide, not 22 (off by default).
 - Keys on the screen: Q toggles the QR code, F toggles fullscreen.
 - `.claude/launch.json` has a `sound-garden` preview entry for the desktop app.
 - Debugging beat timing on a real phone: open `/play?debug` for a readout (beats in, beats passed to the dots,
@@ -180,7 +179,7 @@ are forwarded from one screen only, so two screens don't double them: the first
 that connected, unless another's sound is on and its isn't, or it goes silent
 (`voice` in `server.js`). Phone ids are kept in localStorage, and a dropped phone
 keeps its slot and colour for 8 s. Its drum loop stops when it leaves, but the screen keeps it for 20 minutes for its return
-(`loops` in `main.js`; a screen reload forgets it).
+(`loops` in `main.js`; a screen reload forgets it). It stays silent while they are away, on purpose: it leaves room for others (Alex, 2026-12-25).
 
 Dead connections: a phone or TV that loses power or Wi-Fi never closes its
 socket. The server pings every socket each 10 s and drops one that misses two;
