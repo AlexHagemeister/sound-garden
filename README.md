@@ -81,7 +81,7 @@ server.js              static files + one WebSocket hub, QR code at /qr.svg
 public/screen.html     the big screen: hosts the game in a frame, shows the QR
 public/play.html       the phone: hosts the controller in a frame, joins the hub
 public/clock.js        syncs each page's clock with the server's (for beat timing)
-public/game/           the game itself (nearly unchanged from the original, see below)
+public/game/           the game itself (visuals rebuilt since from the original, see below)
 public/vendor/three/   three.js, which draws the 3D picture, with its licence
 public/sdk/            the vibenight SDK files the game and controller import
 test/                  unit tests (npm test)
@@ -179,7 +179,7 @@ Changes from the original:
   beat and washes out during the rest (`sweep()` in `game/audio.js`, timed by
   `game/band.js`; `?rise=<bars>`, `?riseLevel=<0 to 2>`).
   The `?demo` drummer now plays a painted loop instead of taps, so it rests too.
-- The 3D garden (this branch). `game/garden.js` no longer draws plants: it keeps what grows, when and for how
+- The 3D garden. `game/garden.js` no longer draws plants: it keeps what grows, when and for how
   long, and the words on top. The new `game/world/` draws it all as a 3D meadow with three.js (vendored in
   `public/vendor/three/`, MIT licence): the original's flat ground, grass, hills, sky, aurora and plants are
   replaced by a lit scene of the same things (`?dim=<0 to 0.8>` sets how far the plants sink into the night). `game/main.js` adds the canvas it draws on and

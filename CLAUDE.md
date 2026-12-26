@@ -139,7 +139,7 @@ server.js            static files, one WebSocket hub at /ws, QR at /qr.svg, /inf
 public/screen.html   big screen: hosts the game in an iframe, QR overlay, click-to-start-sound
 public/play.html     phone: draws the night meadow, hosts the see-through controller in an iframe over it, name bar, joins the hub
 public/clock.js      server-clock sync (NTP-style pings) used by screen and phone
-public/game/         the game (from vibenight, nearly unchanged)
+public/game/         the game (from vibenight, visuals rebuilt since)
   main.js            wires the SDK to band and garden
   shared.js          instrument list and the phone↔screen message shapes
   music.js           the chord progressions (written in D), transposing, the safe scale for each chord
