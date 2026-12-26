@@ -24,7 +24,7 @@ await screen.goto(B + '/');
 await screen.waitForTimeout(1500);
 // On a public server this went to a garden of its own, /garden/<code>. Phones go where its QR code says.
 const garden = new URL(screen.url()).pathname;
-const shown = `http://${await screen.textContent('#url')}`;
+const shown = await screen.$eval('#qr img', i => new URL(i.src).searchParams.get('for'));
 const JOIN = B + new URL(shown).pathname;
 console.log('garden', garden, 'phones join at', shown);
 // which graphics this machine gives the page: a frame rate means nothing from a software renderer
