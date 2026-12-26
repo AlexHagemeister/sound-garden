@@ -10,9 +10,8 @@ export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"      # an app opened from t
 fail() { echo "$1" >&2; exit 1; }
 
 holder() { lsof -nP -tiTCP:"$PORT" -sTCP:LISTEN 2>/dev/null | head -1; }      # whoever has the port
-ours() {                                                                   # is that this folder's garden server?
-  [[ -n "$1" && "$(ps -o command= -p "$1")" == *server.js* ]] &&
-    [ "$(lsof -a -p "$1" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p')" = "$PROJECT" ]
+ours() {                                                                   # is that a garden? (asked by what it answers, so it holds if the folder has moved)
+  [[ -n "$1" && "$(ps -o command= -p "$1")" == *server.js* && "$(curl -s -m 2 "http://127.0.0.1:$PORT/info")" == *'"join"'* ]]
 }
 
 case "$1" in

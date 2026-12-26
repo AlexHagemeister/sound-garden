@@ -5,10 +5,11 @@
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd -P)"
 project="$(cd "$here/../.." && pwd -P)"
-app="${1:-$HOME/Applications}/Sound Garden.app"
+to="${1:-$HOME/Applications}"; mkdir -p "$to"
+app="$(cd "$to" && pwd -P)/Sound Garden.app"
 work="$(mktemp -d)"; trap 'rm -rf "$work"' EXIT
 
-mkdir -p "$(dirname "$app")" "$work/icon.iconset"
+mkdir "$work/icon.iconset"
 osacompile -s -o "$work/Sound Garden.app" "$here/main.applescript"
 in="$work/Sound Garden.app/Contents"
 
@@ -28,7 +29,7 @@ iconutil -c icns "$work/icon.iconset" -o "$in/Resources/applet.icns"
 rm -f "$in/Resources/Assets.car"                                             # the stock script icon would win over ours
 plutil -remove CFBundleIconName "$in/Info.plist" 2>/dev/null || true
 plutil -replace CFBundleIdentifier -string "local.sound-garden${PORT:+.$PORT}" "$in/Info.plist"
-codesign --force --deep -s - "$work/Sound Garden.app" 2>/dev/null
+codesign --force --deep -s - "$work/Sound Garden.app"
 
 rm -rf "$app"
 mv "$work/Sound Garden.app" "$app"
