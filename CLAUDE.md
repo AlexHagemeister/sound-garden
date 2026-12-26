@@ -50,6 +50,10 @@ npm run test:all # both, as CI runs them
 npm run frame-timing # does drawing ever make the music late? run it alone, about 40 s
 ```
 
+- Alex starts it with an app, not the terminal: *Sound Garden* in `~/Applications`, made by `npm run mac-app` (`tools/mac-app/`).
+  Opening it runs the server from the folder it was made in, so make it only from `~/dev/sound-garden`, never from a worktree;
+  quitting it stops the server. The app holds copies of `garden.sh` and the icon: make it again after changing either. Its log is
+  `~/Library/Logs/Sound Garden.log`. To try a change: `PORT=8391 tools/mac-app/build.sh <folder>`.
 - The screen needs one click before it makes sound (browser autoplay rules).
 - `/?demo` adds seven pretend players for testing without phones.
 - `/?clear=<seconds>` sets how long a song lasts (default 180). Then the next one starts (new key,
@@ -163,6 +167,7 @@ public/game/         the game (from vibenight, visuals rebuilt since)
 public/vendor/three/ three.js, unmodified, with its MIT licence (VERSION.txt says which)
 public/sdk/          vibenight SDK files the game imports from /sdk/ (vendored from 2fcd3da, unchanged)
 test/                unit tests (npm test)
+tools/mac-app/       makes the Mac app that starts and stops the server (build.sh, main.applescript, garden.sh, icon.svg)
 tools/test-server.mjs  starts server.js on a spare port, for tests and tools
 tools/e2e.mjs        headless smoke test
 tools/beat-timing.mjs  phone beat dots vs the sound, in ms (SKEW= and JITTER= for hard cases)
