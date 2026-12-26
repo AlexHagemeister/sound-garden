@@ -2,6 +2,8 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
+import fs from 'node:fs';
+import zlib from 'node:zlib';
 import WebSocket from 'ws';
 import { startServer } from '../tools/test-server.mjs';
 
@@ -10,11 +12,11 @@ before(async () => { srv = await startServer({ SG_LEAVE_GRACE_MS: '400', SG_HEAR
 after(() => srv?.stop());
 
 // a raw GET, so odd paths like '//' reach the server unchanged
-const get = path => new Promise((resolve, reject) => {
-  http.get({ host: 'localhost', port: srv.port, path }, res => {
-    let body = '';
-    res.on('data', d => { body += d; });
-    res.on('end', () => resolve({ status: res.statusCode, type: res.headers['content-type'], body }));
+const get = (path, headers = {}, port = srv.port) => new Promise((resolve, reject) => {
+  http.get({ host: 'localhost', port, path, headers }, res => {
+    const parts = [];
+    res.on('data', d => { parts.push(d); });
+    res.on('end', () => { const raw = Buffer.concat(parts); resolve({ status: res.statusCode, type: res.headers['content-type'], headers: res.headers, raw, body: String(raw) }); });
   }).on('error', reject);
 });
 
@@ -55,6 +57,23 @@ test('pages and the QR are served', async () => {
   assert.equal((await get('/nope.html')).status, 404);
   const info = JSON.parse((await get('/info')).body);
   assert.match(info.join, /\/play$/);
+});
+
+test('files arrive whole, compressed for a browser that takes it, and once only', async () => {
+  const path = '/vendor/three/three.core.js', file = fs.readFileSync(new URL(`../public${path}`, import.meta.url));
+  const undo = { br: zlib.brotliDecompressSync, gzip: zlib.gunzipSync };
+  for (const [accept, how] of [['gzip, deflate, br, zstd', 'br'], ['gzip, deflate', 'gzip'], ['br;q=0, gzip;q=0.5', 'gzip'], ['identity', undefined], [undefined, undefined]]) {
+    const ask = accept ? { 'accept-encoding': accept } : {};
+    const r = await get(path, ask);
+    assert.equal(r.status, 200);
+    assert.equal(r.headers['content-encoding'], how, accept);
+    assert.ok((how ? undo[how](r.raw) : r.raw).equals(file), `${accept}: the same bytes`);
+    if (how) assert.ok(r.raw.length < file.length / 3, `${accept}: ${r.raw.length} of ${file.length}`);
+    const again = await get(path, { ...ask, 'if-none-match': r.headers.etag });
+    assert.equal(again.status, 304, 'a second visit costs nothing');
+    assert.equal(again.raw.length, 0);
+  }
+  assert.equal((await get(path, { 'if-none-match': '"an-older-version"' })).status, 200);
 });
 
 test('malformed URLs answer 400 and the server stays up', async () => {
