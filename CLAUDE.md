@@ -50,6 +50,7 @@ npm run e2e      # browser smoke test: one headless screen plus two phones tap, 
                  # sequence, lock and wake, change song, and outlive a server restart
                  # (starts its own server on a spare port; URL=... points it at a running one instead;
                  #  exits 1 on a page error or if no notes grew)
+GARDENS=many npm run e2e   # the same on a server with many gardens, as on the public site
 npm run test:all # both, as CI runs them
 npm run frame-timing # does drawing ever make the music late? run it alone, about 40 s
 ```
@@ -91,7 +92,13 @@ npm run frame-timing # does drawing ever make the music late? run it alone, abou
   server restart. The likely cause, fixed 2026-12-22: only the first screen's beats reached phones, so a first
   screen that had died without closing (he was trying a TV that night) left them with none. That reproduces
   the symptoms, but it wasn't confirmed as that night's cause. If it recurs, get the `?debug` readout first.
-- Environment variables: `PORT` (8370), `HOST` (forces the IP in the QR code), `JOIN_URL` (puts a whole different URL in the QR code), `SG_LEAVE_GRACE_MS` (the 8 s leave grace) and `SG_HEARTBEAT_MS` (the 10 s connection check); tests shorten both.
+- `SG_GARDENS=many npm start` is the public site: `/` sends each visitor to a new `/garden/<code>`, and phones join at
+  `/play/<code>`. Without it there is one garden and no codes, as Alex plays at home. A garden is made by whoever arrives first and
+  forgotten when it empties, so after a restart everyone meets again under the same code. Only the public site has limits
+  (`LIMIT` in `server.js`; `SG_LIMITS='{"phones":2}'` changes them, for tests): 30 phones a garden, the fullest room `test/limits.test.mjs`
+  plays, and enough others that one stranger can't fill the memory, take every place, or find a garden by trying codes.
+  `JOIN_URL` and `HOST` do nothing there: phones are sent to the address the screen was opened at.
+- Environment variables: `PORT` (8370), `HOST` (forces the IP in the QR code), `JOIN_URL` (puts a whole different URL in the QR code), `SG_LEAVE_GRACE_MS` (the 8 s leave grace) and `SG_HEARTBEAT_MS` (the 10 s connection check) (tests shorten both).
 - After changing `server.js`, restart the server. Pages and game files only need a browser reload.
 - Never point a test at the live server on 8370 when Alex may be playing: test phones join his game,
   and only one screen's beats reach phones. The test tools start their own server on a spare
@@ -111,9 +118,9 @@ first two on every PR and every push to main.
   first sixteenth at least 30 ms ahead (eighths for bass); the per-step note caps; clock sync picks the
   fastest round trip; the server answers bad URLs with 400 and stays up, refuses paths outside public/,
   keeps a phone's slot through the leave grace, lets the newest socket win (old one closed with 4000),
-  keeps renames, survives any message, drops dead connections, and gives phones the beats of a screen that's
+  keeps renames, keeps two gardens on a public server from ever hearing each other, sends files whole and never stale, survives any message or header, drops dead connections, and gives phones the beats of a screen that's
   alive and sounding. Run it after every change while building.
-- **Browser, `npm run e2e`** (Playwright driving Google Chrome). Run before a PR; CI runs it too.
+- **Browser, `npm run e2e`** (Playwright driving Google Chrome). Run before a PR; CI runs it too, at home and with many gardens.
 - **Measurement, `npm run beat-timing`**: not a pass/fail test. Run it after touching beat or clock code
   and compare with the numbers under "Beat timing" below.
 - **Measurement, `npm run frame-timing`**: a full `?demo` room through a song change. It names the graphics card,
@@ -143,7 +150,7 @@ Rules for writing and using tests here:
 ## Layout
 
 ```
-server.js            static files, one WebSocket hub at /ws, QR at /qr.svg, /info
+server.js            static files (compressed), one WebSocket hub at /ws, one garden or many, QR at /qr.svg, /info
 public/screen.html   big screen: hosts the game in an iframe, QR overlay, click-to-start-sound
 public/play.html     phone: draws the night meadow, hosts the see-through controller in an iframe over it, name bar, joins the hub
 public/clock.js      server-clock sync (NTP-style pings) used by screen and phone
@@ -184,10 +191,10 @@ tools/phone-shots.mjs  the same for the phone: every instrument and mode, touche
 How the pieces connect: the game and controller still speak the vibenight
 `postMessage` protocol to their parent page, as they did inside the party
 engine. `screen.html` and `play.html` stand in for the engine and relay over the
-WebSocket. Phone input goes to every screen. Messages from the game to phones
-are forwarded from one screen only, so two screens don't double them: the first
+WebSocket. Phone input goes to every screen of its garden. Messages from the game to phones
+are forwarded from one screen in each garden only, so two screens don't double them: the first
 that connected, unless another's sound is on and its isn't, or it goes silent
-(`voice` in `server.js`). Phone ids are kept in localStorage, and a dropped phone
+(`voice` in `server.js`). Phone ids are kept in localStorage and are a secret between phone and server (screens get a hash, `publicId`), and a dropped phone
 keeps its slot and colour for 8 s. Its drum loop stops when it leaves, but the screen keeps it for 20 minutes for its return
 (`loops` in `main.js`; a screen reload forgets it). It stays silent while they are away, on purpose: it leaves room for others (Alex, 2026-12-25).
 
@@ -239,9 +246,18 @@ clock covers delay added by the speakers past what the browser reports
   works instead: the screen page in a Mac browser, shown on the TV over AirPlay
   or HDMI. Or, unbuilt: cast the picture and play the sound from a Mac tab, which
   needs one shared beat clock from the server so the two stay in step.
-- Hosting: Railway or Fly would work, Vercel wouldn't (it can't hold the
-  WebSocket connections). It needs `JOIN_URL`, or a server that reads its public
-  address from the request.
+
+## The public site
+
+On Railway since 2026-12-25 (Alex's call): project `sound-garden-trial`, service `garden`, https://garden-production-c756a59c.up.railway.app.
+It deploys `main`, so a merge is a release, and everyone playing drops for a few seconds while it swaps.
+
+- Its settings live on the service, not in the repo (Railway is retiring settings files): `SG_GARDENS=many`, `PORT=8080`, health check
+  `/info`. **One replica, always:** gardens live in the server's memory, and a second copy would split them.
+- Which version is live: `/info` names the commit. Check that, not that the page loads.
+- From Alex's Mac a tap takes about 77 ms to reach the screen (1 ms at home), because his connection enters Railway in Denver. He
+  tried it and it felt fine: "not much additional latency if anything".
+- Before the address is shared widely, ask the original makers (see below). That is Alex's to send.
 
 ## Origin and license
 

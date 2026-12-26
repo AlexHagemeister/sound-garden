@@ -4,12 +4,16 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import fs from 'node:fs';
 import zlib from 'node:zlib';
+import { createHash } from 'node:crypto';
 import WebSocket from 'ws';
 import { startServer } from '../tools/test-server.mjs';
 
-let srv;
-before(async () => { srv = await startServer({ SG_LEAVE_GRACE_MS: '400', SG_HEARTBEAT_MS: '150' }); });
-after(() => srv?.stop());
+let srv, many;   // one garden, as at home, and one server with many, as on a public address
+before(async () => {
+  const env = { SG_LEAVE_GRACE_MS: '400', SG_HEARTBEAT_MS: '150', SG_GARDENS: '' };
+  [srv, many] = await Promise.all([startServer(env), startServer({ ...env, SG_GARDENS: 'many', SG_LIMITS: '{"phones":2,"screens":2,"visitor":8,"arrivals":60,"hello":500}' })]);
+});
+after(() => Promise.all([srv?.stop(), many?.stop()]));
 
 // a raw GET, so odd paths like '//' reach the server unchanged
 const get = (path, headers = {}, port = srv.port) => new Promise((resolve, reject) => {
@@ -21,8 +25,8 @@ const get = (path, headers = {}, port = srv.port) => new Promise((resolve, rejec
 });
 
 // a WebSocket client that queues what it receives
-async function connect(role) {
-  const ws = new WebSocket(`ws://localhost:${srv.port}/ws?role=${role}`);
+async function connect(role, garden, headers) {
+  const ws = new WebSocket(`ws://localhost:${garden ? many.port : srv.port}/ws?role=${role}${garden ? `&g=${garden}` : ''}`, { headers });
   const inbox = [];
   const waiters = [];
   ws.on('message', raw => {
@@ -45,6 +49,8 @@ async function connect(role) {
   return ws;
 }
 const is = t => m => m.t === t;
+// what screens call the phone that says hello with this id
+const known = id => `p-${createHash('sha256').update(id).digest('base64url').slice(0, 16)}`;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 test('pages and the QR are served', async () => {
@@ -121,11 +127,11 @@ test('a phone joins, plays, renames, and its input reaches the screen', async ()
   assert.equal(you.player.name, 'Tester');
   assert.match(you.player.color, /^#[0-9a-f]{6}$/);
   const join = await screen.next(is('join'));
-  assert.equal(join.player.id, 'phone-aaaa1');
+  assert.equal(join.player.id, known('phone-aaaa1'));
 
   phone.send2({ t: 'in', d: { k: 'n', i: 'bells', p: 3 } });
   const input = await screen.next(is('in'));
-  assert.deepEqual(input, { t: 'in', p: 'phone-aaaa1', d: { k: 'n', i: 'bells', p: 3 } });
+  assert.deepEqual(input, { t: 'in', p: known('phone-aaaa1'), d: { k: 'n', i: 'bells', p: 3 } });
 
   phone.send2({ t: 'name', name: '<b>Ren</b>amed\u0001' });
   const ren = await screen.next(is('rename'));
@@ -166,7 +172,7 @@ test('a phone that blips keeps its slot and colour within the grace, and leaves 
   assert.equal(again.index, first.index);
   b.close();
   const leave = await screen.next(is('leave'), 2000);
-  assert.equal(leave.player.id, 'phone-bbbb2');
+  assert.equal(leave.player.id, known('phone-bbbb2'));
   screen.close();
 });
 
@@ -208,7 +214,7 @@ test('a rename made while the screen was away shows when it comes back', async (
   await phone.next(is('you'));
   const screen = await connect('screen');
   const init = await screen.next(is('init'));
-  assert.equal(init.players.find(p => p.id === 'phone-dddd4')?.name, 'Afterward');
+  assert.equal(init.players.find(p => p.id === known('phone-dddd4'))?.name, 'Afterward');
   phone.close(); screen.close();
   await sleep(600);
 });
@@ -316,4 +322,157 @@ test('a phone that vanishes without closing leaves the garden; a quiet one that 
   assert.equal(here.readyState, WebSocket.OPEN);
   gone.terminate(); here.close(); screen.close();
   await sleep(600);
+});
+
+// ---- many gardens on one server, as on a public address
+const publicly = (path, headers) => get(path, headers, many.port);
+
+test('public: everyone who opens the site gets a garden of their own, and its settings come along', async () => {
+  const [a, b] = [await publicly('/?demo&clear=60'), await publicly('/')];
+  assert.equal(a.status, 302);
+  assert.match(a.headers.location, /^\/garden\/[a-z]{6}\?demo&clear=60$/);
+  assert.notEqual(a.headers.location.slice(0, 14), b.headers.location.slice(0, 14));
+  const code = b.headers.location.slice(-6);
+  for (const path of [`/garden/${code}`, `/play/${code}`, '/play']) assert.equal((await publicly(path)).status, 200, path);
+  assert.equal((await publicly(`/play/${code.toUpperCase()}`)).headers.location, `/play/${code}`, 'typed in capitals');
+  assert.equal((await publicly('/play/nonsense')).headers.location, '/play');
+  assert.equal((await publicly('/garden/%0d%0ax')).headers.location, '/');
+});
+
+test('public: the big screen tells phones the address it was itself opened at, and which garden', async () => {
+  const front = { host: 'garden.example', 'x-forwarded-proto': 'https' };
+  const screen = await connect('screen', 'bcdfgg', front);
+  assert.equal((await screen.next(is('init'))).join, 'https://garden.example/play/bcdfgg');
+  screen.close();
+  const qr = await publicly('/qr.svg?g=bcdfgg', front);
+  assert.equal(qr.status, 200);
+  assert.notEqual(qr.body, (await publicly('/qr.svg?g=bcdfhh', front)).body);
+  assert.equal((await publicly('/qr.svg')).status, 404);
+  assert.ok(!(await publicly('/info')).body.includes('bcdfgg'), 'codes stay private');
+});
+
+test('public: two gardens never hear each other', async () => {
+  const [sa, sb] = [await connect('screen', 'cccccc'), await connect('screen', 'dddddd')];
+  const [pa, pb] = [await connect('phone', 'cccccc'), await connect('phone', 'dddddd')];
+  const heard = { sa: [], sb: [], pa: [], pb: [] };
+  for (const [k, ws] of Object.entries({ sa, sb, pa, pb })) ws.on('message', raw => heard[k].push(JSON.parse(raw)));
+  // the same phone may be in both, and each garden hands out its own colours from the first
+  pa.send2({ t: 'hello', id: 'phone-same1', name: 'Ann' });
+  pb.send2({ t: 'hello', id: 'phone-same1', name: 'Ben' });
+  await sleep(100);
+  assert.equal(heard.pa[0].player.index, 0);
+  assert.equal(heard.pb[0].player.index, 0);
+  for (let i = 0; i < 6; i++) { sa.send2(beat('a', true)); sb.send2(beat('b', false)); }   // a sounding, b not: b's phones still get b's beat
+  pa.send2({ t: 'in', d: { from: 'a' } });
+  pb.send2({ t: 'in', d: { from: 'b' } });
+  await sleep(150);
+  const froms = k => [...new Set(heard[k].filter(m => m.d).map(m => m.d.from))].join();
+  assert.deepEqual([froms('sa'), froms('sb'), froms('pa'), froms('pb')], ['a', 'b', 'a', 'b']);
+  assert.equal(heard.pb.filter(is('msg')).length, 6, 'every beat of its own');
+  assert.equal(heard.sa.find(is('join')).player.name, 'Ann');
+  assert.equal(heard.sa.filter(is('join')).length, 1);
+  for (const w of [sa, sb, pa, pb]) w.close();
+  await sleep(600);
+  assert.equal(JSON.parse((await publicly('/info')).body).gardens, 0, 'an empty garden is forgotten');
+});
+
+test('public: a garden that is full says so, and the others stay open', async () => {
+  const join = async (id, garden) => { const ws = await connect('phone', garden); ws.send2({ t: 'hello', id }); return ws; };
+  const [a, b] = [await join('phone-full1', 'ffffff'), await join('phone-full2', 'ffffff')];
+  await a.next(is('you')); await b.next(is('you'));
+  assert.equal(await (await join('phone-full3', 'ffffff')).closed, 4001);
+  const back = await join('phone-full1', 'ffffff');   // someone who already has a place keeps it
+  await back.next(is('you'));
+  const other = await join('phone-full3', 'gggggg');
+  await other.next(is('you'));
+  for (const w of [a, b, back, other]) w.close();
+});
+
+test('public: a phone or screen that names no garden is told so', async () => {
+  for (const role of ['phone', 'screen']) for (const g of ['&', 'BAD', 'aeiou', '../..']) assert.equal(await (await connect(role, g)).closed, 4004, `${role} ${g}`);
+});
+
+test('public: a flood from one phone is cut short', async () => {
+  const [screen, phone] = [await connect('screen', 'hhhhhh'), await connect('phone', 'hhhhhh')];
+  phone.send2({ t: 'hello', id: 'phone-flood' });
+  await phone.next(is('you'));
+  let got = 0;
+  screen.on('message', raw => { if (JSON.parse(raw).t === 'in') got++; });
+  for (let i = 0; i < 5000; i++) phone.send2({ t: 'in', d: { i } });
+  await sleep(300);
+  assert.ok(got > 100 && got <= 800, `${got} of 5000 got through`);
+  phone.close(); screen.close();
+});
+
+test('at home there is one garden, and no codes', async () => {
+  assert.equal((await get('/')).status, 200);
+  assert.equal((await get('/garden/bcdfgg')).status, 404);
+  assert.equal((await get('/play/bcdfgg')).status, 404);
+});
+
+test('public: a screen cannot learn enough to pass for one of its phones', async () => {
+  const [screen, phone] = [await connect('screen', 'jjjjjj'), await connect('phone', 'jjjjjj')];
+  phone.send2({ t: 'hello', id: 'phone-secret' });
+  await phone.next(is('you'));
+  const seen = (await screen.next(is('join'))).player.id;
+  assert.notEqual(seen, 'phone-secret');
+  const thief = await connect('phone', 'jjjjjj');
+  thief.send2({ t: 'hello', id: seen });
+  assert.notEqual((await thief.next(is('you'))).player.id, seen);
+  screen.send2({ t: 'toPhone', p: seen, d: { k: 'hi' } });   // and messages to one phone still find it
+  assert.equal((await phone.next(is('msg'))).d.k, 'hi');
+  assert.equal(phone.readyState, WebSocket.OPEN);
+  for (const w of [screen, phone, thief]) w.close();
+});
+
+const from = ip => ({ 'x-real-ip': ip });
+test('public: one address cannot take every place, or try codes for ever', async () => {
+  const mine = [];
+  for (const g of ['kkkkkk', 'kkkkkm', 'kkkkkn', 'kkkkkp']) for (let i = 0; i < 2; i++) mine.push(await connect('screen', g, from('1.1.1.1')));
+  assert.equal(await Promise.race([(await connect('screen', 'kkkkkq', from('1.1.1.1'))).closed, sleep(1000)]), 1013);
+  const other = await connect('screen', 'mmmmmm', from('2.2.2.2'));
+  await other.next(is('init'));
+  other.close();
+  for (const w of mine) w.close();
+  let refused = 0;
+  for (let i = 0; i < 130; i++) { const ws = await connect('screen', 'mmmmmm', from('2001:db8::' + i.toString(16))); if (await Promise.race([ws.closed, ws.next(is('init')).then(() => 0)]) === 1013) refused++; ws.close(); await ws.closed; }
+  assert.ok(refused >= 10, `${refused} of 130 refused`);   // 60 a minute, and the run may straddle two
+});
+
+test('public: a garden takes a few screens, and a phone that never says hello is let go', async () => {
+  const [a, b] = [await connect('screen', 'nnnnnn', from('3.3.3.3')), await connect('screen', 'nnnnnn', from('3.3.3.3'))];
+  assert.equal(await (await connect('screen', 'nnnnnn', from('3.3.3.3'))).closed, 1013);
+  assert.equal(await (await connect('phone', 'nnnnnn', from('3.3.3.3'))).closed, 1013);
+  a.close(); b.close();
+});
+
+test('public: a screen that stops reading is dropped before it fills the memory', async () => {
+  const small = await startServer({ SG_GARDENS: 'many', SG_LIMITS: '{"bytes":1e9,"messages":1e9,"queued":100000}' });
+  const open = async role => { const ws = new WebSocket(`ws://localhost:${small.port}/ws?role=${role}&g=pppppp`); ws.on('error', () => {}); await new Promise(r => ws.once('open', r)); return ws; };
+  try {
+    const [stuck, phone] = [await open('screen'), await open('phone')];
+    stuck._socket.pause();
+    phone.send(JSON.stringify({ t: 'hello', id: 'phone-flood' }));
+    const d = 'x'.repeat(3000);
+    for (let i = 0; i < 100; i++) { for (let k = 0; k < 60; k++) phone.send(JSON.stringify({ t: 'in', d })); await sleep(5); }
+    await sleep(300);
+    // a garden can have six screens: all six places are free again only if the stuck one was dropped
+    const six = [];
+    for (let i = 0; i < 6; i++) six.push(await open('screen'));
+    await sleep(100);
+    assert.ok(six.every(w => w.readyState === WebSocket.OPEN), 'the stuck screen still holds its place');
+    for (const w of [...six, phone, stuck]) w.terminate();
+  } finally { await small.stop(); }
+});
+
+test('public: connections being turned away take nobody\'s place', async () => {
+  const small = await startServer({ SG_GARDENS: 'many', SG_LIMITS: '{"all":10,"visitor":5}' });
+  const rude = [];
+  const open = (g, ip) => new Promise((resolve, reject) => { const ws = new WebSocket(`ws://localhost:${small.port}/ws?role=screen&g=${g}`, { headers: from(ip) }); ws.first = new Promise(r => { ws.once('message', m => r(JSON.parse(m).t)); ws.once('close', r); }); ws.once('error', reject); ws.once('open', () => resolve(ws)); });
+  try {
+    for (let i = 0; i < 30; i++) { const ws = await open('bad', '4.4.4.4'); ws._socket.pause(); rude.push(ws); }   // never answers the goodbye
+    const ws = await open('qqqqqq', '5.5.5.5');
+    assert.equal(await ws.first, 'init');
+    ws.terminate();
+  } finally { for (const ws of rude) ws.terminate(); await small.stop(); }
 });

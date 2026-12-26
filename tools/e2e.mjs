@@ -3,6 +3,7 @@
 //   npm run e2e        (screenshots go to $OUT, default /tmp: sg-screen.png, sg-phone.png, sg-seq.png,
 //                   and sg-rest.png, sg-rest-phone.png, sg-back.png for a song change)
 // ARGS='--use-angle=swiftshader --enable-unsafe-swiftshader' draws without a graphics card, as CI does.
+// GARDENS=many runs it all on a server with many gardens, as on a public address.
 // URL=http://host:port points it at a running server instead. Exits 1 on any page error, or if
 // the taps grew no notes.
 
@@ -10,7 +11,7 @@ import { chromium } from 'playwright';
 import { startServer } from './test-server.mjs';
 // URL= points it at a running server; otherwise it starts its own on a spare port (never the live 8370)
 let again = null;
-const own = process.env.URL ? null : await startServer({ SG_LEAVE_GRACE_MS: '1500' });
+const own = process.env.URL ? null : await startServer({ SG_LEAVE_GRACE_MS: '1500', SG_GARDENS: process.env.GARDENS ?? '' });
 const B = process.env.URL ?? own.url;
 const OUT = process.env.OUT ?? '/tmp';
 const browser = await chromium.launch({ channel: 'chrome', args: ['--autoplay-policy=no-user-gesture-required', ...(process.env.ARGS?.split(' ') ?? [])] });
@@ -21,6 +22,11 @@ screen.on('console', m => { if (m.type() === 'error' && !away) errs.push('screen
 screen.on('pageerror', e => errs.push('screen: ' + e.message));
 await screen.goto(B + '/');
 await screen.waitForTimeout(1500);
+// On a public server this went to a garden of its own, /garden/<code>. Phones go where its QR code says.
+const garden = new URL(screen.url()).pathname;
+const shown = `http://${await screen.textContent('#url')}`;
+const JOIN = B + new URL(shown).pathname;
+console.log('garden', garden, 'phones join at', shown);
 // which graphics this machine gives the page: a frame rate means nothing from a software renderer
 console.log('webgl2:', await screen.evaluate(() => {
   const gl = document.createElement('canvas').getContext('webgl2');
@@ -35,12 +41,16 @@ for (let i = 0; i < 2; i++) {
   const ph = await ctx.newPage();
   ph.on('pageerror', e => errs.push(`phone${i}: ` + e.message));
   ph.on('console', m => { if (m.type() === 'error' && !away) errs.push(`phone${i}: ` + m.text()); });
-  await ph.goto(B + '/play');
+  await ph.goto(JOIN);
   phones.push(ph);
 }
 await screen.waitForTimeout(1500);
 const frame = screen.frames().find(f => f.url().includes('/game/index.html'));
 if (!frame) throw new Error(`no game frame on ${B}/ `);
+// who each phone is to the screen: found by colour, because a phone's own id is a secret between it and the server
+const colour = ph => ph.evaluate(() => document.documentElement.style.getPropertyValue('--me'));
+const ids = [];
+for (const ph of phones) ids.push(await frame.evaluate(c => [...window.__sg.band.players].find(([, p]) => p.color === c)?.[0], await colour(ph)));
 const before = await frame.evaluate(() => ({ players: [...window.__sg.band.players.keys()].length, stats: window.__sg.garden.stats, ac: window.__sg.ac.state }));
 console.log('before', JSON.stringify(before));
 // tap pads on phone 0 (bells grid), drag on phone 1 (pads xy)
@@ -73,7 +83,7 @@ console.log('phone0 chord bar:', chord);
   await frame.evaluate(() => { const e = window.__sg.engine; window.__drums = 0; const d = e.drum; e.drum = (...a) => { window.__drums++; return d(...a); }; });
   for (const [s, d] of [[0, 0], [4, 0], [8, 0], [12, 0], [2, 1], [10, 1], [6, 3], [14, 3]]) await pf.click(`.cell[data-s="${s}"][data-d="${d}"]`);
   await screen.waitForTimeout(3500);
-  const id = await ph.evaluate(() => localStorage.getItem('sg-id'));
+  const id = ids[1];
   const seq = await frame.evaluate(id => ({ pattern: window.__sg.band.pattern(id), drums: window.__drums }), id);
   const lit = await pf.$$eval('.cell.on', cs => cs.length);
   console.log('sequencer', JSON.stringify(seq), 'cells lit on phone', lit);
@@ -94,7 +104,7 @@ console.log('phone0 chord bar:', chord);
   // a phone locks for longer than the server holds its place, then wakes: its loop and its instrument are as it left them
   await ph.goto('about:blank');
   await frame.waitForFunction(id => !window.__sg.band.players.has(id), id, { timeout: 15000 });
-  await ph.goto(B + '/play');
+  await ph.goto(JOIN);
   await screen.waitForTimeout(2000);
   const woke = await frame.evaluate(id => ({ pattern: JSON.stringify(window.__sg.band.pattern(id)), inst: window.__sg.band.players.get(id)?.inst }), id);
   const wf = ph.frames().find(f => f.url().includes('controller.html'));
@@ -108,7 +118,7 @@ console.log('phone0 chord bar:', chord);
   await ph.goto('about:blank');
   await frame.waitForFunction(id => !window.__sg.band.players.has(id), id, { timeout: 15000 });
   await frame.evaluate(() => { const g = window.__sg.garden, e = g.event; window.__tapped = 0; g.event = ev => { if (ev.kind === 'drum' && !ev.loop) window.__tapped++; return e(ev); }; });
-  await ph.goto(B + '/play');
+  await ph.goto(JOIN);
   await screen.waitForTimeout(2000);
   const quiet = await frame.evaluate(id => ({ pattern: JSON.stringify(window.__sg.band.pattern(id)), tapped: window.__tapped }), id);
   const af = ph.frames().find(f => f.url().includes('controller.html')), light = await af.$$eval('.inst.looping', b => b.length);
@@ -130,7 +140,7 @@ await screen.screenshot({ path: `${OUT}/sg-screen.png` });
 {
   const ph = phones[1];
   const pf = ph.frames().find(f => f.url().includes('controller.html'));
-  await screen.goto(B + '/?clear=15&progressions=lament&tempos=140');
+  await screen.goto(B + garden + '?clear=15&progressions=lament&tempos=140');
   const fr = screen.frames().find(f => f.url().includes('/game/index.html'));
   await fr.waitForFunction(() => window.__sg);
   await screen.mouse.click(800, 450);
@@ -169,18 +179,40 @@ if (own) {
   away = true;
   await phones[0].goto('about:blank');
   await own.stop();
-  again = await startServer({ SG_LEAVE_GRACE_MS: '1500', PORT: String(own.port) });
+  again = await startServer({ SG_LEAVE_GRACE_MS: '1500', SG_GARDENS: process.env.GARDENS ?? '', PORT: String(own.port) });
   await phones[1].waitForFunction(() => document.getElementById('conn').textContent === '', null, { timeout: 15000 });
-  await phones[0].goto(B + '/play');
+  await phones[0].goto(JOIN);
   await screen.waitForTimeout(3000);
   const fr = screen.frames().find(f => f.url().includes('/game/index.html'));
-  const seen = await Promise.all(phones.map(ph => ph.evaluate(() => [localStorage.getItem('sg-id'), document.documentElement.style.getPropertyValue('--me')])));
+  const seen = await Promise.all(phones.map(async (ph, i) => [ids[i], await colour(ph)]));
   const grown = await fr.evaluate(ids => ids.map(id => window.__sg.band.players.get(id)?.color), seen.map(s => s[0]));
   console.log('after a server restart, colours on the phones', seen.map(s => s[1]).join(), 'and in the garden', grown.join());
   away = false;
   if (seen.some((s, i) => s[1] !== grown[i])) errs.push('after a server restart the garden has a player in the wrong colour');
   const pads = await Promise.all(phones.map(ph => ph.frames().find(f => f.url().includes('controller.html')).evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--me').trim())));
   if (seen.some((s, i) => s[1] !== pads[i])) errs.push(`after a server restart a phone's instrument is in the wrong colour (${pads})`);
+}
+// a phone whose window changes size all through the load, as when the browser's bars settle (this once threw)
+{
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } }), ph = await ctx.newPage();
+  ph.on('pageerror', e => errs.push('a phone resized while loading: ' + e.message));
+  await ph.addInitScript(() => { if (top !== window) return; const ch = new MessageChannel(); let n = 0; ch.port1.onmessage = () => { dispatchEvent(new Event('resize')); if (n++ < 4000) ch.port2.postMessage(0); }; ch.port2.postMessage(0); });
+  await ph.goto(JOIN);
+  await ph.waitForTimeout(1000);
+  await ctx.close();
+}
+// on a public server: someone else opens the site, and gets an empty garden of their own
+if (garden !== '/') {
+  const ctx = await browser.newContext(), other = await ctx.newPage();
+  await other.goto(`${B}/?quality=low`);
+  await other.waitForFunction(() => !document.getElementById('qr').classList.contains('hide'));
+  const theirs = new URL(other.url()).pathname, inIt = await other.evaluate(() => document.getElementById('qr').classList.contains('in'));
+  console.log('someone else opens the site:', theirs, inIt ? 'with our players in it' : 'with nobody in it');
+  if (theirs === garden || inIt) errs.push('two people who opened the site share a garden');
+  await other.goto(`${B}/play`);
+  await other.waitForFunction(() => /scan/.test(document.querySelector('#hello p').textContent), null, { timeout: 5000 }).catch(() => errs.push('a phone with no garden is not told what to do'));
+  await other.screenshot({ path: `${OUT}/sg-no-garden.png` });
+  await ctx.close();
 }
 if (after.stats.notes <= before.stats.notes) errs.push('no new notes: the taps never reached the game');
 console.log('errors:', errs.length ? errs : 'none');
