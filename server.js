@@ -52,7 +52,7 @@ function lanAddress() {
 function joinUrl(code, req) {
   if (!code) return process.env.JOIN_URL ?? `http://${lanAddress()}:${PORT}/play`;
   const secure = /^(https|wss)\b/.test(req.headers['x-forwarded-proto'] ?? '');   // the host's front door speaks https for us
-  return `${secure ? 'https' : 'http'}://${req.headers.host}/play/${code}`;
+  return `${secure ? 'https' : 'http'}://${req.headers['x-forwarded-host'] ?? req.headers.host}/play/${code}`;
 }
 
 // A garden's code. No vowels, so it never spells anything, and nothing that looks like something else.

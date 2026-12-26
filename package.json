@@ -6,7 +6,6 @@
   "type": "module",
   "scripts": {
     "start": "node server.js",
-    "start:public": "SG_GARDENS=many node server.js",
     "mac-app": "tools/mac-app/build.sh",
     "test": "node --test --test-force-exit --test-timeout=20000 test/*.test.mjs",
     "e2e": "node tools/e2e.mjs",

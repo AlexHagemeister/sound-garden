@@ -34,6 +34,11 @@ Settings (environment variables): `PORT` (default 8370), `HOST` to force the IP
 in the QR code if it picks the wrong network interface, `JOIN_URL` to put a
 whole different URL in the QR (a tunnel, say).
 
+**On a public server:** set `SG_GARDENS=many`. Everyone who opens the site gets a garden of their own at
+`/garden/<code>`, and its QR code brings phones to that garden (up to 30 in each). Open the same address on a second
+screen to show the same garden. Reload it and your garden is still yours; open the bare site again for a new one. It needs https
+and WebSockets, and one server only: the gardens live in its memory.
+
 ## How it turns into songs
 
 Left alone, a jam on one loop gets old. So every three minutes or so the garden moves on to a

@@ -23,6 +23,11 @@ jobs:
         run: npm run e2e
         env:
           OUT: ${{ runner.temp }}
+      - name: Browser smoke test, many gardens (as on the public site)
+        run: npm run e2e
+        env:
+          OUT: ${{ runner.temp }}
+          GARDENS: many
       - name: Keep the screenshots if it failed
         if: failure()
         uses: actions/upload-artifact@v4
