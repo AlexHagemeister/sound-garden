@@ -164,6 +164,40 @@ test('while the camera is lifted for a new song, what people play comes up where
   assert.ok(near < 0.7, `the nearest came up ${near.toFixed(2)} of the way towards us`);
 });
 
+test('the picture is told to rest only when nobody is playing and no song is changing', () => {
+  let quiet = null;
+  const view = { burst() {}, seed() {}, blown() {}, draw(s) { quiet = s.quiet; } };
+  const garden = createGarden({ ctx: fakeCtx(), width: 1920, height: 1080, dpr: 1, canvas: fakeCanvas() }, { rng: seeded(), clearEvery: 0, view });
+  let now = 0;
+  const run = s => { for (const end = now + s; now < end;) { now += 1 / 30; garden.update(now, 1 / 30); garden.draw(now); } };
+  const hold = ph => garden.event({ kind: 'hold', pid: 'p1', inst: 'choir', ph, x: 0.5, y: 0.5, at: now });
+  garden.addPlayer({ id: 'p1', name: 'Ada', color: '#ff8899', index: 0 }, 'bells');
+  run(1); assert.equal(quiet, true, 'someone has joined, but not played');
+  garden.event({ kind: 'note', pid: null, inst: 'bells', pitch: 0.5, at: now });
+  run(1); assert.equal(quiet, true, "the garden's own notes don't count");
+  garden.event({ kind: 'note', pid: 'p1', inst: 'bells', pitch: 0.5, at: now });
+  run(0.1); assert.equal(quiet, false, 'a touch');
+  run(20); assert.equal(quiet, true, 'and they stopped');
+  hold('s'); run(30); assert.equal(quiet, false, 'a finger held still for half a minute is still playing');
+  hold('e'); run(20); assert.equal(quiet, true);
+  garden.event({ kind: 'song', at: now + 4, rest: 8 });
+  run(6); assert.equal(quiet, false, 'the song is changing');
+  run(20); assert.equal(quiet, true);
+});
+
+test('the words come back at once after the window is resized, even when the picture sits a frame out', () => {
+  let resized, wrote = 0;
+  globalThis.addEventListener = (kind, f) => { if (kind === 'resize') resized = f; };
+  const ctx = new Proxy({ measureText: () => ({ width: 0 }) }, { get: (t, k) => t[k] ?? (k === 'fillText' ? () => { wrote++; } : () => ({ addColorStop() {} })), set: (t, k, v) => { t[k] = v; return true; } });
+  const view = { burst() {}, seed() {}, blown() {}, draw: () => false };
+  const garden = createGarden({ ctx, width: 1920, height: 1080, dpr: 1, canvas: fakeCanvas() }, { rng: seeded(), clearEvery: 0, view });
+  delete globalThis.addEventListener;
+  garden.update(1, 1 / 30); garden.draw(1);
+  assert.equal(wrote, 0, 'nothing to do: what is on the screen stands');
+  resized(); garden.draw(1.02);
+  assert.ok(wrote > 0);
+});
+
 test('an arp player who pauses and plays again grows a fresh fern', () => {
   const { garden, run } = setup(0);
   const arp = () => garden.event({ kind: 'note', pid: 'p1', inst: 'arp', pitch: 0.5, at: 0 });

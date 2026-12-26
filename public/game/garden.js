@@ -417,17 +417,29 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, wind = 1,
   const words = createWords(ctx);
   const scene = { plants, lights, ripples, players };
   let failed = false, told = false;                 // the last frame of the picture failed; and we have said so
+  // Resizing the window wipes the words, so the next frame has to write them again, whether or not the picture is drawn.
+  let wiped = false;
+  globalThis.addEventListener?.('resize', () => { wiped = true; });
+  let stirred = -99;                       // when a song was last changing
+  /** Has anyone made a sound lately, or is still holding one? */
+  function anyonePlaying(now) {
+    for (const p of players.values()) if (now - (p.played ?? -99) < 8 || p.vine || p.lily?.held || p.fern?.active) return true;
+    return false;
+  }
   function draw(now) {
     const Wd = c.width, Hd = c.height;
+    if (fade || (rest && now < rest.to)) stirred = now;
     if (view) {
       Object.assign(scene, {
         pulse, kick, chord, chordGlow, growth, rest, gusts: gustsAt(now), fading: fade > 0 && fade < FADE,
         dawn: clamp(progress ?? (now - started) / 90, 0, 1),
+        quiet: now - stirred > 8 && !anyonePlaying(now),
         show: fade ? clamp(Math.abs(fade - FADE) / FADE, 0, 1) : 1,   // the whole meadow goes and comes as one
       });
       // if the picture fails, the words go on without it
-      try { view.draw(scene, now); failed = false; } catch (e) { if (!told) console.error('the picture failed', e); failed = told = true; }
+      try { if (view.draw(scene, now) === false && !wiped) return; failed = false; } catch (e) { if (!told) console.error('the picture failed', e); failed = told = true; }
     }
+    wiped = false;
     if (!c.canvas.width || !c.canvas.height) return;   // a window with no room: nothing to draw on
     ctx.setTransform(c.dpr, 0, 0, c.dpr, 0, 0);
     ctx.globalCompositeOperation = 'source-over';

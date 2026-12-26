@@ -53,3 +53,26 @@ test('already smaller, then something else slows the machine for a while: the fu
   const { scale } = run(shown((s, t) => t < 40 ? 0.030 * s * s : t < 60 ? 0.050 : 0.008 * s * s), 1800);
   assert.ok(Math.abs(scale - 1) < 1e-9, `still ${scale}`);
 });
+
+test('drawing half as often on purpose is not taken for slowness, and a shrunken picture recovers meanwhile', () => {
+  const steady = createSteady();
+  let t = 0, scale = 1;
+  const go = (s, each, quiet) => { for (const end = t + s; t < end;) { t += each; scale = steady(t, quiet); } };
+  go(60, 1 / 30, true);
+  assert.equal(scale, 1);
+  go(8, 1 / 40, false);
+  assert.ok(scale < 1, 'really slow, with people playing');
+  go(600, 1 / 30, true);
+  assert.equal(scale, 1);
+});
+
+test('a machine too slow for the full size learns it, though every quiet spell looks smooth', () => {
+  const steady = createSteady();
+  let t = 0, scale = 1, slow = 0;
+  const frame = s => 0.030 * s * s;
+  for (let round = 0; round < 40; round++) {
+    for (const end = t + 90; t < end;) { t += Math.max(1 / 30, frame(scale)); scale = steady(t, true); }
+    for (const end = t + 60; t < end;) { const f = Math.max(1 / 60, frame(scale)); t += f; if (round >= 10 && f > 0.0215) slow += f; scale = steady(t, false); }
+  }
+  assert.ok(slow < 30 * 60 * 0.02, `${slow.toFixed(0)} s of slow playing in the last 30 minutes of it`);
+});

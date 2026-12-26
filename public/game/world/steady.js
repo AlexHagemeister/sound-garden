@@ -9,19 +9,21 @@ const LARGER = 60, REST = 120, LONGEST = 3600;                            // sec
 export function createSteady() {
   let scale = 1, count = 0, since = null, last = null;
   let down = null;                       // trying smaller sizes: { from: the size it began at, slow: how slow that was }
+  let resting = false;
   let up = false;                        // trying a larger one
   let fine = 0, larger = LARGER, rest = REST, notBefore = 0;
-  /** One frame was drawn, at `now` seconds. Returns how big to draw: 1 is full size. */
-  return now => {
+  /** One frame was drawn, at `now` seconds; `quiet` if it is drawing half as often on purpose. Returns how big to draw: 1 is full size. */
+  return (now, quiet = false) => {
+    if (quiet !== resting) { resting = quiet; since = null; }
     const gap = last == null ? 0 : now - last;
     last = now;
     if (since == null || gap > 0.25) { since = now; count = 0; return scale; }       // just begun, just changed, or the page was hidden: look afresh
     count++;
     const watched = now - since;
     if (watched < (down ? GLANCE : LOOK)) return scale;
-    const each = watched / count, slow = each > SLOW;
+    const each = watched / count, slow = each > SLOW * (quiet ? 2 : 1);
     since = null;
-    if (up) {
+    if (up && !quiet) {                  // one made while quiet is judged when it matters, at full pace
       up = false;
       if (slow) { scale *= STEP; larger = Math.min(LONGEST, larger * 3); fine = 0; return scale; }      // too much after all
     }
