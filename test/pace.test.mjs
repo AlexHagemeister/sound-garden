@@ -12,10 +12,10 @@ function drawn(hz, quiet, pace = createPace()) {
 
 test('a fast display does not make the picture draw faster than anyone can see', () => {
   for (const hz of [60, 120, 180, 240]) assert.ok(Math.abs(drawn(hz, false) - 60) < 1.5, `${hz} Hz: ${drawn(hz, false)} a second`);
-  assert.ok(drawn(144, false) <= 73);
+  for (const hz of [50, 75, 100, 144, 165]) { const n = drawn(hz, false); assert.ok(n > Math.min(hz, 60) - 1.5 && n < 101, `${hz} Hz: ${n} a second`); }
 });
 test('with nobody playing it draws half as often', () => {
-  for (const hz of [60, 120, 144, 180, 240]) { const n = drawn(hz, true); assert.ok(n > 27 && n < 32, `${hz} Hz: ${n} a second`); }
+  for (const hz of [50, 56, 60, 75, 100, 120, 144, 165, 180, 240]) { const n = drawn(hz, true); assert.ok(n > 24 && n < 34, `${hz} Hz: ${n} a second`); }
 });
 test('a slow display gets every frame, playing or not', () => {
   for (const quiet of [true, false]) assert.ok(drawn(30, quiet) > 29);

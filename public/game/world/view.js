@@ -516,7 +516,7 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
       render();
       frames++;
       if (mode === 'low') { fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); }
-      if (mode === 'high' && quality !== 'high' && !s.quiet) scale = steady(now);      // asked for by name, it stays at its full size
+      if (mode === 'high' && quality !== 'high') scale = steady(now, s.quiet);      // asked for by name, it stays at its full size
     },
     get ready() { return ready; },
     /** True if part of the picture can't be drawn on this machine. */

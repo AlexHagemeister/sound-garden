@@ -53,3 +53,15 @@ test('already smaller, then something else slows the machine for a while: the fu
   const { scale } = run(shown((s, t) => t < 40 ? 0.030 * s * s : t < 60 ? 0.050 : 0.008 * s * s), 1800);
   assert.ok(Math.abs(scale - 1) < 1e-9, `still ${scale}`);
 });
+
+test('drawing half as often on purpose is not taken for slowness, and a shrunken picture recovers meanwhile', () => {
+  const steady = createSteady();
+  let t = 0, scale = 1;
+  const go = (s, each, quiet) => { for (const end = t + s; t < end;) { t += each; scale = steady(t, quiet); } };
+  go(60, 1 / 30, true);
+  assert.equal(scale, 1);
+  go(8, 1 / 40, false);
+  assert.ok(scale < 1, 'really slow, with people playing');
+  go(600, 1 / 30, true);
+  assert.equal(scale, 1);
+});

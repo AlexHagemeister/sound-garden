@@ -185,6 +185,19 @@ test('the picture is told to rest only when nobody is playing and no song is cha
   run(20); assert.equal(quiet, true);
 });
 
+test('the words come back at once after the window is resized, even when the picture sits a frame out', () => {
+  let resized, wrote = 0;
+  globalThis.addEventListener = (kind, f) => { if (kind === 'resize') resized = f; };
+  const ctx = new Proxy({ measureText: () => ({ width: 0 }) }, { get: (t, k) => t[k] ?? (k === 'fillText' ? () => { wrote++; } : () => ({ addColorStop() {} })), set: (t, k, v) => { t[k] = v; return true; } });
+  const view = { burst() {}, seed() {}, blown() {}, draw: () => false };
+  const garden = createGarden({ ctx, width: 1920, height: 1080, dpr: 1, canvas: fakeCanvas() }, { rng: seeded(), clearEvery: 0, view });
+  delete globalThis.addEventListener;
+  garden.update(1, 1 / 30); garden.draw(1);
+  assert.equal(wrote, 0, 'nothing to do: what is on the screen stands');
+  resized(); garden.draw(1.02);
+  assert.ok(wrote > 0);
+});
+
 test('an arp player who pauses and plays again grows a fresh fern', () => {
   const { garden, run } = setup(0);
   const arp = () => garden.event({ kind: 'note', pid: 'p1', inst: 'arp', pitch: 0.5, at: 0 });
