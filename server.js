@@ -133,12 +133,15 @@ const squashed = new Map();   // file and encoding → { hash, body }, body a pr
 function squash(file, hash, how, buf) {
   const key = `${how} ${file}`;
   let hit = squashed.get(key);
-  if (hit?.hash !== hash) squashed.set(key, hit = { hash, body: SQUASH[how](buf) });
+  if (hit?.hash !== hash) {
+    squashed.set(key, hit = { hash, body: SQUASH[how](buf) });
+    hit.body.catch(() => squashed.delete(key));   // this once it fails; next time it is tried afresh
+  }
   return hit.body;
 }
 /** The best encoding this browser says it takes (browsers only offer br over https), or null for none. */
 function encodingFor(accept = '') {
-  const takes = new Set(accept.toLowerCase().split(',').map(e => e.trim().split(/\s*;\s*/)).filter(([, q]) => !/^q=0(\.0*)?$/.test(q ?? '')).map(([e]) => e));
+  const takes = new Set(accept.toLowerCase().split(',').map(e => e.split(';').map(x => x.trim())).filter(([, q]) => !/^q=0(\.0*)?$/.test(q ?? '')).map(([e]) => e));
   return ['br', 'gzip'].find(e => takes.has(e)) ?? null;
 }
 

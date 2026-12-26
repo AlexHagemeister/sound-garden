@@ -62,7 +62,7 @@ test('pages and the QR are served', async () => {
   assert.match(info.join, /\/play$/);
 });
 
-test('files arrive whole, compressed for a browser that takes it, and once only', async () => {
+test('files arrive whole, compressed for a browser that takes it, and a second visit costs nothing', async () => {
   const path = '/vendor/three/three.core.js', file = fs.readFileSync(new URL(`../public${path}`, import.meta.url));
   const undo = { br: zlib.brotliDecompressSync, gzip: zlib.gunzipSync };
   for (const [accept, how] of [['gzip, deflate, br, zstd', 'br'], ['gzip, deflate', 'gzip'], ['br;q=0, gzip;q=0.5', 'gzip'], ['identity', undefined], [undefined, undefined]]) {
@@ -77,6 +77,29 @@ test('files arrive whole, compressed for a browser that takes it, and once only'
     assert.equal(again.raw.length, 0);
   }
   assert.equal((await get(path, { 'if-none-match': '"an-older-version"' })).status, 200);
+});
+
+test('an edited file is never served stale', async () => {
+  const name = `edit-${process.pid}.js`, file = new URL(`../public/${name}`, import.meta.url), ask = { 'accept-encoding': 'gzip' };
+  try {
+    let etag;
+    for (const text of ['one', 'two']) {   // the same length, moments apart
+      fs.writeFileSync(file, text);
+      const r = await get(`/${name}`, { ...ask, ...(etag && { 'if-none-match': etag }) });
+      assert.equal(r.status, 200);
+      assert.equal(String(zlib.gunzipSync(r.raw)), text);
+      etag = r.headers.etag;
+    }
+  } finally { fs.rmSync(file, { force: true }); }
+});
+
+test('no request header can hold the server up', async () => {
+  await get('/clock.js');
+  for (const gap of [' ', ';', ',', 'q=0.']) {
+    const t = performance.now();
+    assert.equal((await get('/clock.js', { 'accept-encoding': `a${gap.repeat(15000 / gap.length)}b` })).status, 200);
+    assert.ok(performance.now() - t < 100, `${JSON.stringify(gap)}: ${Math.round(performance.now() - t)} ms`);
+  }
 });
 
 test('malformed URLs answer 400 and the server stays up', async () => {
