@@ -6,7 +6,7 @@
 PROJECT="@PROJECT@"
 PORT="@PORT@"
 LOG="$HOME/Library/Logs/Sound Garden.log"
-export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"      # an app opened from the Dock doesn't get the Terminal's
+export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"      # an app opened from the Dock doesn't get the Terminal's
 fail() { echo "$1" >&2; exit 1; }
 
 holder() { lsof -nP -tiTCP:"$PORT" -sTCP:LISTEN 2>/dev/null | head -1; }      # whoever has the port
