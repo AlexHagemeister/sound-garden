@@ -47,6 +47,10 @@ for (let i = 0; i < 2; i++) {
 await screen.waitForTimeout(1500);
 const frame = screen.frames().find(f => f.url().includes('/game/index.html'));
 if (!frame) throw new Error(`no game frame on ${B}/ `);
+// who each phone is to the screen: found by colour, because a phone's own id is a secret between it and the server
+const colour = ph => ph.evaluate(() => document.documentElement.style.getPropertyValue('--me'));
+const ids = [];
+for (const ph of phones) ids.push(await frame.evaluate(c => [...window.__sg.band.players].find(([, p]) => p.color === c)?.[0], await colour(ph)));
 const before = await frame.evaluate(() => ({ players: [...window.__sg.band.players.keys()].length, stats: window.__sg.garden.stats, ac: window.__sg.ac.state }));
 console.log('before', JSON.stringify(before));
 // tap pads on phone 0 (bells grid), drag on phone 1 (pads xy)
@@ -79,7 +83,7 @@ console.log('phone0 chord bar:', chord);
   await frame.evaluate(() => { const e = window.__sg.engine; window.__drums = 0; const d = e.drum; e.drum = (...a) => { window.__drums++; return d(...a); }; });
   for (const [s, d] of [[0, 0], [4, 0], [8, 0], [12, 0], [2, 1], [10, 1], [6, 3], [14, 3]]) await pf.click(`.cell[data-s="${s}"][data-d="${d}"]`);
   await screen.waitForTimeout(3500);
-  const id = await ph.evaluate(() => localStorage.getItem('sg-id'));
+  const id = ids[1];
   const seq = await frame.evaluate(id => ({ pattern: window.__sg.band.pattern(id), drums: window.__drums }), id);
   const lit = await pf.$$eval('.cell.on', cs => cs.length);
   console.log('sequencer', JSON.stringify(seq), 'cells lit on phone', lit);
@@ -180,7 +184,7 @@ if (own) {
   await phones[0].goto(JOIN);
   await screen.waitForTimeout(3000);
   const fr = screen.frames().find(f => f.url().includes('/game/index.html'));
-  const seen = await Promise.all(phones.map(ph => ph.evaluate(() => [localStorage.getItem('sg-id'), document.documentElement.style.getPropertyValue('--me')])));
+  const seen = await Promise.all(phones.map(async (ph, i) => [ids[i], await colour(ph)]));
   const grown = await fr.evaluate(ids => ids.map(id => window.__sg.band.players.get(id)?.color), seen.map(s => s[0]));
   console.log('after a server restart, colours on the phones', seen.map(s => s[1]).join(), 'and in the garden', grown.join());
   away = false;

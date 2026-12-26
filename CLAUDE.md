@@ -95,8 +95,10 @@ npm run frame-timing # does drawing ever make the music late? run it alone, abou
 - `SG_GARDENS=many npm start` is the public site: `/` sends each visitor to a new `/garden/<code>`, and phones join at
   `/play/<code>`. Without it there is one garden and no codes, as Alex plays at home. A garden is made by whoever arrives first and
   forgotten when it empties, so after a restart everyone meets again under the same code. Only the public site has limits
-  (top of `server.js`): 30 phones a garden, the fullest room `test/limits.test.mjs` plays.
-- Environment variables: `PORT` (8370), `HOST` (forces the IP in the QR code), `JOIN_URL` (puts a whole different URL in the QR code), `SG_LEAVE_GRACE_MS` (the 8 s leave grace) and `SG_HEARTBEAT_MS` (the 10 s connection check) and `SG_MAX_PHONES` (30, public site only); tests change all three.
+  (`LIMIT` in `server.js`; `SG_LIMITS='{"phones":2}'` changes them, for tests): 30 phones a garden, the fullest room `test/limits.test.mjs`
+  plays, and enough others that one stranger can't fill the memory, take every place, or find a garden by trying codes.
+  `JOIN_URL` and `HOST` do nothing there: phones are sent to the address the screen was opened at.
+- Environment variables: `PORT` (8370), `HOST` (forces the IP in the QR code), `JOIN_URL` (puts a whole different URL in the QR code), `SG_LEAVE_GRACE_MS` (the 8 s leave grace) and `SG_HEARTBEAT_MS` (the 10 s connection check) (tests shorten both).
 - After changing `server.js`, restart the server. Pages and game files only need a browser reload.
 - Never point a test at the live server on 8370 when Alex may be playing: test phones join his game,
   and only one screen's beats reach phones. The test tools start their own server on a spare
@@ -192,7 +194,7 @@ engine. `screen.html` and `play.html` stand in for the engine and relay over the
 WebSocket. Phone input goes to every screen of its garden. Messages from the game to phones
 are forwarded from one screen in each garden only, so two screens don't double them: the first
 that connected, unless another's sound is on and its isn't, or it goes silent
-(`voice` in `server.js`). Phone ids are kept in localStorage, and a dropped phone
+(`voice` in `server.js`). Phone ids are kept in localStorage and are a secret between phone and server (screens get a hash, `publicId`), and a dropped phone
 keeps its slot and colour for 8 s. Its drum loop stops when it leaves, but the screen keeps it for 20 minutes for its return
 (`loops` in `main.js`; a screen reload forgets it). It stays silent while they are away, on purpose: it leaves room for others (Alex, 2026-12-25).
 

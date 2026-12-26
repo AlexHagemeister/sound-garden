@@ -71,7 +71,7 @@
 
     // ---- the hub ------------------------------------------------------------------------
     const clock = serverClock(m => net(m), { onSilent: () => connect() });
-    let retry = null, met = false;
+    let retry = null, met = false, refusals = 0;
     function connect() {
       if (ws) document.getElementById('status').classList.add('on');
       clearTimeout(retry);
@@ -79,20 +79,24 @@
       ws?.close();
       retry = setTimeout(connect, 6000);   // stuck connecting: try afresh
       const sock = ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?role=screen${which}`);
-      sock.onopen = () => { if (sock !== ws) return; clearTimeout(retry); document.getElementById('status').classList.remove('on'); clock.start(); };
+      sock.onopen = () => { if (sock !== ws) return; clearTimeout(retry); clock.start(); };
       sock.onclose = ev => {
         if (sock !== ws) return;   // an older socket this page already replaced
         if (ev.code === 4004) return location.replace(`/${location.search}`);   // a public server, and no garden named: start one
         clearTimeout(retry);
         clock.stop();
+        const busy = ev.code === 1013;   // a public server with no room just now: ask less and less often
+        document.getElementById('status').textContent = busy ? 'the garden is busy, trying again…' : 'reconnecting…';
         document.getElementById('status').classList.add('on');
-        retry = setTimeout(connect, 1000);
+        retry = setTimeout(connect, busy ? Math.min(30000, 2000 * 2 ** refusals++) * (0.75 + Math.random() / 2) : 1000);
       };
       sock.onmessage = ev => {
         if (sock !== ws) return;
         const m = JSON.parse(ev.data);
         if (m.t === 'pong') clock.pong(m);
         else if (m.t === 'init') {
+          refusals = 0;
+          document.getElementById('status').classList.remove('on');
           document.getElementById('url').textContent = m.join.replace(/^https?:\/\//, '');
           // the server may be back at a new address (another Wi-Fi), so fetch the code that matches
           document.querySelector('#qr img').src = `/qr.svg?for=${encodeURIComponent(m.join)}${which}`;

@@ -311,25 +311,33 @@ const page = `${crypto.getRandomValues(new Uint32Array(1))[0]}`;
 // On a public server the address says which garden to join (/play/<code>); at home there is only one.
 const code = location.pathname.match(/^\/play\/(\w+)/)?.[1];
 // the server has said no, and trying again at once wouldn't help (waking the phone does try again)
-const REFUSED = { 4000: 'playing in another tab', 4001: 'this garden is full', 4004: 'scan the code on a big screen to join' };
+const REFUSED = { 4000: 'playing in another tab', 4004: 'scan the code on a big screen to join' };
+// ...or not now: say so, and keep trying, less and less often
+const LATER = { 4001: 'this garden is full, waiting for a place', 1013: 'the garden is busy, trying again' };
+let refusals = 0;
+function trouble(text) {
+  $('conn').textContent = arrived ? text : '';
+  if (!arrived) document.querySelector('#hello p').textContent = text;  // the flower is still in front
+}
 let tries = 0;
 let retry = null;
 function connect() {
   const n = ++tries;
-  if (ws) $('conn').textContent = 'reconnecting…';
+  if (ws && arrived) $('conn').textContent = 'reconnecting…';
   clearTimeout(retry);
   clock.stop();
   ws?.close();
   retry = setTimeout(connect, 6000);  // stuck connecting: try afresh
   const sock = ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?role=phone${code ? `&g=${code}` : ''}`);
-  sock.onopen = () => { if (sock !== ws) return; clearTimeout(retry); $('conn').textContent = ''; net({ t: 'hello', id: myId, name: myName, page, n }); clock.start(); listen(); };
+  sock.onopen = () => { if (sock !== ws) return; clearTimeout(retry); net({ t: 'hello', id: myId, name: myName, page, n }); clock.start(); listen(); };
   sock.onclose = ev => {
     if (sock !== ws) return;
     clearTimeout(retry);
     clock.stop();
-    if (REFUSED[ev.code]) {
-      $('conn').textContent = arrived ? REFUSED[ev.code] : '';
-      if (!arrived) document.querySelector('#hello p').textContent = REFUSED[ev.code];  // the flower is still in front
+    if (REFUSED[ev.code]) return trouble(REFUSED[ev.code]);
+    if (LATER[ev.code]) {
+      trouble(LATER[ev.code]);
+      retry = setTimeout(connect, ev.code === 4001 ? 5000 : Math.min(30000, 2000 * 2 ** refusals++) * (0.75 + Math.random() / 2));
       return;
     }
     $('conn').textContent = 'reconnecting…';
@@ -338,7 +346,7 @@ function connect() {
   sock.onmessage = ev => {
     if (sock !== ws) return;
     const m = JSON.parse(ev.data);
-    if (m.t === 'you') { me = m.player; showMe(); tellPad(); }
+    if (m.t === 'you') { refusals = 0; if (!DEBUG && $('conn').textContent !== NO_SCREEN) $('conn').textContent = ''; me = m.player; showMe(); tellPad(); }
     else if (m.t === 'msg') fromPiece(m.d);
     else if (m.t === 'pong') clock.pong(m);
   };

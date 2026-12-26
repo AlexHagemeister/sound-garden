@@ -15,7 +15,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import zlib from 'node:zlib';
-import { createHash, randomInt } from 'node:crypto';
+import { createHash, randomInt, randomUUID } from 'node:crypto';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
@@ -31,11 +31,22 @@ const LEAVE_GRACE_MS = Number(process.env.SG_LEAVE_GRACE_MS ?? 8000);   // a pho
 const HEARTBEAT_MS = Number(process.env.SG_HEARTBEAT_MS ?? 10000);
 
 const MANY = process.env.SG_GARDENS === 'many';
-// Only a public server needs limits. Thirty is the fullest room the picture is made for (test/limits.test.mjs).
-const MAX_PHONES = MANY ? Number(process.env.SG_MAX_PHONES ?? 30) : Infinity;   // playing in one garden
-const MAX_SOCKETS = MANY ? 80 : Infinity;                                       // screens and phones joined to one garden
-const MAX_ALL = MANY ? 2000 : Infinity;                                         // everyone
-const MAX_A_SECOND = MANY ? 400 : Infinity;                                     // messages from one of them; the rest are dropped
+// Strangers reach a public server, so it has limits; at home there are none. SG_LIMITS changes them (tests do).
+const LIMIT = { phones: Infinity, screens: Infinity, visitor: Infinity, arrivals: Infinity, all: Infinity, messages: Infinity, bytes: Infinity,
+  queued: Infinity, message: 256 * 1024, hello: 0,
+  ...(MANY && {
+    phones: 30,            // playing in one garden: the fullest room the picture is made for (test/limits.test.mjs)
+    screens: 6,            // showing one garden
+    visitor: 150,          // connected from one address; a whole party shares one
+    arrivals: 240,         // connections a minute from one address, so codes can't be guessed by trying them all
+    all: 2000,             // connected in all
+    messages: 400,         // a second from one connection; the rest are dropped...
+    bytes: 64 * 1024,      // ...and so is anything past this much in a second
+    message: 4 * 1024,     // the largest message
+    queued: 512 * 1024,    // waiting for a connection that has stopped reading, before it is dropped
+    hello: 10000,          // ms for a phone to say who it is
+    ...JSON.parse(process.env.SG_LIMITS ?? '{}'),
+  }) };
 
 function lanAddress() {
   if (process.env.HOST) return process.env.HOST;
@@ -57,8 +68,8 @@ function joinUrl(code, req) {
 
 // A garden's code. No vowels, so it never spells anything, and nothing that looks like something else.
 const LETTERS = 'bcdfghjkmnpqrstvwxz';
-const CODE = new RegExp(`^[${LETTERS}]{5}$`);
-const newCode = () => Array.from({ length: 5 }, () => LETTERS[randomInt(LETTERS.length)]).join('');
+const CODE = new RegExp(`^[${LETTERS}]{6}$`);
+const newCode = () => Array.from({ length: 6 }, () => LETTERS[randomInt(LETTERS.length)]).join('');
 const codeIn = url => { const g = url.searchParams.get('g') ?? ''; return CODE.test(g) ? g : null; };
 
 // ---- static files ---------------------------------------------------------------
@@ -161,7 +172,13 @@ function gardenFor(code) {
 }
 const closeIfEmpty = g => { if (!g.sockets && !g.players.size && gardens.get(g.code) === g) gardens.delete(g.code); };
 const pub = p => ({ id: p.id, name: p.name, color: p.color, colorName: `p${p.index + 1}`, index: p.index });
-const send = (ws, m) => { if (ws?.readyState === 1) ws.send(JSON.stringify(m)); };
+const send = (ws, m) => {
+  if (ws?.readyState !== 1) return;
+  if (ws.bufferedAmount > LIMIT.queued) return ws.terminate();   // it stopped reading, and would fill the memory
+  ws.send(JSON.stringify(m));
+};
+// Phones are known to screens, and to each other's screens, by this: the id a phone sends is what proves it is that phone.
+const publicId = id => `p-${createHash('sha256').update(id).digest('base64url').slice(0, 16)}`;
 const toScreens = (g, m) => { for (const s of g.screens) send(s, m); };
 const cleanName = (s, fallback) => (typeof s === 'string' ? s : '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 16) || fallback;
 const FLOWERS = ['Fern', 'Moss', 'Iris', 'Sage', 'Clover', 'Poppy', 'Ivy', 'Lotus', 'Thistle', 'Willow', 'Basil', 'Daisy', 'Juniper', 'Lily', 'Reed', 'Tansy'];
@@ -178,11 +195,11 @@ function freeIndex(g) {
  * a message that makes fn throw is logged: like handle() above, one must never end the session.
  */
 function onMessages(ws, fn) {
-  let second = 0, count = 0;
+  let second = 0, count = 0, bytes = 0;
   ws.on('message', raw => {
     const now = Math.floor(Date.now() / 1000);
-    if (now !== second) { second = now; count = 0; }
-    if (++count > MAX_A_SECOND) return;
+    if (now !== second) { second = now; count = bytes = 0; }
+    if (++count > LIMIT.messages || (bytes += raw.length) > LIMIT.bytes) return;
     let m; try { m = JSON.parse(raw); } catch { return; }
     if (!m || typeof m !== 'object') return;
     try { fn(m); } catch (err) { console.error('message failed:', err); }
@@ -215,8 +232,26 @@ function speaks(g, ws, d) {
   return true;
 }
 
-const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 16 * 1024 });
+const wss = new WebSocketServer({ server, path: '/ws', maxPayload: LIMIT.message });
+// Who is connecting, by address: how many are connected, and how many came this minute.
+const visitors = new Map();
+/** Count this connection in, or say no. The host's front door tells us the address (x-real-ip). */
+function admit(ws, req) {
+  if (!MANY) return true;
+  const ip = req.headers['x-real-ip'] ?? req.socket.remoteAddress ?? '';
+  const who = ip.includes(':') && !ip.includes('.') ? ip.split(':').slice(0, 4).join(':') : ip;   // one home has a whole block of IPv6 addresses
+  const minute = Math.floor(Date.now() / 60000);
+  let v = visitors.get(who);
+  if (!v) visitors.set(who, v = { here: 0, minute, came: 0 });
+  if (v.minute !== minute) { v.minute = minute; v.came = 0; }
+  if (++v.came > LIMIT.arrivals || v.here >= LIMIT.visitor || wss.clients.size > LIMIT.all) return false;
+  v.here++;
+  ws.on('close', () => { v.here--; });
+  return true;
+}
+
 const heartbeat = setInterval(() => {
+  for (const [who, v] of visitors) if (!v.here && v.minute !== Math.floor(Date.now() / 60000)) visitors.delete(who);
   for (const ws of wss.clients) {
     if (ws.missed >= 2) { ws.terminate(); continue; }   // its 'close' handler does the rest
     ws.missed++;
@@ -232,13 +267,14 @@ wss.on('connection', (ws, req) => {
   // A broken or oversized frame. ws closes the socket itself; unhandled, this would end the process.
   ws.on('error', err => console.error('socket error:', err.message));
   const url = new URL(req.url, 'http://x');
+  const isScreen = url.searchParams.get('role') === 'screen';
   const code = MANY ? codeIn(url) : '';
   if (code == null) return ws.close(4004, 'which garden?');
-  if (wss.clients.size > MAX_ALL || gardens.get(code)?.sockets >= MAX_SOCKETS) return ws.close(1013, 'busy');   // the pages try again
+  if (!admit(ws, req) || (isScreen && gardens.get(code)?.screens.size >= LIMIT.screens)) return ws.close(1013, 'busy');   // the pages try again
   const g = gardenFor(code), { screens, players } = g;
   g.sockets++;
   ws.on('close', () => { g.sockets--; closeIfEmpty(g); });
-  if (url.searchParams.get('role') === 'screen') {
+  if (isScreen) {
     screens.add(ws);
     ws.unheard = 0;
     if (!g.voice) pickVoice(g);
@@ -255,12 +291,13 @@ wss.on('connection', (ws, req) => {
 
   // a phone: waits for its hello ({ id, name }) before joining
   let me = null;
+  if (LIMIT.hello) { const late = setTimeout(() => { if (!me) ws.close(1013, 'no hello'); }, LIMIT.hello); ws.on('close', () => clearTimeout(late)); }
   onMessages(ws, m => {
     // SG_DEBUG=1 logs each phone's clock pings: server time minus phone time, plus the one-way trip
     if (m.t === 'ping') { if (process.env.SG_DEBUG) console.log(`ping ${me?.name} server-minus-phone=${Date.now() - m.c} ms`); return send(ws, { t: 'pong', c: m.c, s: Date.now() }); }
     if (m.t === 'hello') {
       if (me) return send(ws, { t: 'you', player: pub(me) });   // one player per socket
-      const id = /^[a-z0-9-]{6,40}$/i.test(typeof m.id === 'string' ? m.id : '') ? m.id : `p-${Math.random().toString(36).slice(2, 10)}`;
+      const id = publicId(/^[a-z0-9-]{6,40}$/i.test(typeof m.id === 'string' ? m.id : '') ? m.id : randomUUID());
       const known = players.get(id);
       // A page numbers its sockets. If this one's hello was held up and the page has since moved
       // on to a later socket, that later one is the phone.
@@ -275,7 +312,7 @@ wss.on('connection', (ws, req) => {
         const name = cleanName(m.name, me.name);
         if (name !== me.name) { me.name = name; toScreens(g, { t: 'rename', player: pub(me) }); }
       } else {
-        if (players.size >= MAX_PHONES) return ws.close(4001, 'full');
+        if (players.size >= LIMIT.phones) return ws.close(4001, 'full');
         const index = freeIndex(g);
         me = { id, index, color: PALETTE[index % PALETTE.length], name: cleanName(m.name, FLOWERS[index % FLOWERS.length]), ws };
         players.set(id, me);
