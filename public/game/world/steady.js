@@ -23,7 +23,7 @@ export function createSteady() {
     if (watched < (down ? GLANCE : LOOK)) return scale;
     const each = watched / count, slow = each > SLOW * (quiet ? 2 : 1);
     since = null;
-    if (up) {
+    if (up && !quiet) {                  // one made while quiet is judged when it matters, at full pace
       up = false;
       if (slow) { scale *= STEP; larger = Math.min(LONGEST, larger * 3); fine = 0; return scale; }      // too much after all
     }
