@@ -284,15 +284,16 @@ test('phones follow the screen that is making the sound, and never two at once',
   const { s1, s2, phone, done } = await twoScreensAndAPhone('phone-hhhh8');
   const heard = [];
   phone.on('message', raw => { const m = JSON.parse(raw); if (m.t === 'msg') heard.push(m.d.from); });
+  const hears = async () => { await sleep(100); return heard.splice(0); };   // once everything sent has arrived
   const round = async (a, b) => { s1.send2(beat(1, a)); await sleep(20); s2.send2(beat(2, b)); await sleep(20); };
   for (let i = 0; i < 6; i++) await round(false, false);
-  assert.deepEqual(heard.splice(0), [1, 1, 1, 1, 1, 1], 'both silent: the first');
+  assert.deepEqual(await hears(), [1, 1, 1, 1, 1, 1], 'both silent: the first');
   await round(false, true);
-  heard.length = 0;
+  await hears();
   for (let i = 0; i < 6; i++) await round(false, true);
-  assert.deepEqual(heard.splice(0), [2, 2, 2, 2, 2, 2], 'only the second sounds: the second');
+  assert.deepEqual(await hears(), [2, 2, 2, 2, 2, 2], 'only the second sounds: the second');
   for (let i = 0; i < 6; i++) await round(true, true);
-  assert.deepEqual(heard.splice(0), [2, 2, 2, 2, 2, 2], 'both sound: no change');
+  assert.deepEqual(await hears(), [2, 2, 2, 2, 2, 2], 'both sound: no change');
   s2.close();
   await s2.closed;
   await sleep(30);
