@@ -81,7 +81,7 @@ server.js              static files + one WebSocket hub, QR code at /qr.svg
 public/screen.html     the big screen: hosts the game in a frame, shows the QR
 public/play.html       the phone: hosts the controller in a frame, joins the hub
 public/clock.js        syncs each page's clock with the server's (for beat timing)
-public/game/           the game itself (visuals rebuilt since from the original, see below)
+public/game/           the game itself (from vibenight, with the visuals rebuilt; see below)
 public/vendor/three/   three.js, which draws the 3D picture, with its licence
 public/sdk/            the vibenight SDK files the game and controller import
 test/                  unit tests (npm test)
