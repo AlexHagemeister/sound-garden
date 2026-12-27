@@ -193,9 +193,10 @@ console.log('phone0 chord bar:', chord);
   // while a finger paints, an older loop that arrives from the screen changes nothing, the hint included
   const spare = await pf.locator('.cell[data-s="1"][data-d="5"]').boundingBox(), at = [spare.x + spare.width / 2, spare.y + spare.height / 2];
   await ph.mouse.move(...at); await ph.mouse.down();
+  await pf.evaluate(() => { const txt = document.querySelector('#tip .txt'); window.__hints = []; new MutationObserver(() => window.__hints.push(txt.textContent)).observe(txt, { childList: true, characterData: true, subtree: true }); });
   await ph.evaluate(() => document.getElementById('pad').contentWindow.postMessage({ vnc: 1, t: 'msg', d: { k: 'pat', p: [1, ...new Array(15).fill(0)] } }, location.origin));
   await ph.waitForTimeout(100);
-  if (await hint() !== hints[1]) errs.push('the hint goes back and forth while a finger paints');
+  if ((await pf.evaluate(() => window.__hints)).length) errs.push('the hint goes back and forth while a finger paints');
   await ph.mouse.up(); await ph.mouse.down(); await ph.mouse.up();
   await ph.waitForTimeout(700);
   await pf.click('.modes button:has-text("Fill")');
