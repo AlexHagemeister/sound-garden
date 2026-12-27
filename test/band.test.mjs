@@ -21,6 +21,7 @@ function fakeEngine() {
     ac: { currentTime: 0 },
     strips: { bed: {} },
     padVoice: voice('padVoice'),
+    richPad: voice('padVoice'),
     choirVoice: (m, h, at) => { calls.push({ fn: 'choirVoice', m: [m, h], at }); return { setNotes(n, t) { calls.push({ fn: 'choirVoice.setNotes', m: n, at: t }); }, setVowel() {}, release() {} }; },
   };
   for (const fn of ['bell', 'pluck', 'bass', 'lead', 'drone', 'drum']) engine[fn] = (m, at, o) => calls.push({ fn, m, at, kit: o?.kit });
