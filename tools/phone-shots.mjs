@@ -18,7 +18,7 @@ async function open([w, h, top, bottom, side = 0], hold) {
   for (const ev of ['pageerror', 'console']) page.on(ev, m => { const t = m.message ?? (m.type() === 'error' ? m.text() : ''); if (t && !say.has(t)) { say.add(t); console.log(t); } });
   if (hold) await page.routeWebSocket(/role=phone/, () => {});
   // headless Chrome has no notch: pretend one
-  await page.addInitScript(([t, b, s]) => { if (parent === window) addEventListener('DOMContentLoaded', () => document.documentElement.style.cssText += `;--t:${t}px;--b:${b}px;--l:${s}px;--r:${s}px`); }, [top, bottom, side]);
+  await page.addInitScript(([t, b, s]) => { if (parent === window) addEventListener('DOMContentLoaded', () => document.documentElement.style.cssText += `;--t:${t}px;--b:${b}px;--in-l:${s}px;--in-r:${s}px`); }, [top, bottom, side]);
   if (w > h) await page.addInitScript(() => localStorage.setItem('sg-name', 'Bartholomew WWWW'));     // the longest name, where there is least room
   await page.goto(`${srv.url}/play`);
   return page;
