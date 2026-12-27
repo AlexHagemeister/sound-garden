@@ -25,8 +25,8 @@ export function startDemo({ band, garden, vn }) {
     if (s === last) return;
     last = s;
     const t = s % 16;
-    // bass on the beat, mostly roots
-    if (t % 8 === 0 || t === 14) band.tap(id('bass'), 'bass', t === 14 ? 2 : (s % 64 < 32 ? 0 : 1));
+    // bass syncopates in sixteenths, mostly roots
+    if ([0, 3, 6, 10, 11, 14].includes(t)) band.tap(id('bass'), 'bass', t === 14 ? 2 : t === 11 ? 4 : 0);
     // bells wander
     if (s % 3 === 0 && Math.random() < 0.8) {
       walk = Math.max(0, Math.min(11, walk + [-2, -1, 1, 2][Math.floor(Math.random() * 4)]));

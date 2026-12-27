@@ -110,7 +110,7 @@ export function scaleNote(chord, base, i) {
 /** Bass pad i: safe-scale notes starting on the chord root, so pad 0 is always the root. */
 export function bassNote(chord, i) {
   const root = 36 + chord.root;                           // C2..B2
-  const r = root > 43 ? root - 12 : root;                 // keep it low: G#1..G2
+  const r = root > 39 ? root - 12 : root;                 // keep it low: E1..D#2, 41 to 78 Hz
   return notesIn(chord.scale, r, r + 36)[i] ?? r;
 }
 

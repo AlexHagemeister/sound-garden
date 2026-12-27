@@ -21,7 +21,7 @@ const SEQ_DIV = 2;              // grid steps (sixteenths) per pattern step
 const MAX_PER_STEP = 3;         // notes one player can start on one step, tapped or sequenced
 const bitCount = b => { let c = 0; for (; b; b &= b - 1) c++; return c; };
 const RANGES = {                // MIDI range per instrument, for pitch → plant height
-  bells: [64, 100], pluck: [55, 88], bass: [32, 60], pads: [50, 76], choir: [55, 84], arp: [48, 88],
+  bells: [64, 100], pluck: [55, 88], bass: [28, 58], pads: [50, 76], choir: [55, 84], arp: [48, 88],
 };
 
 // song: the conductor (song.js) that says which chord, key and tempo each step has. The
@@ -211,7 +211,8 @@ export function createBand({ engine, clock, rng = Math.random, song = createCond
       const old = bed;
       bed = engine.padVoice(voicing(chord, 60, 4), at, { dest: engine.strips.bed, bright: 0.32, level: 0.85, attack: n === 0 ? 2.4 : 1.4, pan: 0 });
       old?.release(at + 0.2, 0.9);
-      engine.drone(bassNote(chord, 0), at, STEPS_PER_CHORD * sixteenth());
+      const root = bassNote(chord, 0);
+      engine.drone(root < 32 ? root + 12 : root, at, STEPS_PER_CHORD * sixteenth());   // the hum sits a little above the lowest bass
     }
     // held pads and choir follow the chord
     for (const pl of players.values()) {
@@ -305,7 +306,7 @@ export function createBand({ engine, clock, rng = Math.random, song = createCond
     pl.inst = inst;
   }
 
-  /** A grid pad tap: quantised to the next sixteenth (eighth for bass). */
+  /** A grid pad tap: quantised to the next sixteenth. */
   function tap(id, inst, pad) {
     const pl = players.get(id);
     const def = INST[inst];
@@ -314,7 +315,7 @@ export function createBand({ engine, clock, rng = Math.random, song = createCond
     const now = clock.now();
     if (running) tempoUpTo(now);
     lastPlayerNote = now;
-    let n = gridStep(now + 0.03, inst === 'bass' ? 2 : 1);
+    let n = gridStep(now + 0.03);
     // no machine-gunning: the same pad once per step, at most three notes per step
     const key = `${inst}:${pad}`;
     if (pl.lastNote.get(key) === n) return;

@@ -27,7 +27,7 @@ test('bass pad 0 is the chord root, low, and every bass pad is in the scale', ()
   for (const c of CHORDS) {
     const root = bassNote(c, 0);
     assert.equal(pc(root), c.root, c.name);
-    assert.ok(root >= 32 && root <= 43, `${c.name}: root ${root} out of the low range`);
+    assert.ok(root >= 28 && root <= 39, `${c.name}: root ${root} out of the low range`);
     for (let i = 0; i < 8; i++) assert.ok(c.scale.includes(pc(bassNote(c, i))), `${c.name} bass pad ${i}`);
   }
 });

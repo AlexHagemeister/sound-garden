@@ -21,8 +21,8 @@ The garden is a real-time 3D scene, and the phone is a window onto the same mead
 main on 2026-12-25 at Alex's word). **Read `docs/art-direction.md` before changing how anything looks,** and again
 after a compaction. It holds the look and Alex's words. The fixed limits:
 
-- The sounds and the music scheme stay as they are (`audio.js`, `band.js`, `music.js`, `song.js`), unless
-  timing needs a change; then the PR says why.
+- The sounds are being polished with Alex, one at a time, by his ear (since 2026-12-26; the bass came first). Change the ones
+  he names, measure with `npm run mix`, and let him listen before it merges. The music scheme (`music.js`, `song.js`) stays as it is.
 - Music timing holds under full visual load. `band.tick()` shares the drawing thread and has about 0.2 s of
   lookahead, so one long frame makes notes late and an agent can't hear it. Build every geometry, texture and
   shader at load; a note may only write numbers into buffers that already exist. Measure with a full `?demo` room.
@@ -115,7 +115,7 @@ first two on every PR and every push to main.
   progression and tempo change, and each key change is led into by its V7sus4; a drum pattern plays on the
   grid's eighth notes, starts over with each chord, follows tempo changes, keeps the three-a-step cap, rests
   for a new song's first bars and comes back on beat 1, with the noise peaking exactly on the change, and ends when its player leaves; a tap lands on the
-  first sixteenth at least 30 ms ahead (eighths for bass); the per-step note caps; clock sync picks the
+  first sixteenth at least 30 ms ahead; the per-step note caps; clock sync picks the
   fastest round trip; the server answers bad URLs with 400 and stays up, refuses paths outside public/,
   keeps a phone's slot through the leave grace, lets the newest socket win (old one closed with 4000),
   keeps renames, keeps two gardens on a public server from ever hearing each other, sends files whole and never stale, survives any message or header, drops dead connections, and gives phones the beats of a screen that's
@@ -129,6 +129,10 @@ first two on every PR and every push to main.
   `CROWD=20` adds twenty players tapping fast (2026-12-24: 60 a second, least in hand 28 ms, nothing late; twelve of them for ten minutes, the same).
   On 2026-12-24, 1920x1080, Apple M1 Pro: 60 a second, least time in hand 76 ms, 8 to 9 ms a frame drawn
   flat out. Go by that last one: the card slows its clock when it can, so its time over a single frame reads up to 16 ms.
+- **Measurement, `npm run mix`**: renders a pretend room through the real band and synths without speakers, and prints loudness,
+  peak and the level in each frequency range, for the mix and each instrument alone (`SOLO=mix,-bass` leaves one out).
+  `OUT=<folder>` saves WAVs, `URL=` measures another running version, and the top of the file lists the rest. Run it before and
+  after touching `audio.js`. It says what is loud, never what is good: that is Alex's ear.
 - **Looking, `node tools/shots.mjs`**: takes pictures of the screen at given moments, or close up on one kind of plant.
   `node tools/phone-shots.mjs <folder> [name]` does the same for the phone, with a pretend notch and no big screen running.
 
@@ -184,6 +188,7 @@ tools/test-server.mjs  starts server.js on a spare port, for tests and tools
 tools/e2e.mjs        headless smoke test
 tools/beat-timing.mjs  phone beat dots vs the sound, in ms (SKEW= and JITTER= for hard cases)
 tools/frame-timing.mjs frame times and whether sounds are scheduled in time, under a full room
+tools/mix.mjs        how loud each instrument is, and where, from a rendered room
 tools/shots.mjs      pictures of the big screen, for judging how it looks
 tools/phone-shots.mjs  the same for the phone: every instrument and mode, touched, joining, resting, on its side
 ```

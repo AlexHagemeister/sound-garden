@@ -4,7 +4,8 @@
 //                               ├─► reverb send ─► convolver ───────┤
 //                               └─► delay send ─► ping-pong delay ──┤ (and a little into the reverb)
 //   pads, choir, bed ─► pad bus ─► chorus ─► sidechain duck (on kicks) ─► dry
-//   mix ─► high-pass ─► tanh saturation ─► compressor ─► limiter ─► master fade ─► speakers
+//   bass: mids ─► dry; sub ─► dips on kicks ─► its own compressor ─► limiter, so it stays clean and pumps nothing
+//   mix ─► high-pass ─► air ─► tanh saturation ─► compressor ─► limiter ─► master fade ─► speakers
 //
 // Every play function takes an AudioContext time, so the band can schedule
 // ahead and the whole thing can be rendered in an OfflineAudioContext to test.
@@ -53,7 +54,9 @@ export function createEngine(ac, { bpm = 90 } = {}) {
   const satOut = gain(0.95);
   const rumble = filter('highpass', 30, 0.6);
   const mix = gain(1);
-  mix.connect(rumble).connect(satIn).connect(shaper).connect(satOut).connect(comp).connect(limiter).connect(master).connect(ac.destination);
+  const air = filter('highshelf', 5500);           // a little sparkle on the hats, bells and plucks
+  air.gain.value = 3;
+  mix.connect(rumble).connect(air).connect(satIn).connect(shaper).connect(satOut).connect(comp).connect(limiter).connect(master).connect(ac.destination);
   const analyser = ac.createAnalyser();
   analyser.fftSize = 2048;
   master.connect(analyser);
@@ -63,7 +66,7 @@ export function createEngine(ac, { bpm = 90 } = {}) {
 
   // reverb: a generated stereo impulse, darkening as it decays
   const revIn = gain(1);
-  const revHp = filter('highpass', 200, 0.5);
+  const revHp = filter('highpass', 280, 0.5);
   const conv = ac.createConvolver();
   conv.buffer = makeImpulse(ac, 4.6);
   const revOut = gain(0.85);
@@ -109,6 +112,16 @@ export function createEngine(ac, { bpm = 90 } = {}) {
   const duck = gain(1);
   chorusOut.connect(duck).connect(dry);
 
+  // The bass's sub goes round the saturation and the compressor: through them it would dirty and pump
+  // everything else. Its own compressor keeps several basses from piling up, and holds it back the same 6 ms the
+  // main one does, so the two halves of the bass stay together. The kick dips it a little.
+  const subDuck = gain(1);
+  const subComp = ac.createDynamicsCompressor();
+  subComp.threshold.value = -14; subComp.knee.value = 6; subComp.ratio.value = 12;
+  subComp.attack.value = 0.006; subComp.release.value = 0.15;
+  subDuck.connect(subComp).connect(gain(0.5)).connect(limiter);
+  const drive = tanhCurve(2.6);                    // what gives the bass's mids their growl
+
   // ---- instrument strips --------------------------------------------------------
   function strip(level, rev, dly, bus = dry) {
     const g = gain(level);
@@ -121,7 +134,8 @@ export function createEngine(ac, { bpm = 90 } = {}) {
     bells: strip(0.9, 0.42, 0.3),
     pluck: strip(1.35, 0.28, 0.36),
     arp: strip(1.3, 0.26, 0.4),
-    bass: strip(0.78, 0.03, 0),
+    bass: strip(0.95, 0.05, 0),
+    bassSub: strip(0.76, 0, 0, subDuck),
     drums: strip(0.85, 0.07, 0.03),
     drumsWet: strip(0.8, 0.26, 0.07),
     pads: strip(0.85, 0.5, 0.1, padIn),
@@ -243,37 +257,59 @@ export function createEngine(ac, { bpm = 90 } = {}) {
     run([amp, p, a, b, lp], [a, b], t, end);
   }
 
-  // Bass: sine sub + filtered saw, one note at a time per owner.
+  // Bass: a clean sine for the weight, and driven saws above it for the note you can hear on any speaker.
+  // One note at a time per owner.
   const lastBass = new Map();
+  const hum = gain(1);
+  hum.connect(S.bed);
   function bass(midi, t, { vel = 1, len = beat * 0.95, owner = 'house' } = {}) {
     if (full()) return;
     const prev = lastBass.get(owner);
-    if (prev && prev.end > t) releaseAt(prev.amp.gain, t, 0.012);
+    if (prev && prev.end > t) for (const a of prev.amps) releaseAt(a.gain, t, 0.008);
     const f = mtof(midi);
     const end = t + len + 0.5;
-    const amp = gain(0);
-    amp.connect(S.bass);
-    const sub = osc('sine', f);
-    const subG = gain(0.85);
-    sub.connect(subG).connect(amp);
-    const saw = osc('sawtooth', f, 5);
-    const lp = filter('lowpass', 800, 6);
-    lp.frequency.setValueAtTime(Math.min(4000, f * 9 + 300), t);
-    lp.frequency.setTargetAtTime(f * 2.4, t, 0.1);
-    const sawG = gain(0.32);
-    saw.connect(lp).connect(sawG).connect(amp);
-    amp.gain.setValueAtTime(0, t);
-    amp.gain.linearRampToValueAtTime(0.3 * vel, t + 0.006);
-    amp.gain.setTargetAtTime(0.2 * vel, t + 0.006, 0.18);
-    amp.gain.setTargetAtTime(0, t + len, 0.07);
-    run([amp, sub, subG, saw, lp, sawG], [sub, saw], t, end);
-    lastBass.set(owner, { amp, end: t + len + 0.3 });
+    // the sub: a quick fall in pitch at the start gives it a thump
+    // High notes get theirs an octave down, so every pad has weight under it.
+    const fSub = f > 82 ? f / 2 : f;
+    const sub = osc('sine', fSub);
+    sub.frequency.setValueAtTime(fSub * 1.9, t);
+    sub.frequency.setTargetAtTime(fSub, t, 0.012);
+    const low = gain(0);
+    sub.connect(low).connect(S.bassSub);
+    // the mids: two saws and a square an octave up, a filter that snaps shut, then drive. The high-pass leaves the low end to the sub
+    const s1 = osc('sawtooth', f, -5);
+    const s2 = osc('sawtooth', f, 6);
+    const oct = osc('square', f * 2, 2);
+    const octG = gain(0.35);
+    const lp = filter('lowpass', 800, 2.5);
+    lp.frequency.setValueAtTime(Math.min(6000, f * 24 + 900), t);
+    lp.frequency.setTargetAtTime(f * 6 + 250, t, 0.085);
+    const sh = ac.createWaveShaper();
+    sh.curve = drive;
+    const hp = filter('highpass', 125, 0.7);
+    const mid = gain(0);
+    s1.connect(lp); s2.connect(lp); oct.connect(octG).connect(lp);
+    lp.connect(gain(0.7)).connect(sh).connect(hp).connect(mid).connect(S.bass);
+    for (const [g, peak, hold, tau] of [[low.gain, 0.5, 0.36, 0.16], [mid.gain, 0.3, 0.15, 0.12]]) {
+      g.setValueAtTime(0, t);
+      g.linearRampToValueAtTime(peak * vel, t + 0.005);
+      g.setTargetAtTime(hold * vel, t + 0.005, tau);
+      g.setTargetAtTime(0, t + len, 0.06);
+    }
+    run([sub, low, s1, s2, oct, octG, lp, sh, hp, mid], [sub, s1, s2, oct], t, end);
+    lastBass.set(owner, { amps: [low, mid], end: t + len + 0.3 });
+    // the bed hums the same root, and two sines that close beat against each other: it steps back while the bass plays
+    hum.gain.cancelScheduledValues(t);
+    hum.gain.setTargetAtTime(0.12, t, 0.03);
+    hum.gain.setTargetAtTime(1, t + len + 0.2, 0.5);
   }
 
   // ---- drums -------------------------------------------------------------------------
   function duckAt(t, depth = 0.38) {
     duck.gain.setTargetAtTime(depth, t, 0.004);
     duck.gain.setTargetAtTime(1, t + 0.05, 0.13);
+    subDuck.gain.setTargetAtTime(0.45, t, 0.004);
+    subDuck.gain.setTargetAtTime(1, t + 0.06, 0.06);
   }
 
   function noiseHit(t, dest, { type = 'highpass', freq = 6000, q = 0.7, peak = 0.3, attack = 0.001, tau = 0.03, pan = 0, dur = null }) {
@@ -471,7 +507,7 @@ export function createEngine(ac, { bpm = 90 } = {}) {
   function drone(midi, t, len) {
     const f = mtof(midi);
     const a = gain(0);
-    a.connect(S.bed);
+    a.connect(hum);
     const o1 = osc('sine', f);
     const o2 = osc('triangle', f * 2, 3);
     const g2 = gain(0.18);

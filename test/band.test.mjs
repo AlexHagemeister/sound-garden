@@ -57,13 +57,15 @@ test('a tap sounds on the first sixteenth at least 30 ms ahead', () => {
   }
 });
 
-test('bass snaps to eighths', () => {
+test('bass plays sixteenths: a tap lands on the first step at least 30 ms ahead', () => {
   for (const offset of [0, 0.05, 0.12, 0.2, 0.3]) {
     const { band, calls, set } = setup();
     set(11 * S + offset);
     band.tap('p1', 'bass', 0);
     const { at } = calls.find(c => c.fn === 'bass');
-    assert.equal(stepOf(at) % 2, 0, `offset ${offset}: step ${stepOf(at)} is not an eighth`);
+    const wait = at - (11 * S + offset);
+    assert.ok(Math.abs(at / S - stepOf(at)) < 1e-9, 'not on the grid');
+    assert.ok(wait >= 0.03 - 1e-9 && wait < 0.03 + S + 1e-9, `offset ${offset}: waited ${wait} s`);
   }
 });
 
@@ -172,13 +174,13 @@ test('through key, progression and tempo changes, every note is in key and on th
     melodic++;
   }
   assert.ok(melodic > 500, `only ${melodic} notes`);
-  // taps: on the grid, at least 30 ms ahead, and no more than one step (two for bass) late
+  // taps: on the grid, at least 30 ms ahead, and no more than one step late
   for (const { t, from, to } of taps) {
     for (const c of calls.slice(from, to)) {
       assert.ok(onGrid(c.at), `tap at ${t.toFixed(3)} s sounded off the grid at ${c.at}`);
       assert.ok(c.at >= t + 0.03 - 1e-9, `tap at ${t.toFixed(3)} s sounded under 30 ms later`);
       const wait = c.at - t;
-      assert.ok(wait < 0.03 + 2 * (60 / 80 / 4) + 1e-9, `tap at ${t.toFixed(3)} s waited ${wait} s`);
+      assert.ok(wait < 0.03 + 60 / 80 / 4 + 1e-9, `tap at ${t.toFixed(3)} s waited ${wait} s`);
     }
   }
   // beats: one per quarter at the tempo sounding, counting 0..3, never two at once
