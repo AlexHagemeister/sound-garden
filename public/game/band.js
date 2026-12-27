@@ -459,11 +459,11 @@ export function createBand({ engine, clock, rng = Math.random, song = createCond
     if (pl.held && pl.held.inst !== inst) letGo(pl, now);
     pl.inst = inst;
     let h = pl.held;
+    if (!h && inst === 'lead') return startLead(pl, now, x, y, { sound, all });
     if (!h) {
-      const n = gridStep(now + 0.03, inst === 'lead' ? 1 : 2);
+      const n = gridStep(now + 0.03, 2);
       h = pl.held = { inst, x, y, startStep: n, lastMove: now, arpIdx: 0, voice: null, notesKey: '' };
-      if (inst === 'lead') startLead(pl, n, all, (def.sounds.find(s => s.id === sound) ?? def.sounds[0]).id);
-      else if (inst !== 'arp') startVoice(pl, n);
+      if (inst !== 'arp') startVoice(pl, n);
       onVisual({ kind: 'hold', ph: 's', inst, pid: id, color: pl.color, x, y, at: stepTime(n) });
       return;
     }
@@ -482,30 +482,39 @@ export function createBand({ engine, clock, rng = Math.random, song = createCond
     onVisual({ kind: 'hold', ph: 'm', inst, pid: id, color: pl.color, x, y, at: Math.max(now, stepTime(h.startStep)) });
   }
 
-  // ---- the lead: one sustained note, which goes where the finger does, a sixteenth at a time
+  // ---- the lead: one sustained note, which goes where the finger does, on the sixteenths like everything else. A slide can cross
+  // several zones in one sixteenth. None is lost: those that find it taken fill in after it, on 32nds, and closer still if they
+  // fall behind the finger, so a quick slide is a run in time.
   const zoneAt = h => Math.min(INST.lead.zones - 1, Math.floor(h.y * INST.lead.zones));
-  function startLead(pl, n, all, sound) {
-    const h = pl.held, at = audioAt(stepTime(n));
-    h.all = all;
+  function startLead(pl, now, x, y, { sound, all }) {
+    const n = gridStep(now + 0.03), at = audioAt(stepTime(n));
+    // pos: the grid step its newest note is on; a run puts notes between the steps
+    const h = pl.held = { inst: 'lead', x, y, all, startStep: n, pos: n, lastMove: now, voice: null };
     h.zone = zoneAt(h);
-    if (at != null) h.voice = engine.sing(leadNote(n, h.zone, all), at, { sound, tone: h.x, pan: pl.pan, owner: pl.id });
-    leadThenChange(h, n);
+    const { sounds } = INST.lead, { id } = sounds.find(s => s.id === sound) ?? sounds[0];
+    if (at != null) h.voice = engine.sing(leadNote(n, h.zone, all), at, { sound: id, tone: x, pan: pl.pan, owner: pl.id });
+    leadThenChange(h);
+    onVisual({ kind: 'hold', ph: 's', inst: 'lead', pid: pl.id, color: pl.color, x, y, at: stepTime(n) });
   }
   function moveLead(pl, now) {
-    const h = pl.held, n = Math.max(h.startStep, gridStep(now + 0.03)), at = audioAt(stepTime(n)), zone = zoneAt(h);
-    if (at != null) h.voice?.setTone(h.x, audioAt(now + 0.02) ?? at);
+    const h = pl.held, zone = zoneAt(h), tone = audioAt(now + 0.02);
+    if (tone != null) h.voice?.setTone(h.x, tone);
     if (zone === h.zone) return;
     h.zone = zone;
-    const m = leadNote(n, zone, h.all);
+    const next = gridStep(now + 0.03), behind = h.pos - stepAt(now);
+    if (next > h.pos) h.pos = next;
+    else if (behind < 3.5) h.pos += behind < 1.5 ? 0.5 : behind < 2.5 ? 0.25 : 0.125;
+    // (further behind than that, it takes the last one's place)
+    const t = stepTime(h.pos), at = audioAt(t), m = leadNote(h.pos, zone, h.all);
     if (at != null) h.voice?.setNote(m, at);
-    leadThenChange(h, n);
-    if (h.shown === n || n === h.startStep) return;   // however fast the slide, one light a step
-    h.shown = n;
-    onVisual({ kind: 'note', inst: 'lead', pid: pl.id, color: pl.color, pitch: pitch01('lead', m), at: stepTime(n) });
+    leadThenChange(h);
+    if (h.shown === Math.floor(h.pos)) return;     // however fast the slide, one light a step
+    h.shown = Math.floor(h.pos);
+    onVisual({ kind: 'note', inst: 'lead', pid: pl.id, color: pl.color, pitch: pitch01('lead', m), at: t });
   }
-  /** The lead was just sent to its zone at step n: if a chord change after that is scheduled already, send it on from there. */
-  function leadThenChange(h, n) {
-    const change = Math.ceil((n + 1) / STEPS_PER_CHORD) * STEPS_PER_CHORD, at = change < nextStep ? audioAt(stepTime(change)) : null;
+  /** The lead was just sent somewhere: if the next chord change after that is scheduled already, send it on from there. */
+  function leadThenChange(h) {
+    const change = (Math.floor(h.pos / STEPS_PER_CHORD) + 1) * STEPS_PER_CHORD, at = change < nextStep ? audioAt(stepTime(change)) : null;
     if (at != null) h.voice?.setNote(leadNote(change, h.zone, h.all), at);
   }
 
@@ -535,7 +544,7 @@ export function createBand({ engine, clock, rng = Math.random, song = createCond
   function retune(pl, n, at) {
     const h = pl.held;
     if (!h?.voice) return;
-    if (h.inst === 'lead') { if (at != null) h.voice.setNote(leadNote(n, h.zone, h.all), at); return; }
+    if (h.inst === 'lead') { if (at != null && h.pos < n) h.voice.setNote(leadNote(n, h.zone, h.all), at); return; }
     const notes = heldNotes(h, song.chordAt(n));
     const key = notes.join(',');
     if (key === h.notesKey) return;
@@ -547,7 +556,7 @@ export function createBand({ engine, clock, rng = Math.random, song = createCond
     const h = pl.held;
     if (!h) return;
     pl.held = null;
-    if (h.voice) h.voice.release(clock.toAudio(Math.max(now, stepTime(h.startStep) + (h.inst === 'lead' ? 0.2 : 0.05))) ?? engine.ac.currentTime);
+    if (h.voice) h.voice.release(clock.toAudio(Math.max(now, stepTime(h.startStep) + (h.inst === 'lead' ? 0.2 : 0.05), h.inst === 'lead' ? stepTime(h.pos) + 0.06 : 0)) ?? engine.ac.currentTime);
     // never before its start, which was quantised into the future
     onVisual({ kind: 'hold', ph: 'e', inst: h.inst, pid: pl.id, color: pl.color, at: Math.max(now, stepTime(h.startStep)) });
   }

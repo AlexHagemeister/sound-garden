@@ -789,7 +789,9 @@ function buildXY(inst) {
     fx.move(e.pointerId, e.clientX, e.clientY, f.x);
     if (f !== newest()) return;
     const wait = 50 - (performance.now() - lastSend);
-    if (wait < 0 || f.zone !== was) send('m', f);  // a new note goes at once
+    // a new note goes at once, and so do any the finger was too quick to be seen on
+    if (zones) for (let z = was + Math.sign(f.zone - was); z !== f.zone && f.zone !== was; z += Math.sign(f.zone - was)) send('m', { x: f.x, y: (z + 0.5) / count });
+    if (wait < 0 || f.zone !== was) send('m', f);
     else late ??= setTimeout(() => { if (fingers.size) send('m', newest()); }, wait);   // and where a finger stops is never lost
   }, e => {
     const f = fingers.get(e.pointerId);

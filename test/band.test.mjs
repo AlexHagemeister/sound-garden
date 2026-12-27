@@ -663,18 +663,43 @@ test('each zone of the lead is a place on the chord\'s five-note scale, from the
   }
 });
 
-test('sliding to another zone moves the one voice there on the next sixteenth; moving within a zone moves nothing', () => {
+test('a drag at any pace plays every zone it crosses, in order and in time, even when the network delivers it in lumps', () => {
+  const z = INST.lead.zones, up = [...Array(z).keys()].map(k => scaleNote(chordAt(0), 57, k));
+  for (const [each, lump] of [[0.4, 1], [0.2, 1], [0.1, 1], [0.05, 1], [0.1, 2], [0.06, 3], [0.005, 1]]) {
+    const { band, calls, set } = setup();
+    let end = 1;
+    set(1); band.tick(); band.xy('p1', 'lead', 's', 0.5, zoneY(0));
+    for (let k = 1; k < z; k++) { set(end = 1 + each * Math.ceil(k / lump) * lump); band.xy('p1', 'lead', 'm', 0.5, zoneY(k)); }
+    // what is sounding, looked at every few milliseconds
+    const heard = [], what = `${each} s a zone, ${lump} at a time`;
+    for (let t = 1; t < 5; t += 0.004) { const m = sung(calls, t); if (m != null && m !== heard.at(-1)) heard.push(m); }
+    assert.deepEqual(heard, up, what);
+    const moves = calls.filter(c => c.fn === 'sing.setNote').map(c => c.at / S), fine = each > S ? 1 : 8;
+    for (const p of moves) assert.ok(Math.abs(p * fine - Math.round(p * fine)) < 1e-6, `${what}: a note at step ${p}`);
+    assert.ok(moves.at(-1) * S - end < 4 * S, `${what}: the last came ${moves.at(-1) * S - end} s after the finger`);
+  }
+});
+
+test('moving within a zone starts and moves nothing, and a flood of zones cannot fall behind: the last one sounds soon', () => {
   const { band, calls, set } = setup();
-  set(8 * S - 0.05);
+  set(1);
   band.xy('p1', 'lead', 's', 0.2, zoneY(2));
-  set(12 * S + 0.01);
+  set(1.3);
   band.xy('p1', 'lead', 'm', 0.9, zoneY(2) + 0.02);
   assert.equal(calls.filter(c => c.fn === 'sing.setNote').length, 0);
   assert.equal(calls.find(c => c.fn === 'sing').tone, 0.9);
+  for (let i = 0; i < 500; i++) band.xy('p1', 'lead', 'm', 0.9, zoneY(i % 9));
   band.xy('p1', 'lead', 'm', 0.9, zoneY(5));
-  assert.equal(calls.filter(c => c.fn === 'sing').length, 1);
-  assert.equal(sung(calls, 12.9 * S), scaleNote(chordAt(0), 57, 2));
-  assert.equal(sung(calls, 13 * S), scaleNote(chordAt(0), 57, 5));
+  assert.equal(calls.filter(c => c.fn === 'sing').length, 1, 'one voice');
+  assert.equal(sung(calls, 1.3 + 4.5 * S), scaleNote(chordAt(0), 57, 5));
+});
+
+test('a quick swipe that has already lifted still plays its last note', () => {
+  const { band, calls, set } = setup();
+  set(1); band.xy('p1', 'lead', 's', 0.5, zoneY(0));
+  set(1.3); for (const k of [1, 2, 3]) band.xy('p1', 'lead', 'm', 0.5, zoneY(k));
+  band.xy('p1', 'lead', 'e', 0, 0);
+  assert.ok(calls.find(c => c.fn === 'sing').end >= calls.filter(c => c.fn === 'sing.setNote').at(-1).at + 0.04);
 });
 
 test('however a slide falls round a chord change, the lead ends on the zone under the finger, in the new chord', () => {
@@ -761,7 +786,7 @@ test('with all notes no zone changes its note, or its name, until the next song'
       now = i * 0.05; set(now); band.tick();
       const k = i % z, had = calls.length;
       band.xy('p1', 'lead', 's', 0.5, (k + 0.5) / z, { all: true });
-      const c = calls.slice(had).find(c => c.fn === 'sing'), on = song.loopAt(Math.round(band.stepAt(c.at))).song;
+      const c = calls.slice(had).find(c => c.fn === 'sing'), on = song.loopAt(Math.floor(band.stepAt(c.at) + 1e-6)).song;
       band.xy('p1', 'lead', 'e', 0, 0);
       const key = `${on}:${k}`;
       assert.equal(c.m, zones.get(key) ?? c.m, `${progression}, song ${on}, zone ${k}`);

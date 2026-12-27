@@ -684,7 +684,7 @@ export function createEngine(ac, { bpm = 90 } = {}) {
     amp.gain.setValueAtTime(0, t);
     amp.gain.setTargetAtTime(L.level, t, L.attack);
     pulse?.(t);
-    let until = Infinity, goal = midi;
+    let until = Infinity, goal = midi, moves = [t];                     // moves: when it last went somewhere, or will
     const v = {
       /** Over by `at`, unless it is over sooner already. */
       end(at, tau) {
@@ -696,8 +696,11 @@ export function createEngine(ac, { bpm = 90 } = {}) {
       },
       release(at) { v.end(Math.max(at, 0), L.fade); },
       /** Go to another note at `at`, instead of anything planned from then on. */
-      setNote(m, at, glide = L.glide) {
-        const to = mtof(m);
+      setNote(m, at) {
+        // in a quick run it glides quicker, so that each note on the way is reached and heard
+        moves = moves.filter(x => x < at - 0.001).slice(-3);
+        const to = mtof(m), glide = Math.max(0.006, Math.min(L.glide, (at - (moves.at(-1) ?? t)) / 5));
+        moves.push(at);
         for (const [prm, times] of tuned) {
           prm.cancelScheduledValues(at);
           prm.setTargetAtTime(to * times, at, glide);

@@ -123,6 +123,21 @@ for (const [i, ph] of phones.entries()) {
   sung.push(await agree(7));
   await ph.mouse.up();
   sung.push(await agree(-1));
+  // an even drag from bottom to top: every zone is heard, in order; and a flick that jumps over zones still plays them
+  await frame.evaluate(() => { const e = window.__sg.engine, sing = e.sing, log = window.__sung = []; e.sing = (m, ...a) => { const v = sing(m, ...a), set = v.setNote; log.push(m); v.setNote = (m, ...b) => { if (m !== log.at(-1)) log.push(m); return set(m, ...b); }; return v; }; });
+  const runs = [];
+  for (const [steps, wait] of [[60, 16], [4, 16]]) {
+    await frame.evaluate(() => { window.__sung.length = 0; });
+    const [x, low] = await zone(0), [, high] = await zone(9);
+    await ph.mouse.move(x, low); await ph.mouse.down(); await ph.waitForTimeout(250);
+    for (let i = 1; i <= steps; i++) { await ph.mouse.move(x, low + (high - low) * i / steps); await ph.waitForTimeout(wait); }
+    await agree(9); await ph.mouse.up(); await agree(-1);
+    const notes = await frame.evaluate(() => [...window.__sung]);
+    runs.push([new Set(notes).size, notes.length]);
+  }
+  console.log('lead, dragged and flicked bottom to top: different notes, notes in all:', JSON.stringify(runs));
+  // (a chord changing on the way can add a note or two)
+  if (runs.some(([n]) => n < 10)) errs.push(`a drag on the lead skipped notes: ${JSON.stringify(runs)}`);
   // legato: a second finger takes the same note along, and lifting it lets the note back
   const cdp = await ph.context().newCDPSession(ph), at = async k => { const [x, y] = await zone(k); return { x, y, id: k }; };
   const touch = async (want, type, ...ks) => { await cdp.send('Input.dispatchTouchEvent', { type, touchPoints: await Promise.all(ks.map(at)) }); return (await agree(want))[1]; };
