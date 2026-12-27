@@ -65,6 +65,11 @@ for (const [i, ph] of phones.entries()) {
     await ph.mouse.move(x, y); await ph.mouse.down(); await ph.waitForTimeout(120); await ph.mouse.move(x + 20, y - 40); await ph.mouse.up();
   }
 }
+// everywhere a plant can stand is somewhere: one that isn't turns the whole sky black
+{
+  const nowhere = await frame.evaluate(async () => { const { place } = await import('/game/world/common.js'); return Array.from({ length: 126 }, (_, i) => i / 100).filter(z => { const p = place(0.3, z); return ![p.x, p.y, p.z].every(Number.isFinite) || p.z > 3; }); });
+  if (nowhere.length) errs.push(`plants have nowhere to stand at a depth of ${nowhere.join()}`);
+}
 // hold a bass pad: the note has to last as long as the finger, and go when it does
 {
   const ph = phones[0], pf = ph.frames().find(f => f.url().includes('controller.html'));

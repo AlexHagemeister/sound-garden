@@ -360,34 +360,60 @@ test('a held lily follows the finger and keeps its own size as it does', () => {
   }
 });
 
-test('in a full room each player\'s plants stand mostly together, not among someone else\'s', () => {
-  for (const seed of [1, 2, 3]) {
-    let plants = [];
-    const view = { burst() {}, seed() {}, blown() {}, draw(s) { plants = s.plants; } };
-    const garden = createGarden({ ctx: fakeCtx(), width: 1920, height: 1080, dpr: 1, canvas: fakeCanvas() }, { rng: seeded(seed), clearEvery: 0, view });
-    for (let i = 0; i < 7; i++) garden.addPlayer({ id: 'p' + i, name: 'P' + i, color: '#ff8899', index: i }, 'pluck');
-    let now = 0;
-    for (let n = 0; n < 700; n++) { garden.event({ kind: 'note', inst: 'pluck', pid: 'p' + n % 7, pitch: 0.5, at: now }); now += 0.1; garden.update(now, 0.1); }
-    garden.draw(now);
-    const mine = plants.filter(p => !p.ambient);
-    let own = 0;
-    for (const p of mine) {
-      let near = null, best = Infinity;
-      for (const q of mine) if (q !== p) { const d = ((q.x - p.x) * 5) ** 2 + ((q.z - p.z) * 1.6) ** 2; if (d < best) { best = d; near = q; } }
-      if (near?.pid === p.pid) own++;
+test('what each person plays grows all over the field, whatever they play and however many are here', () => {
+  for (const crowd of [1, 6]) for (const [inst, ev] of [['bells', { kind: 'note' }], ['bass', { kind: 'note' }], ['pads', { kind: 'hold' }], ['drums', { kind: 'drum', drum: 'lowtom' }]]) {
+    const { garden, run } = setup(0);
+    const ids = Array.from({ length: crowd }, (_, i) => `p${i + 1}`), stood = new Map(ids.map(id => [id, new Map()]));
+    ids.slice(1).forEach((id, i) => garden.addPlayer({ id, name: id, color: '#88aaff', index: i + 1 }, inst));
+    run(1);
+    for (let i = 0; i < 24; i++) {
+      for (const pid of ids) {
+        garden.event({ inst, pitch: 0.5, x: ev.kind === 'hold' ? 0.5 : undefined, y: 0.5, ...ev, ph: 's', pid, at: 0 });
+        if (ev.kind === 'hold') garden.event({ inst, ...ev, ph: 'e', pid, at: 0 });
+      }
+      run(2.7, 0.1);                         // long enough that the bass grows a new mushroom
+      for (const f of garden.feet) stood.get(f.pid)?.set(`${f.x} ${f.z}`, f);
     }
-    assert.ok(own / mine.length > 0.8, `${Math.round(100 * own / mine.length)}% of plants have their own player's plant nearest`);
+    for (const [id, feet] of stood) {
+      const all = [...feet.values()], across = [0, 1, 2, 3].map(q => all.filter(f => Math.floor(f.x * 4) === q).length), who = `${inst}, ${id} of ${crowd}`;
+      assert.ok(across.every(n => n >= 1), `${who}: from left to right ${across}`);
+      assert.ok(Math.max(...across) < all.length * 0.6, `${who}: most in one place, ${across}`);
+      assert.ok(Math.max(...all.map(f => f.z)) - Math.min(...all.map(f => f.z)) > 0.2, `${who}: all in one row`);
+    }
   }
 });
 
-test('two people whose places start on the same spot end up with places of their own', () => {
+test('now and then a flower comes up close, never more than a few at once, and none while the camera is lifted', () => {
+  const g = setup(0), { garden, run } = g, close = () => garden.feet.filter(f => f.pid && f.z > 0.87).length;
+  run(1);
+  let seen = 0, most = 0;
+  const play = () => { garden.event({ kind: 'note', pid: 'p1', inst: 'pluck', pitch: 0.1, at: 0 }); run(0.3); };
+  for (let i = 0; i < 200; i++) { play(); if (close()) seen++; most = Math.max(most, close()); }
+  assert.ok(seen > 40, `there was one ${seen} times of 200`);
+  assert.ok(most <= 3, `${most} at once`);
+  const at = g.now + 3;
+  garden.event({ kind: 'song', at, rest: 8 });
+  run(4);
+  while (g.now < at + 7) { play(); assert.equal(close(), 0); }
+});
+
+test('a flower up close is tall enough to be seen there, and a lily held high still has its bloom in the picture', () => {
   let plants = [];
   const view = { burst() {}, seed() {}, blown() {}, draw(s) { plants = s.plants; } };
   const garden = createGarden({ ctx: fakeCtx(), width: 1920, height: 1080, dpr: 1, canvas: fakeCanvas() }, { rng: seeded(), clearEvery: 0, view });
-  for (const id of ['a', 'b']) garden.addPlayer({ id, name: id, color: '#ff8899', index: 0 }, 'pluck');
-  let now = 0;
-  const middle = pid => { const xs = plants.filter(p => p.pid === pid).map(p => p.x); return xs.reduce((s, x) => s + x, 0) / xs.length; };
-  for (let n = 0; n < 400; n++) { garden.event({ kind: 'note', inst: 'pluck', pid: n % 2 ? 'a' : 'b', pitch: 0.5, at: now }); now += 0.2; garden.update(now, 0.2); }
-  garden.draw(now);
-  assert.ok(Math.abs(middle('a') - middle('b')) > 0.15, `their gardens are ${Math.abs(middle('a') - middle('b')).toFixed(2)} of the picture apart`);
+  garden.addPlayer({ id: 'p1', name: 'Ada', color: '#ff8899', index: 0 }, 'choir');
+  let now = 0, blooms = 0, lilies = 0;
+  const run = s => { for (const end = now + s; now < end;) { now += 0.05; garden.update(now, 0.05); } garden.draw(now); };
+  for (let i = 0; i < 150; i++) {
+    garden.event({ kind: 'note', pid: 'p1', inst: i % 2 ? 'bells' : 'pluck', pitch: 0, at: now });
+    garden.event({ kind: 'hold', pid: 'p1', inst: 'choir', ph: 's', x: 0.5, y: 0.5, at: now });
+    garden.event({ kind: 'hold', pid: 'p1', inst: 'choir', ph: 'm', x: 0.5, y: 1, at: now });
+    run(1);
+    for (const p of plants.filter(p => p.pid && p.z > 1)) {
+      if (p.type === 'lily') { lilies++; assert.ok(p.hT < 0.54, `a lily ${p.hT.toFixed(2)} tall, its bloom above the picture`); }
+      else { blooms++; assert.ok(p.h > 0.3, `a ${p.type} ${p.h.toFixed(2)} tall, below it`); }
+    }
+    garden.event({ kind: 'hold', pid: 'p1', inst: 'choir', ph: 'e', at: now });
+  }
+  assert.ok(blooms > 10 && lilies > 10, `${blooms} and ${lilies} seen up close`);
 });

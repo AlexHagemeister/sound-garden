@@ -378,7 +378,6 @@ export function createView(canvas, { quality = null, dim = 0.25, rng = Math.rand
     light.begin();
     plants.begin();
     // what is being played now goes first, so if there were ever too much to light, that isn't what is missed
-    for (const pl of s.players.values()) { place(pl.home, 0.45, at); light.pool(at.x, at.z, 2.4, col(pl.color), 0.035 + 0.05 * s.pulse); }
     for (const l of s.lights) {                       // a note just landed: a flare on the grass and a ring running out
       const w = standing(l.p), c = col(l.color), a = Math.max(0, 1 - l.t / LIGHT) ** 2 * l.a;
       light.pool(w.x, w.z, 1.25, c, 1.45 * a, 0, 0.16 * a);
