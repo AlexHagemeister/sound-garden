@@ -79,26 +79,28 @@ for (const [i, ph] of phones.entries()) {
   await ph.mouse.down();
   await ph.waitForTimeout(3500);                   // longer than the screen waits for a phone that has gone quiet
   const during = await held(), lit = await glow(), scale = await onScale();
+  // A screen with no graphics card can take a while to hear the phone, so wait for the pad that should sound; but less than the
+  // 1.9 s after which it would let go of a silent phone's note by itself, so a lift that never arrives still fails.
+  const soon = async want => { await ph.waitForTimeout(300); for (let t = 0; t < 12 && await held() !== want; t++) await ph.waitForTimeout(100); return held(); };
   await ph.mouse.up();
-  await ph.waitForTimeout(300);
-  const then = await held();
+  const then = await soon(null);
   console.log('bass held for 3.5 s: pad', during, 'and after letting go:', then, '· root pads lit:', lit);
   // two fingers: the newer pad takes over, and lifting it goes back to the one still held
   const cdp = await ph.context().newCDPSession(ph), spot = async i => { const b = await (await pf.$(`.pad[data-idx="${i}"]`)).boundingBox(); return { x: b.x + b.width / 2, y: b.y + b.height / 2, id: i }; };
-  const touch = async (type, ...pads) => { await cdp.send('Input.dispatchTouchEvent', { type, touchPoints: await Promise.all(pads.map(spot)) }); await ph.waitForTimeout(400); return held(); };
-  const two = [await touch('touchStart', 0), await touch('touchStart', 0, 5), await touch('touchEnd', 5), await touch('touchStart', 0, 3), await touch('touchEnd', 0), await touch('touchEnd', 3)];   // touchEnd names the finger that lifts
+  const touch = async (want, type, ...pads) => { await cdp.send('Input.dispatchTouchEvent', { type, touchPoints: await Promise.all(pads.map(spot)) }); return soon(want); };
+  const two = [await touch(0, 'touchStart', 0), await touch(5, 'touchStart', 0, 5), await touch(0, 'touchEnd', 5), await touch(3, 'touchStart', 0, 3), await touch(3, 'touchEnd', 0), await touch(null, 'touchEnd', 3)];   // touchEnd names the finger that lifts
   console.log('bass, two fingers:', JSON.stringify(two));
   if (two.join() !== '0,5,0,3,3,') errs.push(`two fingers on the bass sounded pads ${JSON.stringify(two)}, not 0, 5, back to 0, 3, still 3, none`);
   if (during !== 4 || then !== null) errs.push(`a held bass note: pad ${during} while held, ${then} after`);
   if (!lit || plain || !scale) errs.push(`the bass's scale: pads lit ${lit}, before switching ${plain}, the screen heard ${scale}`);
   // while one finger holds a note, another can still work the switch and pick an instrument
-  const press = async sel => { const b = await (await pf.$(sel)).boundingBox(); const at = { x: b.x + b.width / 2, y: b.y + b.height / 2, id: 9 }; await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [await spot(1), at] }); await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [at] }); await ph.waitForTimeout(300); };
-  await touch('touchStart', 1);
+  const press = async sel => { const b = await (await pf.$(sel)).boundingBox(); const at = { x: b.x + b.width / 2, y: b.y + b.height / 2, id: 9 }; await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [await spot(1), at] }); await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [at] }); };
+  await touch(1, 'touchStart', 1);
   await press('.modes button:has-text("Chord")');
-  const busy = [await pf.textContent('.modes .on'), await held()];
+  const busy = [await pf.textContent('.modes .on'), await soon(1)];
   await press('.inst[data-id="bells"]');
-  busy.push(await pf.evaluate(() => document.querySelector('.inst.on').dataset.id), await held());
-  await touch('touchEnd', 1);
+  busy.push(await pf.evaluate(() => document.querySelector('.inst.on').dataset.id), await soon(null));
+  await touch(null, 'touchEnd', 1);
   console.log('with a note held, a second finger:', JSON.stringify(busy));
   if (busy.join() !== 'Chord,1,bells,') errs.push(`a second finger while holding a bass note: ${JSON.stringify(busy)}`);
   await pf.click('.inst[data-id="bass"]');
