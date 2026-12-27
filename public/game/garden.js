@@ -2,7 +2,7 @@
 // grows its own plant in the player's colour; everything pulses on the beat.
 //
 //   bells → bellflowers · pluck → daisies · bass → mushrooms · pads → vines (grow while held)
-//   choir → lantern lilies that shed glowing seeds · arp → ferns, a leaflet per note
+//   choir, lead → lantern lilies that shed glowing seeds · arp → ferns, a leaflet per note
 //   drums → ripples, pollen bursts, puffballs, star flowers and grass tufts
 //
 // This file is what lives in the garden and when: what each note grows, how long it stays,
@@ -190,6 +190,10 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, wind = 1,
         lily.until = now + 2.6;
         grown = lily;
       } else if (ev.inst === 'arp') { arpNote(pl, ev, now); grown = pl?.fern; }
+      else if (ev.inst === 'lead' && pl) {       // its lily is already there, held: each new note throws light from it
+        grown = pl.lily ?? addPlant('lily', { ...s, pid: pl.id, pitch: ev.pitch, at: now });
+        burst(grown.x, grown.z, grown.color, 5);
+      }
       if (grown) light(grown, pl ? 1 : 0.55);
     } else if (ev.kind === 'drum') {
       notes += 0.5;
@@ -220,7 +224,7 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, wind = 1,
         pl.vine.tx = clamp(pl.home + (ev.x - 0.5) * 0.3, 0.03, 0.97);
         pl.vine.speed = 0.05 + ev.y * 0.07;
       } else if (ev.ph === 'e' && pl.vine) { finishVine(pl.vine, now); pl.vine = null; }
-    } else if (ev.inst === 'choir') {
+    } else if (ev.inst === 'choir' || ev.inst === 'lead') {
       if (ev.ph === 's') {
         if (pl.lily) pl.lily.held = false;
         const s = spot(pl.id);

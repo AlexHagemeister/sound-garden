@@ -70,3 +70,114 @@ test('a held bass can be told to forget its slide, and to stop, while the sound 
   v.release(0);
   assert.ok(oscs.slice(from).every(o => o.until < 1));
 });
+
+test('the lead has one voice for each player, and of two notes it is sent to at the same step the last said wins', () => {
+  const { ac, oscs } = fakeContext(), engine = createEngine(ac);
+  for (const sound of ['synth', 'glass', 'fuzz']) {
+    const from = oscs.length;
+    const v = engine.sing(60, 1, { owner: sound, sound });
+    const first = oscs.slice(from), tuned = first.find(o => near(o, 60, 1) || Math.abs(o.frequency.value - mtof(60)) < 0.01);
+    assert.ok(tuned, sound);
+    v.setNote(67, 3);
+    v.setNote(64, 3 - 0.0002);
+    assert.ok(near(tuned, 64, 4), sound);
+    v.release(5);
+    engine.sing(62, 4, { owner: sound, sound });
+    assert.ok(first.every(o => o.until > 4 && o.until < 5), `${sound}: the first voice gives way`);
+  }
+});
+
+test('a lead let go while the sound is held up does not throw', () => {
+  const { ac } = fakeContext(), engine = createEngine(ac);
+  const v = engine.sing(60, 0, { owner: 'p' });
+  v.setNote(62, 0); v.setTone(1, 0); v.release(0); v.release(0);
+});
+
+test('in a crowd each lead has fewer layers, so thirty of them do not cost thirty full ones', () => {
+  const { ac, oscs } = fakeContext(), engine = createEngine(ac), cost = [];
+  for (let i = 0; i < 30; i++) { const was = oscs.length; engine.sing(60, 1, { owner: i, sound: 'synth' }); cost.push(oscs.length - was); }
+  assert.ok(cost[29] < cost[0] / 2, `${cost[0]} oscillators alone, ${cost[29]} in a crowd`);
+});
+
+test('on Fuzz, left is a steady note and right is a strong vibrato; its drive stays put', () => {
+  const { ac } = fakeContext(), gains = [], made = ac.createGain;
+  ac.createGain = () => { const g = made(); gains.push(g.gain); return g; };
+  const engine = createEngine(ac), from = gains.length, v = engine.sing(60, 0, { sound: 'fuzz', tone: 0, owner: 'p' });
+  const at = t => gains.slice(from).map(g => g.goal(t));
+  const left = at(5);
+  v.setTone(1, 6);
+  const right = at(9), moved = right.map((g, i) => g - left[i]).filter(Boolean);
+  assert.equal(moved.length, 1, 'one thing moves');
+  assert.ok(moved[0] >= 50, `${moved[0]} cents`);
+});
+
+test('on Fuzz every note a player goes to starts afresh, but not one the chord moves; on Synth a slide has no attack', () => {
+  const struck = (sound, carried) => {
+    const { ac } = fakeContext(), gains = [], made = ac.createGain;
+    ac.createGain = () => { const g = made(); gains.push(g.gain); return g; };
+    const v = createEngine(ac).sing(60, 0, { sound, owner: 'p' });
+    v.setNote(64, 5, carried);
+    // silenced for a moment, then back as it was
+    return gains.some(g => g.goal(4.9) > 0 && g.goal(4.995) === 0 && g.goal(6) === g.goal(4.9));
+  };
+  assert.deepEqual([struck('fuzz', false), struck('fuzz', true), struck('synth', false)], [true, false, false]);
+});
+
+test('on Fuzz the vibrato comes in gradually on every note, dragged to or not, and a finger that moves meanwhile does not rush it', () => {
+  const { ac } = fakeContext(), gains = [], made = ac.createGain;
+  ac.createGain = () => { const g = made(); gains.push(g.gain); return g; };
+  const v = createEngine(ac).sing(60, 0, { sound: 'fuzz', tone: 1, owner: 'p' }), shake = gains.find(g => g.goal(2) >= 50);
+  assert.equal(shake.goal(0.1), 0, 'a first touch starts steady');
+  v.setNote(64, 5);
+  v.setTone(0.9, 4.9); v.setTone(1, 5.1);
+  assert.ok(shake.goal(4.8) >= 50);
+  assert.equal(shake.goal(5.2), 0, 'and so does the note dragged to');
+  assert.ok(shake.goal(5.4) >= 50, 'then it comes in');
+  v.setNote(62, 8, true);
+  assert.ok(shake.goal(8.1) >= 50, 'a chord that moves a held note leaves it be');
+  // a run: steady all the way, until it stops
+  for (let k = 0; k < 8; k++) { v.setNote(65 + k, 10 + k * 0.1); v.setTone(1, 10 + k * 0.1); }
+  for (let t = 10.02; t < 10.95; t += 0.05) assert.equal(shake.goal(t), 0, `at ${t}`);
+  assert.ok(shake.goal(11.1) >= 50);
+});
+
+test('the noise between songs is heard climbing before the change, and fades from it in one go', () => {
+  const { ac } = fakeContext(), gains = [], made = ac.createGain;
+  ac.createGain = () => { const g = made(); gains.push(g.gain); return g; };
+  const engine = createEngine(ac), from = gains.length;
+  engine.sweep(10, 15, 10, { level: 1 });
+  const { plan } = gains[from], top = Math.max(...plan.map(e => e.v));
+  assert.equal(plan.find(e => e.v === top).at, 15, 'loudest on the change');
+  assert.ok(plan.some(e => e.at < 12 && e.v > 0), 'climbing well before it');
+  assert.deepEqual(plan.filter(e => e.at >= 15).map(e => [e.at, e.v]), [[15, top], [15, 0]], 'and from there one fade, to nothing');
+});
+
+test('on Fuzz a run too quick to hear apart still strikes every note', () => {
+  const { ac } = fakeContext(), gains = [], made = ac.createGain;
+  ac.createGain = () => { const g = made(); gains.push(g.gain); return g; };
+  const engine = createEngine(ac), from = gains.length, v = engine.sing(60, 0, { sound: 'fuzz', owner: 'p' }), runs = [0, 1, 2, 3, 4, 5].map(k => 5 + k * 0.013);
+  runs.forEach((at, k) => v.setNote(62 + k, at));
+  const amp = gains.slice(from).find(g => g.plan.length && runs.some(at => g.goal(at - 0.001) === 0));   // the one that is silenced before a note
+  for (const at of runs) assert.ok(amp.goal(at + 0.004) > 0, `silent at ${at}`);
+});
+
+test('whatever a song change does to the band, all of it is put back as it was', () => {
+  const kinds = ['Gain', 'BiquadFilter'];
+  for (const kind of ['breeze', 'dive', 'lift', 'wash', 'chimes', 'nonsense', 'constructor']) {
+    const { ac } = fakeContext(), params = [];
+    for (const k of kinds) { const made = ac[`create${k}`]; ac[`create${k}`] = () => { const n = made(); for (const p of ['gain', 'frequency', 'Q']) params.push(n[p]); return n; }; }
+    const engine = createEngine(ac), was = params.map(p => p.value);
+    engine.change(kind, 10, 15, 23, 0.25);
+    if (kind === 'lift') {
+      // the low end is out from the new song's first beat until the drums are back, and not a moment longer
+      const thin = params.find((p, i) => was[i] === 16);
+      for (const t of [15.1, 19, 22.9]) assert.ok(thin.goal(t) > 100, `at ${t}`);
+      assert.equal(thin.goal(23), 16);
+    }
+    const moved = params.filter(p => new Set(p.plan.map(e => e.v)).size > 1).length;
+    assert.equal(moved > 0, ['dive', 'lift', 'wash'].includes(kind), kind);
+    params.forEach((p, i) => { if (p.plan.length) assert.equal(p.goal(24), was[i], `${kind}: ${p.goal(24)}, not ${was[i]}`); });
+    engine.change(kind, 30, 35, 35, 0.25);         // with no rest, the drums are back on the change itself
+    params.forEach((p, i) => { if (p.plan.length) assert.equal(p.goal(44), was[i], `${kind}, no rest: ${p.goal(44)}, not ${was[i]}`); });
+  }
+});

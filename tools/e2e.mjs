@@ -107,6 +107,62 @@ for (const [i, ph] of phones.entries()) {
   if (await glow()) errs.push('bass pads still lit after switching back');
   await pf.click('.inst[data-id="bells"]');
 }
+// the lead: the zone that lights is the one that sounds, a slide takes the note along, and it ends with the finger
+{
+  const ph = phones[0], pf = ph.frames().find(f => f.url().includes('controller.html'));
+  await pf.click('.inst[data-id="lead"]');
+  await pf.click('.modes button:has-text("Glass")');
+  const zone = async k => { const b = await (await pf.$$('.zone'))[k].boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
+  const lit = () => pf.evaluate(() => [...document.querySelectorAll('.zone')].findIndex(z => z.classList.contains('on')));
+  const heard = () => frame.evaluate(id => window.__sg.band.players.get(id).held?.zone ?? -1, ids[0]);
+  const agree = async want => { const by = Date.now() + 1500; let h = await heard(); while (h !== want && Date.now() < by) { await ph.waitForTimeout(50); h = await heard(); } return [await lit(), h]; };
+  await ph.mouse.move(...await zone(2));
+  await ph.mouse.down();
+  const sung = [await agree(2)];
+  await ph.mouse.move(...await zone(7), { steps: 6 });
+  sung.push(await agree(7));
+  await ph.mouse.up();
+  sung.push(await agree(-1));
+  // an even drag from bottom to top: every zone is heard, in order; and a flick that jumps over zones still plays them
+  await frame.evaluate(() => { const e = window.__sg.engine, sing = e.sing, log = window.__sung = []; e.sing = (m, ...a) => { const v = sing(m, ...a), set = v.setNote; log.push(m); v.setNote = (m, ...b) => { if (m !== log.at(-1)) log.push(m); return set(m, ...b); }; return v; }; });
+  const runs = [];
+  for (const [steps, wait] of [[60, 16], [4, 16]]) {
+    await frame.evaluate(() => { window.__sung.length = 0; });
+    const [x, low] = await zone(0), [, high] = await zone(9);
+    await ph.mouse.move(x, low); await ph.mouse.down(); await ph.waitForTimeout(250);
+    for (let i = 1; i <= steps; i++) { await ph.mouse.move(x, low + (high - low) * i / steps); await ph.waitForTimeout(wait); }
+    await agree(9); await ph.mouse.up(); await agree(-1);
+    const notes = await frame.evaluate(() => [...window.__sung]);
+    runs.push([new Set(notes).size, notes.length]);
+  }
+  console.log('lead, dragged and flicked bottom to top: different notes, notes in all:', JSON.stringify(runs));
+  // (a chord changing on the way can add a note or two)
+  if (runs.some(([n]) => n < 10)) errs.push(`a drag on the lead skipped notes: ${JSON.stringify(runs)}`);
+  // legato: a second finger takes the same note along, and lifting it lets the note back
+  const cdp = await ph.context().newCDPSession(ph), at = async k => { const [x, y] = await zone(k); return { x, y, id: k }; };
+  const touch = async (want, type, ...ks) => { await cdp.send('Input.dispatchTouchEvent', { type, touchPoints: await Promise.all(ks.map(at)) }); return (await agree(want))[1]; };
+  const began = () => frame.evaluate(id => window.__sg.band.players.get(id).held?.startStep, ids[0]);
+  const legato = [await touch(1, 'touchStart', 1)], first = await began();
+  legato.push(await touch(6, 'touchStart', 1, 6), await touch(1, 'touchEnd', 6), await touch(8, 'touchStart', 1, 8), await touch(8, 'touchEnd', 1));
+  const same = first === await began();
+  legato.push(await touch(-1, 'touchEnd', 8));
+  console.log('lead, legato:', JSON.stringify(legato), '· one note throughout:', same);
+  if (legato.join() !== '1,6,1,8,8,-1' || !same) errs.push(`two fingers on the lead: ${JSON.stringify(legato)}, one note throughout: ${same}`);
+  const homes = await pf.evaluate(() => document.querySelectorAll('.zone.root').length);
+  // every note of the scale: more zones, and the screen hears the same one the phone lights
+  await pf.click('.modes button:has-text("All notes")');
+  await ph.mouse.move(...await zone(8));
+  await ph.mouse.down();
+  const all = [await agree(8), await frame.evaluate(id => window.__sg.band.players.get(id).held?.all, ids[0]), await pf.evaluate(() => [document.querySelectorAll('.zone').length, document.querySelectorAll('.zone.pass').length])];
+  await ph.mouse.up();
+  await agree(-1);
+  await pf.click('.modes button:has-text("All notes")');
+  console.log('lead, all notes:', JSON.stringify(all));
+  if (all.flat(2).slice(0, 4).join() !== '8,8,true,10' || !(all[2][1] > 0)) errs.push(`the lead on all notes: ${JSON.stringify(all)}`);
+  console.log('lead, zone lit and heard:', JSON.stringify(sung), '· root zones:', homes);
+  if (sung.join() !== '2,2,7,7,-1,-1' || !homes) errs.push(`the lead: zones ${JSON.stringify(sung)}, ${homes} of them the root`);
+  await pf.click('.inst[data-id="bells"]');
+}
 await screen.waitForTimeout(1500);
 const after = await frame.evaluate(() => ({ players: [...window.__sg.band.players.keys()].length, stats: window.__sg.garden.stats }));
 console.log('after', JSON.stringify(after));
@@ -182,7 +238,7 @@ await screen.screenshot({ path: `${OUT}/sg-screen.png` });
 {
   const ph = phones[1];
   const pf = ph.frames().find(f => f.url().includes('controller.html'));
-  await screen.goto(B + garden + '?clear=15&progressions=lament&tempos=140');
+  await screen.goto(B + garden + '?clear=15&progressions=lament&tempos=140&change=breeze');
   const fr = screen.frames().find(f => f.url().includes('/game/index.html'));
   await fr.waitForFunction(() => window.__sg);
   await screen.mouse.click(800, 450);
@@ -207,11 +263,11 @@ await screen.screenshot({ path: `${OUT}/sg-screen.png` });
     console.log(`song change: phone said "${tip}", dimmed ${rested} ms; longest gap between kicks ${gap.toFixed(2)} s (${hits.length} kicks)`);
     if (!/drums back in \d/.test(tip)) errs.push('the phone did not count down the rest');
     if (Math.abs(gap - (16 + 1) * (60 / 140)) > 0.1) errs.push(`the drum loop should rest 4 bars (a 7.29 s gap), not ${gap.toFixed(2)} s`);
-    // the noise rises for 4 bars, peaks on the new song's first beat (one beat after the last kick) and washes out over the rest
+    // the noise rises for 8 bars, peaks on the new song's first beat (one beat after the last kick) and washes out over the rest
     const sw = sweeps[0];
     const last = hits.filter(h => h < (sw?.peak ?? 0) - 0.1).pop();
     console.log('noise', JSON.stringify(sw), 'peaks', sw ? (sw.peak - last).toFixed(2) : '-', 's after the last kick');
-    if (!sw || Math.abs(sw.rise - 6.86) > 0.1 || Math.abs(sw.wash - 6.86) > 0.1 || Math.abs(sw.peak - last - 60 / 140) > 0.1) errs.push('the noise between songs is missing or mistimed');
+    if (!sw || Math.abs(sw.rise - 13.71) > 0.1 || Math.abs(sw.wash - 6.86) > 0.1 || Math.abs(sw.peak - last - 60 / 140) > 0.1) errs.push('the noise between songs is missing or mistimed');
   } catch (e) { errs.push('song change: ' + e.message.split('\n')[0]); }
 }
 await phones[0].screenshot({ path: `${OUT}/sg-phone.png` });

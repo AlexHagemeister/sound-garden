@@ -81,9 +81,16 @@ export function transpose(c, key) {
   let t = byChord.get(key);
   if (!t) {
     const up = pc => (pc + s) % 12;
-    byChord.set(key, t = chord(up(c.root), c.q, c.tones.map(up), c.scale.map(up), key));
+    byChord.set(key, t = { ...chord(up(c.root), c.q, c.tones.map(up), c.scale.map(up), key), seven: c.seven?.map(up), minor: up(c.minor) });
   }
   return t;
+}
+
+// The seven notes of each mode, home on D, which every chord of it carries as `seven`. `minor` is where those seven are home as
+// a minor scale; three semitones up they are home as a major one.
+const MODES = { minor: [2, 4, 5, 7, 9, 10, 0], Dorian: [2, 4, 5, 7, 9, 11, 0], Lydian: [2, 4, 6, 8, 9, 11, 1] };
+for (const p of Object.values(PROGRESSIONS)) {     // copies: one chord can be in progressions of different modes
+  p.chords = p.chords.map(c => ({ ...c, seven: MODES[p.mode], minor: p.mode === 'Lydian' ? 11 : 2 }));
 }
 
 // The original fixed loop, still used by anything that doesn't need the song cycle.
@@ -101,9 +108,9 @@ export function notesIn(pcs, lo, hi) {
   return out;
 }
 
-/** Grid pad i for a melodic instrument: the i-th safe-scale note from `base` up. */
-export function scaleNote(chord, base, i) {
-  const list = notesIn(chord.scale, base, base + 48);
+/** Grid pad i for a melodic instrument: the i-th note from `base` up, of the safe scale unless told another. */
+export function scaleNote(chord, base, i, scale = chord.scale) {
+  const list = notesIn(scale, base, base + 48);
   return list[Math.max(0, Math.min(list.length - 1, i))];
 }
 

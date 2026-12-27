@@ -5,6 +5,7 @@
 //                               └─► delay send ─► ping-pong delay ──┤ (and a little into the reverb)
 //   pads, choir, bed ─► pad bus ─► chorus ─► sidechain duck (on kicks) ─► dry
 //   bass: mids ─► dry; sub ─► dips on kicks ─► its own compressor ─► limiter, so it stays clean and pumps nothing
+//   lead ─► ensemble ─► dry, and its own two echoes; its halo goes to the reverb only
 //   mix ─► high-pass ─► air ─► tanh saturation ─► compressor ─► limiter ─► master fade ─► speakers
 //
 // Every play function takes an AudioContext time, so the band can schedule
@@ -56,13 +57,16 @@ export function createEngine(ac, { bpm = 90 } = {}) {
   const mix = gain(1);
   const air = filter('highshelf', 5500);           // a little sparkle on the hats, bells and plucks
   air.gain.value = 3;
-  mix.connect(rumble).connect(air).connect(satIn).connect(shaper).connect(satOut).connect(comp).connect(limiter).connect(master).connect(ac.destination);
+  // the two filters song changes sweep over the music (`change`): wide open the rest of the time. The noise goes in after them
+  const OPEN = 21000, SHUT = 16;
+  const under = filter('lowpass', OPEN, 0.5), thin = filter('highpass', SHUT, 0.5);
+  mix.connect(under).connect(thin).connect(rumble).connect(air).connect(satIn).connect(shaper).connect(satOut).connect(comp).connect(limiter).connect(master).connect(ac.destination);
   const analyser = ac.createAnalyser();
   analyser.fftSize = 2048;
   master.connect(analyser);
 
-  const dry = gain(1);
-  dry.connect(mix);
+  const dry = gain(1), front = gain(1);            // front: how near the band stands; it steps back into the reverb in a wash
+  dry.connect(front).connect(mix);
 
   // reverb: a generated stereo impulse, darkening as it decays
   const revIn = gain(1);
@@ -92,6 +96,11 @@ export function createEngine(ac, { bpm = 90 } = {}) {
   merge.connect(dlyOut).connect(mix);
   dlyOut.connect(gain(0.3)).connect(revIn);
 
+  // the band thrown into the reverb and the echo, at a song change
+  const drown = gain(0), throw_ = gain(0);
+  dry.connect(drown).connect(revIn);
+  dry.connect(throw_).connect(dlyIn);
+
   // pad bus: stereo chorus, then the sidechain duck that the kick pumps
   const padIn = gain(1);
   const chorusOut = gain(1);
@@ -112,6 +121,37 @@ export function createEngine(ac, { bpm = 90 } = {}) {
   const duck = gain(1);
   chorusOut.connect(duck).connect(dry);
 
+  // The lead's own space: an ensemble that is always turning, and two echoes a little apart in time, one each side, that hand
+  // the sound across to each other, darker every time.
+  const leadIn = gain(1);
+  leadIn.connect(gain(0.8)).connect(dry);
+  const ensemble = ac.createChannelMerger(2);
+  for (const [side, delay, rate] of [[0, 0.011, 0.31], [1, 0.017, 0.43], [0, 0.023, 0.67], [1, 0.027, 0.53]]) {
+    const d = ac.createDelay(0.1), lfo = osc('sine', rate), depth = gain(0.0022);
+    d.delayTime.value = delay;
+    lfo.connect(depth).connect(d.delayTime);
+    lfo.start();
+    lfos.push(lfo);
+    leadIn.connect(d).connect(ensemble, 0, side);
+  }
+  ensemble.connect(gain(0.36)).connect(dry);
+  const ECHOES = [0.75, 1];                        // in beats
+  const echoIn = gain(0.5), echoHp = filter('highpass', 300, 0.5), echoSides = ac.createChannelMerger(2), echoOut = gain(0.62);
+  echoIn.channelCount = 1; echoIn.channelCountMode = 'explicit';
+  leadIn.connect(echoIn).connect(echoHp);
+  const echoes = ECHOES.map((beats, side) => {
+    const d = ac.createDelay(4), dark = filter('lowpass', 3000, 0.4), back = gain(0.5);
+    d.delayTime.value = beat * beats;
+    d.connect(dark).connect(back);
+    dark.connect(echoSides, 0, side);
+    echoHp.connect(d);
+    return { d, back };
+  });
+  echoes[0].back.connect(echoes[1].d);
+  echoes[1].back.connect(echoes[0].d);
+  echoSides.connect(echoOut).connect(dry);
+  echoOut.connect(gain(0.45)).connect(revIn);
+
   // The bass's sub goes round the saturation and the compressor: through them it would dirty and pump
   // everything else. Its own compressor keeps several basses from piling up, and holds it back the same 6 ms the
   // main one does, so the two halves of the bass stay together. The kick dips it a little.
@@ -119,7 +159,8 @@ export function createEngine(ac, { bpm = 90 } = {}) {
   const subComp = ac.createDynamicsCompressor();
   subComp.threshold.value = -14; subComp.knee.value = 6; subComp.ratio.value = 12;
   subComp.attack.value = 0.02; subComp.release.value = 0.15;
-  subDuck.connect(subComp).connect(gain(0.4)).connect(limiter);
+  const subOut = gain(0.4);
+  subDuck.connect(subComp).connect(subOut).connect(limiter);
   const drive = tanhCurve(1.5);                    // warms the bass's mids
 
   const bassTone = filter('peaking', 750, 0.8);     // the bass sounds as if through its nose without this scoop
@@ -129,23 +170,26 @@ export function createEngine(ac, { bpm = 90 } = {}) {
   // ---- instrument strips --------------------------------------------------------
   function strip(level, rev, dly, bus = dry) {
     const g = gain(level);
-    g.connect(bus);
+    if (bus) g.connect(bus);
     if (rev) g.connect(gain(rev)).connect(revIn);
     if (dly) g.connect(gain(dly)).connect(dlyIn);
     return g;
   }
   const S = {
-    bells: strip(0.9, 0.42, 0.3),
-    pluck: strip(1.35, 0.28, 0.36),
-    arp: strip(1.3, 0.26, 0.4),
+    // the three that pluck and ring sit back in the room: they are heard first at any level
+    bells: strip(0.55, 0.55, 0.52),
+    pluck: strip(0.8, 0.42, 0.62),
+    arp: strip(0.78, 0.4, 0.62),
     bass: strip(1.3, 0.03, 0, bassTone),
     bassSub: strip(0.76, 0, 0, subDuck),
     drums: strip(0.85, 0.07, 0.03),
     drumsWet: strip(0.8, 0.26, 0.07),
     pads: strip(0.85, 0.5, 0.1, padIn),
     choir: strip(0.8, 0.55, 0.16, padIn),
+    sing: strip(0.8, 0.85, 0.12, leadIn),
+    singHalo: strip(1, 1, 0, null),                // only its echo in the room is heard
     bed: strip(0.42, 0.6, 0.05, padIn),
-    sweep: strip(1, 0.5, 0),
+    sweep: strip(1, 0.5, 0, rumble),
   };
 
   // shared white noise
@@ -539,6 +583,177 @@ export function createEngine(ac, { bpm = 90 } = {}) {
     };
   }
 
+  // The lead: one sustained voice for each player, gliding from note to note. x (`tone`) takes it from plain to bright, in a way
+  // of its own for each sound. Nothing in it stands still: a slow tide pulls the layers apart and together, another breathes with
+  // the filters, and the vibrato comes in once a note has been held a little. A halo an octave up goes only to the reverb, so it
+  // hangs behind the note instead of on it.
+  //   vib: vibrato in cents from left to right, rates: of each hand that shakes it, `faster` to the right. drift, motion: how far the tides go, in cents.
+  //   build(v): makes the sound, into v.out, and returns { shape, pulse }, either of which it can do without.
+  //     shape(x): [param, value, how long into the note it may begin] for each thing x moves
+  //     pulse(at): what happens at the start of every note, sliding or not
+  const LEADS = {
+    // Bowed crystal: pure tones, a ring that x makes glassier, high partials that twinkle each in its own time, and a ping on every note.
+    glass: {
+      vib: [3, 12], rates: [4.3, 4.9], drift: 4, motion: 0, halo: 0.036, attack: 0.07, glide: 0.009, fade: 0.4, level: 0.062,
+      build(v) {
+        for (const [times, cents, level, side] of [[1, -3, 0.5, -0.6], [1, 3, 0.5, 0.6], [0.5, 0, 0.16, 0], [2, 2, 0.12, 0]]) v.osc('sine', times, cents, level, side);
+        const depth = v.gain(0), track = v.gain(v.f), ring = v.osc('sine', 1, 0, 0.42), mod = v.osc('sine', 3, 1, 0);
+        v.tuned.push([track.gain, 1]);             // the ring's depth goes with the note
+        mod.connect(track).connect(depth).connect(ring.frequency);
+        const sky = v.gain(0);
+        sky.connect(v.out);
+        for (const [times, rate, level, side] of v.crowd ? [] : [[4, 1.7, 0.16, -0.9], [6, 2.9, 0.1, 0.9], [8, 4.1, 0.08, -0.4], [5, 2.3, 0.08, 0.5]]) {
+          const wink = v.gain(level), lfo = v.start(osc('sine', rate + Math.random() * 0.3)), by = v.gain(level);
+          lfo.connect(by).connect(wink.gain);
+          v.osc('sine', times, 0, 1, side, wink);
+          wink.connect(sky);
+        }
+        const pings = [[4, 0.3, 0.22], [7.1, 0.12, 0.05]].map(([times, level, tau]) => { const g = v.gain(0); v.osc('sine', times, 0, 1, 0, g); g.connect(v.out); return [g.gain, level, tau]; });
+        return {
+          shape: x => [[depth.gain, 0.05 + 2.1 * x * x, 0], [sky.gain, 0.1 + 1.5 * x, 0]],
+          pulse(at) { for (const [prm, level, tau] of pings) { prm.cancelScheduledValues(at); prm.setTargetAtTime(level, at, 0.002); prm.setTargetAtTime(0, at + 0.012, tau); } },
+        };
+      },
+    },
+    // An overdriven string that will not stop: x is how hard the hand shakes it, from not at all. Every note is struck afresh, hard and
+    // bright, sliding or not, and then holds: when it fell away after the attack it sounded bad (Alex). Held, it starts to feed back, an octave and a twelfth up.
+    fuzz: {
+      vib: [0, 75], rates: [5], faster: 0.25, afresh: true, drift: 3, motion: 500, halo: 0.012, attack: 0.012, glide: 0.02, fade: 0.14, level: 0.033,
+      build(v) {
+        const push = v.gain(9), sh = v.keep(ac.createWaveShaper()), back = v.gain(0.9), pre = v.gain(1);
+        sh.curve = fuzzCurve; sh.oversample = '2x';
+        const voice = v.keep(filter('peaking', 900, 1.2)), bite = v.keep(filter('peaking', 2500, 1.4)), cabs = [v.keep(filter('lowpass', 4000, 0.6)), v.keep(filter('lowpass', 4800, 0.6))];
+        voice.gain.value = 8; bite.gain.value = 5;
+        [pre, v.keep(filter('highpass', 170, 0.6)), voice, push, sh, back, bite, ...cabs, v.out].reduce((x, y) => x.connect(y));
+        v.breathing.connect(voice.detune);
+        v.osc('sawtooth', 1, 0, 0.34, 0, pre); v.osc('square', 1, 4, 0.14, 0, pre);
+        const pick = v.gain(0), n = noise();
+        n.loop = true;
+        n.connect(pick).connect(pre);
+        v.start(n);
+        const howl = v.gain(0);
+        v.osc('sine', 2, 0, 0.5, -0.3, howl); v.osc('sine', 3, 0, 0.32, 0.3, howl);
+        howl.connect(v.out);
+        return {
+          pulse(at) {
+            pick.gain.cancelScheduledValues(at); pick.gain.setTargetAtTime(0.6, at, 0.001); pick.gain.setTargetAtTime(0, at + 0.005, 0.012);
+            push.gain.cancelScheduledValues(at); push.gain.setTargetAtTime(15, at, 0.002); push.gain.setTargetAtTime(9, at + 0.03, 0.2);   // it bites, and stays fierce
+            howl.gain.cancelScheduledValues(at); howl.gain.setTargetAtTime(0, at, 0.01); howl.gain.setTargetAtTime(0.5, at + 0.15, 0.5);
+          },
+        };
+      },
+    },
+    // A supersaw: seven saws, apart in pitch and across the room, with an octave under and over them. x is its filter and nothing else.
+    synth: {
+      vib: [5, 5], rates: [5.2], drift: 4, motion: 320, halo: 0.024, attack: 0.002, glide: 0.014, fade: 0.18, level: 0.088,
+      build(v) {
+        const sh = v.keep(ac.createWaveShaper()), lps = [v.keep(filter('lowpass', 1000, 2.5)), ...(v.crowd ? [] : [v.keep(filter('lowpass', 1000, 0.5))])], pre = v.gain(1);
+        sh.curve = drive;
+        [pre, sh, ...lps, v.out].reduce((x, y) => x.connect(y));
+        for (const lp of lps) v.breathing.connect(lp.detune);
+        const saws = [[1, 0, 0.28, 0], [1, -5, 0.21, 0.35], [1, 5, 0.21, -0.35], [1, -13, 0.19, -0.65], [1, 13, 0.19, 0.65], [1, -23, 0.16, 0.95], [1, 23, 0.16, -0.95], [2, -9, 0.06, 0.8], [2, 9, 0.06, -0.8]];
+        for (const [times, cents, level, side] of v.crowd ? saws.slice(0, 3) : saws) v.osc('sawtooth', times, cents, level, side, pre);
+        if (!v.crowd) v.osc('square', 0.5, 0, 0.13, 0, pre);
+        return { shape: x => lps.map(lp => [lp.frequency, 300 * (13000 / 300) ** x, 0]) };
+      },
+    },
+  };
+  const fuzzCurve = tanhCurve(4);
+  const FULL_LEADS = 6;                            // how many can sing at once with every layer
+  const lastSung = new Map();
+  function sing(midi, t, { sound = 'synth', tone = 0.4, pan = 0, owner = 'house' } = {}) {
+    lastSung.get(owner)?.end(t, 0.02);             // one voice each: the last one gives way
+    const L = LEADS[sound], f = mtof(midi), nodes = [], moving = [], tuned = [];   // moving: what has to be stopped. tuned: [param, times the note]
+    const keep = n => { nodes.push(n); return n; }, own = v => keep(gain(v));
+    const start = (o, at = t) => { keep(o); moving.push(o); o.start(at); return o; };
+    const crowd = lastSung.size >= FULL_LEADS;     // among many nobody hears the finer layers, and thirty of them would choke the machine
+    live++;
+    const out = own(1), amp = own(0), p = keep(panner(pan * 0.5));
+    [out, amp, p, S.sing].reduce((x, y) => x.connect(y));
+    const hands = L.rates.map(rate => start(osc('sine', rate + Math.random() * 0.2))), vibs = hands.map(o => { const g = own(0); o.connect(g); return g; });
+    const tide = start(osc('sine', 0.23 + Math.random() * 0.12)), breathing = own(L.motion);
+    start(osc('sine', 0.13 + Math.random() * 0.08)).connect(breathing);
+    let count = 0;
+    /** One layer, following the note at `times` its pitch, into `to`. */
+    const layer = (type, times, cents, level, side = 0, to = out) => {
+      const o = osc(type, f * times, cents), g = own(level), wander = own((cents < 0 ? -1 : 1) * L.drift * (0.6 + 0.4 * (count % 3)));
+      vibs[count++ % vibs.length].connect(o.detune);
+      tide.connect(wander).connect(o.detune);
+      (side ? o.connect(g).connect(keep(panner(side))) : o.connect(g)).connect(to);
+      tuned.push([o.frequency, times]);
+      return start(o, Math.max(ac.currentTime, t - Math.random() * 0.008));   // let go on the same instant, a stack of saws is all in step, and clicks
+    };
+    const { shape, pulse } = L.build({ f, out, crowd, keep, start, tuned, breathing, gain: own, osc: layer });
+    const halo = own(0);
+    for (const [times, cents, side] of crowd ? [] : [[2, 6, -0.8], [2, -6, 0.8], [4, 3, 0]]) layer('sine', times, cents, times > 2 ? 0.35 : 1, side, halo);
+    halo.connect(S.singHalo);
+    halo.gain.setValueAtTime(0, t);
+    halo.gain.setTargetAtTime(L.halo, t + 0.1, 0.5);
+    const all = x => [...(shape?.(x) ?? []), ...(L.faster ? hands.map((o, i) => [o.frequency, L.rates[i] * (1 + L.faster * x), 0]) : []), ...vibs.map(g => [g.gain, L.vib[0] + (L.vib[1] - L.vib[0]) * x, 0.3])];
+    for (const [prm, v, wait] of all(tone)) if (wait) prm.setTargetAtTime(v, t + wait, 0.25); else prm.value = v;
+    amp.gain.setValueAtTime(0, t);
+    // the note before is cut short, and this one is struck, and holds
+    const strike = (at, last = -Infinity) => {
+      const stop = Math.max(0, at - Math.min(0.022, (at - last) / 2));   // in a quick run the one before still gets half its time
+      amp.gain.cancelScheduledValues(stop);
+      amp.gain.setTargetAtTime(0, stop, 0.004);
+      amp.gain.setTargetAtTime(L.level * 1.7, at, 0.002);
+      amp.gain.setTargetAtTime(L.level, at + 0.035, 0.05);
+    };
+    if (L.afresh) strike(t); else amp.gain.setTargetAtTime(L.level, t, L.attack);
+    pulse?.(t);
+    let until = Infinity, goal = midi, moves = [t], began = t, x = tone;      // moves: when it last went somewhere, or will. began: the note whose vibrato is coming in
+    const v = {
+      /** Over by `at`, unless it is over sooner already. */
+      end(at, tau) {
+        if (at >= until) return;
+        until = at;
+        releaseAt(amp.gain, at, tau);
+        releaseAt(halo.gain, at, tau);
+        for (const s of moving) s.stop(at + tau * 8);
+      },
+      release(at) { v.end(Math.max(at, 0), L.fade); },
+      /** Go to another note at `at`, instead of anything planned from then on. carried: the chord moved it, not the player. */
+      setNote(m, at, carried = false) {
+        // in a quick run it glides quicker, so that each note on the way is reached and heard
+        moves = moves.filter(x => x < at - 0.001).slice(-3);
+        const to = mtof(m), glide = L.afresh && !carried ? 0.001 : Math.max(0.006, Math.min(L.glide, (at - (moves.at(-1) ?? t)) / 5));
+        moves.push(at);
+        for (const [prm, times] of tuned) {
+          prm.cancelScheduledValues(at);
+          prm.setTargetAtTime(to * times, at, glide);
+        }
+        if (m !== goal && !carried) { if (L.afresh) { strike(at, moves.at(-2)); settle(at); } pulse?.(at); }
+        goal = m;
+      },
+      setTone(to, at) {
+        x = to;
+        for (const [prm, v, wait] of all(x)) {
+          const from = wait ? Math.max(at, began + wait) : at;
+          prm.cancelScheduledValues(from);
+          prm.setTargetAtTime(v, from, from > at ? 0.25 : 0.09);
+        }
+      },
+    };
+    // a new note starts steady, and its vibrato comes in as the first one's did
+    const settle = at => {
+      began = at;
+      for (const [prm, v, wait] of all(x)) {
+        if (!wait) continue;
+        prm.cancelScheduledValues(at);
+        prm.setTargetAtTime(0, at, 0.006);
+        prm.setTargetAtTime(v, at + wait, 0.25);
+      }
+    };
+    lastSung.set(owner, v);
+    moving[0].onended = () => {
+      live--;
+      if (lastSung.get(owner) === v) lastSung.delete(owner);
+      for (const n of nodes) { try { n.disconnect(); } catch { /* gone */ } }
+    };
+    return v;
+  }
+
   // A soft root drone under the bed.
   function drone(midi, t, len) {
     const f = mtof(midi);
@@ -569,21 +784,84 @@ export function createEngine(ac, { bpm = 90 } = {}) {
     const n = ac.createBufferSource();
     n.buffer = sweepBuf;
     n.loop = true;
-    const hp = filter('highpass', 180, 0.5);
-    const lp = filter('lowpass', 300, 0.9);
+    const hp = filter('highpass', 200, 0.5);
+    const lp = filter('lowpass', 500, 3);
     const a = gain(0);
     n.connect(hp).connect(lp).connect(a).connect(S.sweep);
     const top = SWEEP_PEAK * level;
-    const tau = wash / 3.2;                            // with the filter closing too, inaudible when the drums return
-    lp.frequency.setValueAtTime(300, t);
-    lp.frequency.exponentialRampToValueAtTime(6500, peak);
+    const tau = wash / 2.5;                            // with the filter closing too, all but gone when the drums return
+    // It climbs out of the way of the music, which would hide it: heard only once the old song stops, it would seem to start there.
+    hp.frequency.setValueAtTime(200, t);
+    hp.frequency.exponentialRampToValueAtTime(1500, peak);
+    hp.frequency.setTargetAtTime(200, peak, tau * 0.5);
+    lp.frequency.setValueAtTime(500, t);
+    lp.frequency.exponentialRampToValueAtTime(11000, peak);
     lp.frequency.setTargetAtTime(350, peak, tau);
-    // the opening filter adds most of the swell, so the gain itself only climbs from a sixth
     a.gain.setValueAtTime(0, t);
-    a.gain.linearRampToValueAtTime(top * 0.16, t + (peak - t) * 0.15);
+    a.gain.linearRampToValueAtTime(top * 0.12, t + (peak - t) * 0.15);
     a.gain.exponentialRampToValueAtTime(top, peak);
-    a.gain.setTargetAtTime(0, peak, tau);
-    run([n, hp, lp, a], [n], t, peak + wash * 1.4);
+    a.gain.setTargetAtTime(0, peak, tau);              // one long fade into the new song (a quick drop sounded cut short to Alex)
+    run([n, hp, lp, a], [n], t, peak + wash * 2);
+  }
+
+  // What the whole band does as one song becomes the next, from t: `peak` is the new song's first beat, and `drop` is when the drums
+  // are back. Nothing lands before that: a drop with only pads to drop is none (Alex). Each comes back to where it started.
+  // The build is slow and then steep, for tension. late: where it turns steep. gap: half a beat, at the new song's tempo.
+  const CHANGES = {
+    // under water, and slowly up again in the new song
+    dive(t, peak, drop, late) {
+      const up = Math.max(drop, peak + 1);
+      under.frequency.setValueAtTime(OPEN, t);
+      under.frequency.exponentialRampToValueAtTime(2600, late);
+      under.frequency.exponentialRampToValueAtTime(240, peak);
+      under.frequency.exponentialRampToValueAtTime(1800, (peak + up) / 2);
+      under.frequency.exponentialRampToValueAtTime(OPEN, up);
+      under.Q.setValueAtTime(0.5, t);
+      under.Q.linearRampToValueAtTime(5, peak);
+      under.Q.linearRampToValueAtTime(0.5, up);
+    },
+    // The ground falls away, and stays away as the new song comes in thin over nothing, tighter and tighter; half a beat of only
+    // the tail, as a DJ leaves; and all of it lands with the drums, in a burst of reverb that slowly clears.
+    lift(t, peak, drop, late, gap) {
+      thin.frequency.setValueAtTime(SHUT, t);
+      thin.frequency.exponentialRampToValueAtTime(180, peak);
+      thin.frequency.exponentialRampToValueAtTime(1300, drop - 0.01);
+      thin.frequency.setTargetAtTime(SHUT, drop - 0.01, 0.004);
+      subOut.gain.setValueAtTime(0.4, late);
+      subOut.gain.linearRampToValueAtTime(0, peak);
+      subOut.gain.setTargetAtTime(0.4, drop - 0.01, 0.004);
+      front.gain.setTargetAtTime(0, drop - gap, 0.012);
+      front.gain.setTargetAtTime(1, drop - 0.01, 0.003);
+      drown.gain.setValueAtTime(0, late);
+      drown.gain.linearRampToValueAtTime(0.5, drop);
+      drown.gain.setTargetAtTime(0, drop, 1.6);
+    },
+    // the band walks off into the reverb, its last beats caught in the echo; the new song walks up out of it, and is there with the drums
+    wash(t, peak, drop, late, gap) {
+      drown.gain.setValueAtTime(0, t);
+      drown.gain.linearRampToValueAtTime(0.35, late);
+      drown.gain.linearRampToValueAtTime(0.95, peak);
+      drown.gain.linearRampToValueAtTime(0, drop);
+      throw_.gain.setValueAtTime(0, late);
+      throw_.gain.linearRampToValueAtTime(0.75, peak - gap);
+      throw_.gain.setTargetAtTime(0, peak - 0.03, 0.01);
+      for (const [prm, near, far] of [[front.gain, 1, 0.2], [subOut.gain, 0.4, 0.08]]) {
+        prm.setValueAtTime(near, t);
+        prm.linearRampToValueAtTime(near * 0.75, late);
+        prm.linearRampToValueAtTime(far, peak);
+        prm.linearRampToValueAtTime(near, drop);
+      }
+    },
+  };
+  /** kind: one of CHANGES. Anything else is the noise's, or the band's to play. */
+  function change(kind, t, peak, drop = peak, gap = beat / 2) {
+    if (!(peak > t)) return;
+    drop = Math.max(drop, peak + 0.05);            // with no rest, they are never gone: it all lands just after the change
+    for (const [prm, rest] of [[under.frequency, OPEN], [under.Q, 0.5], [thin.frequency, SHUT], [subOut.gain, 0.4], [drown.gain, 0], [throw_.gain, 0], [front.gain, 1]]) {
+      prm.cancelScheduledValues(t);
+      prm.setValueAtTime(rest, t);
+    }
+    if (Object.hasOwn(CHANGES, kind)) CHANGES[kind](t, peak, drop, t + (peak - t) * 0.55, gap);
   }
 
   // ---- the end ---------------------------------------------------------------------
@@ -607,14 +885,14 @@ export function createEngine(ac, { bpm = 90 } = {}) {
   /** A new tempo from AudioContext time `at`: the delay keeps its dotted eighth, bass notes their length. */
   function setTempo(bpm, at) {
     beat = 60 / bpm;
-    for (const d of [dL, dR]) {
+    for (const [d, beats] of [[dL, 0.75], [dR, 0.75], ...echoes.map((e, i) => [e.d, ECHOES[i]])]) {
       d.delayTime.cancelScheduledValues(at);
-      d.delayTime.setTargetAtTime(beat * 0.75, at, 0.04);
+      d.delayTime.setTargetAtTime(beat * beats, at, 0.04);
     }
   }
 
   return {
-    ac, bell, pluck, lead, bass, drum, padVoice, choirVoice, drone, sweep, fadeOut, meter, setTempo,
+    ac, bell, pluck, lead, bass, drum, padVoice, choirVoice, sing, drone, sweep, change, fadeOut, meter, setTempo,
     strips: S, master,
     get beat() { return beat; },
     get live() { return live; },

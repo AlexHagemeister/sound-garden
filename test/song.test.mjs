@@ -168,5 +168,7 @@ test('the transition can be set from the URL, and nonsense is ignored', () => {
   assert.equal(all('rise=0').rise, 0);
   assert.equal(all('riseLevel=1.5').riseLevel, 1.5);
   assert.equal(all('transition=none').rise, 0, 'none means no noise either');
+  assert.deepEqual(all('change=dive,lift,kazoo').changes, ['dive', 'lift']);
+  assert.ok(all('').changes.length > 3 && all('change=kazoo').changes.length > 3, 'all of them unless asked');
   for (const q of ['rise=x', 'rise=9', 'rise=-1', 'riseLevel=3', 'riseLevel=', 'riseLevel=loud']) assert.deepEqual(all(q), all(''), q);
 });

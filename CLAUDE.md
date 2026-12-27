@@ -3,7 +3,7 @@
 A room-scale music toy. One laptop runs the big screen (shared to a TV or
 projector) and plays all the sound. Everyone else scans the QR code on the screen
 and their phone becomes an instrument: bells, pads, drums, pluck, bass, choir,
-arp. Every note grows a glowing plant in that player's colour.
+arp, lead. Every note grows a glowing plant in that player's colour.
 
 The feel is the point. It's a toy for a room of people, most of them not
 musicians. Nothing anyone plays should sound wrong, joining should take one
@@ -60,7 +60,7 @@ npm run frame-timing # does drawing ever make the music late? run it alone, abou
   quitting it stops the server. The app holds copies of `garden.sh` and the icon: make it again after changing either. Its log is
   `~/Library/Logs/Sound Garden.log`. To try a change: `PORT=8391 tools/mac-app/build.sh <folder>`.
 - The screen needs one click before it makes sound (browser autoplay rules).
-- `/?demo` adds seven pretend players for testing without phones.
+- `/?demo` adds eight pretend players for testing without phones.
 - `/?clear=<seconds>` sets how long a song lasts (default 180). Then the next one starts (new key,
   chords and tempo), and the garden fades out and starts over with it (`0`: one song forever, so nothing changes).
 - The song cycle: key, chord progression and tempo all change together, on a new song's first beat, and
@@ -73,10 +73,11 @@ npm run frame-timing # does drawing ever make the music late? run it alone, abou
   `?seed=<n>` repeats a random run. The five progressions are in `public/game/music.js`; a new one
   needs a name, a mode, and chords that end on the V7sus4.
 - Breath, the transition between songs: the drum loops rest for the new song's first 4 bars, then come back on
-  beat 1. Live drum taps still play. A soft noise rises over the old song's last 4 bars, peaks on the new song's
+  beat 1. Live drum taps still play. A soft noise rises over the old song's last 8 bars (slow, then steep: Alex wants tension, then release; above the music, or it is only heard once the music stops, and seems to start late), peaks on the new song's
   first beat and washes out during the rest. A ring fills round the moon, the new meadow sprouts, and phones count down.
-  `?breath=<bars>` sets the length (1 to 8, always leaving the loops two bars of the shortest progression), `?rise=<bars>` the noise's rise (0 to 8, 0 is no noise) and `?riseLevel=` its loudness (0 to 2, default 0.5);
-  `?transition=none` turns it all off. The knob is `TRANSITION` in
+  `?breath=<bars>` sets the length (0 to 8, always leaving the loops two bars of the shortest progression), `?rise=<bars>` the noise's rise (0 to 8, 0 for neither noise nor change; shorter in a song too short for it, so the last change is over a bar before) and `?riseLevel=` its loudness (0 to 2, default 0.3);
+  over those bars one of five changes comes over the band, shuffled and never twice in a row (Alex's idea: "think of like dj transtions", a long build and a release, and what drops, drops when the drums come back, never onto pads alone): `breeze` (only the noise), `dive`,
+  `lift`, `wash`, `chimes`; `?change=dive` (or `dive,lift`) picks. `?transition=none` turns it all off. The knob is `TRANSITION` in
   `public/game/song.js`. To hear it soon: `/?demo&clear=1&progressions=lament` changes song every 14 to 24 s.
 - `?dim=<0 to 0.8>` on the screen sets how far the plants are dimmed into the night (default 0.25; 0 is brightest).
 - `?quality=high|low` on the screen picks how much the 3D picture draws. Left out, a machine with no graphics card
@@ -88,6 +89,17 @@ npm run frame-timing # does drawing ever make the music late? run it alone, abou
   played, with the chord's root glowing. Tried and turned down (Alex, 2026-12-26): the key's seven notes, fixed ("easy to hit some sour
   notes") or counted from each chord's root. A held bass pad sounds until the finger lifts;
   a second finger takes over, and lifting it slides back to the first, with no new attack (Alex's choice: more flavour).
+- The lead (2026-12-26) sings one note at a time. Its XY surface is cut into zones the phone draws, laid out as the bells' pads are with the
+  chord's root glowing, so a tune can be played (Alex's word): ten zones of the notes that fit the chord, or with its All notes switch ten of the
+  whole seven-note scale (fifteen were too small to hit), from the key's minor root with the major root two zones up, both named, so a tune can be in either (Alex's
+  word); no zone changes its note before the next song (Alex's word), and those that
+  only pass through the chord sounding are dim. Left to right goes from plain to bright, or on Fuzz from
+  steady to a strong vibrato. A second finger
+  takes the held note along with no new attack, and lifting it slides back; on Fuzz
+  each note is struck afresh instead, bright and hard, and holds its volume (Alex's word: falling away after the attack sounded bad). It is on the sixteenths like the rest (Alex's word), and a slide that
+  crosses zones faster than that plays them all, on 32nds and 64ths in between. Synth (a supersaw, the one Alex loves) | Glass | Fuzz is its
+  sound, `LEADS` in `audio.js`; a flute and a bowed string were tried and dropped, as "less good versions of the synth". It grows the
+  choir's lantern lily for now: its own plant waits for Alex to like the sound.
 - `/play?pulse` on a phone brings back the playing surface's beat pulse (off by default: it read as out of step).
 - Keys on the screen: Q toggles the QR code, F toggles fullscreen.
 - `.claude/launch.json` has a `sound-garden` preview entry for the desktop app.
@@ -170,6 +182,7 @@ public/game/         the game (from vibenight, visuals rebuilt since)
   song.js            the song cycle: which key, progression and tempo play when, and all its knobs (SONG)
   band.js            timing: the 16th-note grid, snapping taps onto it, the backing bed
   audio.js           every sound, synthesized live with Web Audio (no samples), plus the mix chain
+  ambience.js        what the garden plays by itself: a tune for each song, said, repeated, answered and rested, over soft percussion; steps back when people play
   garden.js          what grows, when and for how long; draws no plants, so tests run it in Node
   words.js           the words on the screen: chord, beat, who is playing
   world/             the 3D picture of the garden (three.js, WebGL2), made of shaders and shapes built at load

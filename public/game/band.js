@@ -7,9 +7,10 @@
 import { INST, padCount } from './shared.js';
 import {
   STEPS_PER_BEAT, STEPS_PER_BAR, STEPS_PER_CHORD,
-  scaleNote, bassNote, voicing, chordNotes,
+  scaleNote, bassNote, voicing, chordNotes, notesIn,
 } from './music.js';
 import { createConductor, FIXED } from './song.js';
+import { createAmbience } from './ambience.js';
 
 const LOOKAHEAD = 0.2;          // seconds of music scheduled ahead
 const HOLD_TIMEOUT = 2.6;       // a held surface with no word from the phone for this long is let go
@@ -21,17 +22,17 @@ const SEQ_DIV = 2;              // grid steps (sixteenths) per pattern step
 const MAX_PER_STEP = 3;         // notes one player can start on one step, tapped or sequenced
 const bitCount = b => { let c = 0; for (; b; b &= b - 1) c++; return c; };
 const RANGES = {                // MIDI range per instrument, for pitch → plant height
-  bells: [64, 100], pluck: [55, 88], bass: [28, 58], pads: [50, 76], choir: [55, 84], arp: [48, 88],
+  bells: [64, 100], pluck: [55, 88], bass: [28, 58], pads: [50, 76], choir: [55, 84], arp: [48, 88], lead: [55, 84],
 };
 
 // song: the conductor (song.js) that says which chord, key and tempo each step has. The
 // default is one song forever, the original fixed groove.
 // restBars: drum loops rest for this many bars at the start of each new song (live taps still play).
 // riseBars: a noise swells over each song's last bars, peaks on the next one's first beat and is gone
-// by the time the drum loops are back. riseLevel: how loud.
+// by the time the drum loops are back. riseLevel: how loud. changes: what else happens there (song.js), shuffled.
 // onSong({ at, step, bpm, key, progression, index, rest }): a new song starts at song time `at`, grid step
 // `step`; `rest` is how long the drum loops rest from there, in seconds.
-export function createBand({ engine, clock, rng = Math.random, song = createConductor(FIXED), restBars = 0, riseBars = 0, riseLevel = 1, onVisual = () => {}, onBeat = () => {}, onChord = () => {}, onSong = () => {} }) {
+export function createBand({ engine, clock, rng = Math.random, song = createConductor(FIXED), restBars = 0, riseBars = 0, riseLevel = 1, changes = ['breeze'], onVisual = () => {}, onBeat = () => {}, onChord = () => {}, onSong = () => {} }) {
   const players = new Map();      // id → { id, color, pan, inst, held, lastNote: Map(pad → step) }
   // The grid's tempo can change where a loop starts. Each stretch of one tempo is a
   // segment: from grid step `step`, at song time `t0`, one sixteenth every `six` seconds.
@@ -44,8 +45,8 @@ export function createBand({ engine, clock, rng = Math.random, song = createCond
   let running = false;
   let lastPlayerNote = -Infinity;
   let bed = null;
-  let walk = 5;                   // ambient melody's position in the bells scale
   let stopped = false;
+  const ambience = createAmbience(rng);
 
   /** Bars until the drum loops come back, counting the one step n is in; 0 when they aren't resting. */
   const restAt = n => {
@@ -90,6 +91,7 @@ export function createBand({ engine, clock, rng = Math.random, song = createCond
       const bpm = song.loopAt(nextStep).bpm;   // skipped over a tempo change: catch up
       if (bpm !== seg.bpm) changeTempo(nextStep, bpm);   // (the loop below announces a skipped song)
       for (const pl of players.values()) if (pl.bass && pl.bass.step < nextStep) retuneBass(pl, nextStep, audioAt(stepTime(nextStep)));   // and a skipped chord
+      for (const pl of players.values()) retune(pl, nextStep, audioAt(stepTime(nextStep)));
     }
     while (stepTime(nextStep) < now + LOOKAHEAD) {
       const loop = song.loopAt(nextStep);
@@ -154,9 +156,9 @@ export function createBand({ engine, clock, rng = Math.random, song = createCond
     const chord = song.chordAt(n);
     if (n % STEPS_PER_CHORD === 0) changeChord(n, t, at, chord);
     if (n % STEPS_PER_BEAT === 0) {
-      onBeat({ at: t, beat: (n / STEPS_PER_BEAT) % 4, bar: Math.floor(n / STEPS_PER_BAR), chord: chord.name, next: song.nextChordAt(n).name, progression: song.title(song.loopAt(n)), bpm: segFor(n).bpm, rest: restAt(n), roots: bassRoots(n) });
+      onBeat({ at: t, beat: (n / STEPS_PER_BEAT) % 4, bar: Math.floor(n / STEPS_PER_BAR), chord: chord.name, next: song.nextChordAt(n).name, progression: song.title(song.loopAt(n)), bpm: segFor(n).bpm, rest: restAt(n), roots: bassRoots(n), homes: padsOn([chord.root], INST.lead.zones, i => leadNote(n, i)), ...allNotes(n) });
     }
-    if (riseBars && at != null) rise(n, at);
+    if (riseBars) { rise(n, at); chimes(n, t, at); }
     // a bass note still held shows it, once a beat
     if (n % STEPS_PER_BEAT === 0) {
       for (const pl of players.values()) {
@@ -205,12 +207,52 @@ export function createBand({ engine, clock, rng = Math.random, song = createCond
     ambient(n, t, at, chord);
   }
 
-  /** Start the noise if step n is riseBars before a new song. */
+  // How loud the noise is under each: they have more to say than it does.
+  const NOISE = { breeze: 1, dive: 0.25, lift: 0.85, wash: 0.4, chimes: 0.45 };
+  let bag = [], turn = null;                       // the ones still to come before each has been round; and { kind, start } of the one under way
+  function nextChange() {
+    if (!bag.length) {
+      bag = [...changes];
+      for (let i = bag.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [bag[i], bag[j]] = [bag[j], bag[i]]; }
+      if (bag.length > 1 && bag.at(-1) === turn?.kind) bag.unshift(bag.pop());   // taken from the end: not the same twice in a row
+    }
+    return bag.pop() ?? 'breeze';
+  }
+  /**
+   * Bells over the last four bars, quicker and higher: quarters, eighths, eighths from further up, then sixteenths, in the scale of
+   * each chord. They land on the new song's root, and drift back down through its first bars, slower and softer.
+   */
+  function chimes(n, t, at) {
+    if (turn?.kind !== 'chimes') return;
+    const k = n - turn.start, chord = song.chordAt(n), s = ((k % STEPS_PER_BAR) + STEPS_PER_BAR) % STEPS_PER_BAR;
+    let m, vel;
+    if (k < 0) {
+      const bar = 4 + Math.floor(k / STEPS_PER_BAR), every = [4, 2, 2, 1][bar];
+      if (bar < 0 || s % every) return;
+      m = scaleNote(chord, 55, [0, 1, 4, 1][bar] + s / every);
+      vel = 0.2 + 0.4 * (64 + k) / 64;
+    } else {
+      const bar = Math.floor(k / STEPS_PER_BAR), every = [4, 8, 8, 16][bar];
+      if (bar > 3 || s % every) return;
+      m = k ? scaleNote(chord, 55, 13 - [0, 4, 6, 8][bar] - s / every) : notesIn([chord.root], 79, 90)[0];
+      vel = k ? 0.5 - 0.1 * bar : 0.75;
+    }
+    const x = 0.5 + 0.36 * Math.sin(k / 9);
+    if (at != null) engine.bell(m, at, { vel, pan: (x - 0.5) * 1.4 });
+    onVisual({ kind: 'note', inst: 'bells', pid: null, pitch: pitch01('bells', m), at: t, x });
+  }
+
+  /** Start the change into a new song if step n is riseBars before it, or, in a song too short for that, a bar after the last one's drums are back. */
   function rise(n, at) {
-    const next = song.loopAt(n + riseBars * STEPS_PER_BAR);
-    if (!next.newSong || next.start !== n + riseBars * STEPS_PER_BAR) return;
+    const loop = song.loopAt(n), next = song.loopAt(loop.start + loop.len), settled = loop.newSong ? loop.start + (restIn(loop) + 1) * STEPS_PER_BAR : 0;
+    if (!next.newSong || n !== Math.max(next.start - riseBars * STEPS_PER_BAR, settled)) return;
     const wash = (restIn(next) || 2) * STEPS_PER_BAR * sixOf(next.bpm);   // with no rest to fill, two bars
-    engine.sweep(at, audioAt(stepTime(next.start)), wash, { level: riseLevel });
+    turn = { kind: nextChange(), start: next.start };
+    if (at == null) return;
+    const peak = audioAt(stepTime(next.start));
+    const drop = peak + restIn(next) * STEPS_PER_BAR * sixOf(next.bpm);   // when the drums are back: what lands, lands there
+    engine.sweep(at, turn.kind === 'lift' ? drop : peak, wash, { level: riseLevel * (NOISE[turn.kind] ?? 1) });
+    engine.change?.(turn.kind, at, peak, drop, sixOf(next.bpm) * STEPS_PER_BEAT / 2);
   }
 
   function changeChord(n, t, at, chord) {
@@ -231,41 +273,22 @@ export function createBand({ engine, clock, rng = Math.random, song = createCond
     }
   }
 
-  // Gentle generative music, so the garden is lovely with nobody playing.
+  // The garden's own music (ambience.js), so it is lovely with nobody playing.
   function ambient(n, t, at, chord) {
-    const density = quiet() ? 1 : 0.3;
-    const bar = Math.floor(n / STEPS_PER_BAR);
-    const inBar = n % STEPS_PER_BAR;
-    const phraseOn = (bar * 7 + 3) % 5 !== 0 && (bar * 7 + 3) % 5 !== 3;     // rests between phrases
-    // melody on eighths, a gentle random walk through the scale
-    if (n % 2 === 0 && phraseOn && rng() < 0.36 * density) {
-      walk = Math.max(0, Math.min(11, walk + [-2, -1, -1, 1, 1, 2, 0][Math.floor(rng() * 7)]));
-      const useBells = bar % 4 < 2;
-      const m = useBells ? scaleNote(chord, 64, walk) : scaleNote(chord, 60, walk);
-      const pan = (rng() - 0.5) * 1.2;
-      if (at != null) (useBells ? engine.bell : engine.pluck)(m, at, { vel: 0.5 + rng() * 0.25, pan });
-      onVisual({ kind: 'note', inst: useBells ? 'bells' : 'pluck', pid: null, pitch: pitch01(useBells ? 'bells' : 'pluck', m), at: t, x: 0.5 + pan * 0.6 });
-    }
-    // a low pluck on the downbeat
-    if (inBar === 0 && rng() < 0.6 * density) {
-      const m = scaleNote(chord, 50, Math.floor(rng() * 3));
-      if (at != null) engine.pluck(m, at, { vel: 0.55, pan: (rng() - 0.5) * 0.5 });
-      onVisual({ kind: 'note', inst: 'pluck', pid: null, pitch: pitch01('pluck', m), at: t });
-    }
-    // now and then a choir swell on a chord change
-    if (n % STEPS_PER_CHORD === 0 && n > 0 && rng() < 0.4 * density) {
-      const tones = chordNotes(chord, 62, 78);
-      const m = tones[Math.floor(rng() * tones.length)];
-      const h = chordNotes(chord, m - 9, m - 3).pop() ?? m - 12;
-      if (at != null) {
-        const v = engine.choirVoice(m, h, at, { vowel: 0.1 + rng() * 0.3, level: 0.5, attack: 0.7, pan: (rng() - 0.5) * 0.8 });
-        v.release(at + sixteenth() * 20, 0.9);
+    for (const { inst, m, under, vel, pan, x, drum, show, beats } of ambience.notesAt(n, song.loopAt(n), chord, quiet())) {
+      if (inst === 'drums') {
+        if (restAt(n) > 0) continue;               // its drums rest with everyone's
+        if (at != null) engine.drum(drum, at, { vel, pan });
+        if (show) onVisual({ kind: 'drum', inst, drum, pid: null, at: t });
+        continue;
       }
-      onVisual({ kind: 'note', inst: 'choir', pid: null, pitch: pitch01('choir', m), at: t });
-    }
-    // a soft shaker shimmer when the room is quiet
-    if (density === 1 && n % 2 === 1 && bar % 8 >= 4 && rng() < 0.5) {
-      if (at != null) engine.drum('shaker', at, { vel: 0.25 + rng() * 0.15, pan: 0.3 });
+      if (at != null) {
+        if (inst === 'bass') engine.bass(m, at, { vel, owner: 'garden', len: beats * STEPS_PER_BEAT * sixteenth() });
+        else if (inst === 'arp') engine.lead(m, at, { vel, pan, bright: 0.2, len: sixteenth() * 1.4 });
+        else if (inst === 'choir') engine.choirVoice(m, under, at, { vowel: 0.2, level: vel, attack: 0.7, pan }).release(at + sixteenth() * 20, 0.9);
+        else (inst === 'bells' ? engine.bell : engine.pluck)(m, at, { vel, pan });
+      }
+      onVisual({ kind: 'note', inst, pid: null, pitch: pitch01(inst, m), at: t, x });
     }
   }
 
@@ -324,12 +347,28 @@ export function createBand({ engine, clock, rng = Math.random, song = createCond
    * moves when the chord changes, which is what a tune needs.
    */
   const bassPad = (n, pad, scale) => (scale ? scaleNote(song.chordAt(n), 28, pad) : bassNote(song.chordAt(n), pad));
-  /** With `scale`, which pads are the chord's root at step n, as bits: the phone lights them. */
-  function bassRoots(n) {
-    const { root } = song.chordAt(n);
+  /**
+   * The note of the lead's zone `zone` at step n: laid out as the bells are, a little lower. all: on the whole seven-note scale,
+   * from the key's minor root up. That one never moves in the middle of a song, whatever the chord (Alex's word), not even for
+   * the last chord, which may lead to a new key: it takes everything from the song's own key, and `fits` says what suits the chord.
+   */
+  const homeAt = n => song.chordAt(song.loopAt(n).start);
+  function leadNote(n, zone, all) {
+    if (!all) return scaleNote(song.chordAt(n), 57, zone);
+    const { minor, seven } = homeAt(n);
+    return scaleNote(null, 55 + ((minor - 55) % 12 + 12) % 12, zone, seven);
+  }
+  /** Which of `count` pads play one of these pitch classes, as bits: the phone lights them. */
+  function padsOn(pcs, count, noteOf) {
     let bits = 0;
-    for (let i = 0; i < padCount(INST.bass); i++) if (bassPad(n, i, true) % 12 === root) bits |= 1 << i;
+    for (let i = 0; i < count; i++) if (pcs.includes(noteOf(i) % 12)) bits |= 1 << i;
     return bits;
+  }
+  const bassRoots = n => padsOn([song.chordAt(n).root], padCount(INST.bass), i => bassPad(n, i, true));   // (as Scale lays them out)
+  /** What the phone has to know of the zones on the whole scale. */
+  function allNotes(n) {
+    const { minor } = homeAt(n), on = pcs => padsOn(pcs, INST.lead.zones, i => leadNote(n, i, true));
+    return { minors: on([minor]), majors: on([(minor + 3) % 12]), fits: on(song.chordAt(n).scale) };
   }
 
   /** A held bass note follows its pad when the chord or key moves it. */
@@ -448,8 +487,8 @@ export function createBand({ engine, clock, rng = Math.random, song = createCond
     onVisual({ kind: 'note', inst, pid: id, color: pl.color, pitch: pitch01(inst, m), at: t });
   }
 
-  /** An XY surface: s(tart) / m(ove) / e(nd); x, y in 0..1 with y = 1 at the top. */
-  function xy(id, inst, ph, x, y) {
+  /** An XY surface: s(tart) / m(ove) / e(nd); x, y in 0..1 with y = 1 at the top. The lead starts with a sound, and on the whole scale with `all`. */
+  function xy(id, inst, ph, x, y, { sound, all = false } = {}) {
     const pl = players.get(id);
     const def = INST[inst];
     if (!pl || !def || def.mode !== 'xy') return;
@@ -461,6 +500,8 @@ export function createBand({ engine, clock, rng = Math.random, song = createCond
     if (pl.held && pl.held.inst !== inst) letGo(pl, now);
     pl.inst = inst;
     let h = pl.held;
+    if (h && inst === 'lead' && sound != null && (leadSound(sound) !== h.sound || all !== h.all)) { letGo(pl, now); h = null; }   // another sound or scale: from here on
+    if (!h && inst === 'lead') return startLead(pl, now, x, y, { sound, all });
     if (!h) {
       const n = gridStep(now + 0.03, 2);
       h = pl.held = { inst, x, y, startStep: n, lastMove: now, arpIdx: 0, voice: null, notesKey: '' };
@@ -470,7 +511,8 @@ export function createBand({ engine, clock, rng = Math.random, song = createCond
     }
     h.lastMove = now;
     h.x = x; h.y = y;
-    if (h.voice) {
+    if (inst === 'lead') moveLead(pl, now);
+    else if (h.voice) {
       const n = Math.max(h.startStep, gridStep(now + 0.03, 2));
       const at = audioAt(stepTime(n));
       if (at != null) {
@@ -480,6 +522,42 @@ export function createBand({ engine, clock, rng = Math.random, song = createCond
       retune(pl, n, at);
     }
     onVisual({ kind: 'hold', ph: 'm', inst, pid: id, color: pl.color, x, y, at: Math.max(now, stepTime(h.startStep)) });
+  }
+
+  // ---- the lead: one sustained note, which goes where the finger does, on the sixteenths like everything else. A slide can cross
+  // several zones in one sixteenth. None is lost: those that find it taken fill in after it, on 32nds, and closer still if they
+  // fall behind the finger, so a quick slide is a run in time.
+  const zoneAt = h => Math.min(INST.lead.zones - 1, Math.floor(h.y * INST.lead.zones));
+  const leadSound = id => (INST.lead.sounds.find(s => s.id === id) ?? INST.lead.sounds[0]).id;
+  function startLead(pl, now, x, y, { sound, all }) {
+    const n = gridStep(now + 0.03), at = audioAt(stepTime(n));
+    // pos: the grid step its newest note is on; a run puts notes between the steps
+    const h = pl.held = { inst: 'lead', x, y, all, sound: leadSound(sound), startStep: n, pos: n, lastMove: now, voice: null };
+    h.zone = zoneAt(h);
+    if (at != null) h.voice = engine.sing(leadNote(n, h.zone, all), at, { sound: h.sound, tone: x, pan: pl.pan, owner: pl.id });
+    leadThenChange(h);
+    onVisual({ kind: 'hold', ph: 's', inst: 'lead', pid: pl.id, color: pl.color, x, y, at: stepTime(n) });
+  }
+  function moveLead(pl, now) {
+    const h = pl.held, zone = zoneAt(h), tone = audioAt(now + 0.02);
+    if (tone != null) h.voice?.setTone(h.x, tone);
+    if (zone === h.zone) return;
+    h.zone = zone;
+    const next = gridStep(now + 0.03), behind = h.pos - stepAt(now);
+    if (next > h.pos) h.pos = next;
+    else if (behind < 3.5) h.pos += behind < 1.5 ? 0.5 : behind < 2.5 ? 0.25 : 0.125;
+    // (further behind than that, it takes the last one's place)
+    const t = stepTime(h.pos), at = audioAt(t), m = leadNote(h.pos, zone, h.all);
+    if (at != null) h.voice?.setNote(m, at);
+    leadThenChange(h);
+    if (h.shown === Math.floor(h.pos)) return;     // however fast the slide, one light a step
+    h.shown = Math.floor(h.pos);
+    onVisual({ kind: 'note', inst: 'lead', pid: pl.id, color: pl.color, pitch: pitch01('lead', m), at: t });
+  }
+  /** The lead was just sent somewhere: if the next chord change after that is scheduled already, send it on from there. */
+  function leadThenChange(h) {
+    const change = (Math.floor(h.pos / STEPS_PER_CHORD) + 1) * STEPS_PER_CHORD, at = change < nextStep ? audioAt(stepTime(change)) : null;
+    if (at != null) h.voice?.setNote(leadNote(change, h.zone, h.all), at, true);
   }
 
   function heldNotes(h, chord) {
@@ -508,6 +586,7 @@ export function createBand({ engine, clock, rng = Math.random, song = createCond
   function retune(pl, n, at) {
     const h = pl.held;
     if (!h?.voice) return;
+    if (h.inst === 'lead') { if (at != null && h.pos < n) h.voice.setNote(leadNote(n, h.zone, h.all), at, true); return; }
     const notes = heldNotes(h, song.chordAt(n));
     const key = notes.join(',');
     if (key === h.notesKey) return;
@@ -519,7 +598,7 @@ export function createBand({ engine, clock, rng = Math.random, song = createCond
     const h = pl.held;
     if (!h) return;
     pl.held = null;
-    if (h.voice) h.voice.release(clock.toAudio(Math.max(now, stepTime(h.startStep) + 0.05)) ?? engine.ac.currentTime);
+    if (h.voice) h.voice.release(clock.toAudio(Math.max(now, stepTime(h.startStep) + (h.inst === 'lead' ? 0.2 : 0.05), h.inst === 'lead' ? stepTime(h.pos) + 0.06 : 0)) ?? engine.ac.currentTime);
     // never before its start, which was quantised into the future
     onVisual({ kind: 'hold', ph: 'e', inst: h.inst, pid: pl.id, color: pl.color, at: Math.max(now, stepTime(h.startStep)) });
   }

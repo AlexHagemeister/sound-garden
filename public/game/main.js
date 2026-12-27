@@ -18,7 +18,7 @@ const ac = vn.audio();
 // The song cycle: SONG in song.js, with anything the URL sets (?clear=, ?tempos=, ?key= …).
 // ?seed=<n> makes the random choices repeatable.
 const song = createConductor(readSong(params), params.has('seed') ? seeded(params.get('seed')) : Math.random);
-// Between songs: TRANSITION in song.js, with ?transition=none, ?breath=, ?rise= and ?riseLevel=
+// Between songs: TRANSITION in song.js, with ?transition=none, ?breath=, ?rise=, ?riseLevel= and ?change=
 const transition = readTransition(params);
 const engine = createEngine(ac, { bpm: song.loopAt(0).bpm });
 
@@ -50,8 +50,8 @@ garden.seedGarden();
 
 let restoring = false;          // a loop is being given back: nobody tapped it, so nothing grows
 const band = createBand({
-  engine, clock, song,
-  restBars: transition.bars, riseBars: transition.rise, riseLevel: transition.riseLevel,
+  engine, clock, song, rng: params.has('seed') ? seeded(params.get('seed')) : Math.random,
+  restBars: transition.bars, riseBars: transition.rise, riseLevel: transition.riseLevel, changes: transition.changes,
   onVisual: ev => { if (!restoring) garden.event(ev); },
   onChord: ch => garden.event({ kind: 'chord', ...ch }),
   onSong: sg => garden.event({ kind: 'song', ...sg }),
@@ -61,12 +61,12 @@ const band = createBand({
     // scheduled ahead, so phones can wait and light it on time instead of early.
     const at = Math.round(performance.timeOrigin + b.at * 1000 + (ac.outputLatency || ac.baseLatency || 0) * 1000);
     // live: the sound is on, so phones pulse with it (before the first click, beats tick in silence)
-    if (vn.players.length) vn.toPhone('*', { k: 'beat', b: b.beat, chord: b.chord, next: b.next, prog: b.progression, bpm: b.bpm, bar: b.bar, rest: b.rest, roots: b.roots, at, live: ac.state === 'running' });
+    if (vn.players.length) vn.toPhone('*', { k: 'beat', b: b.beat, chord: b.chord, next: b.next, prog: b.progression, bpm: b.bpm, bar: b.bar, rest: b.rest, roots: b.roots, homes: b.homes, minors: b.minors, majors: b.majors, fits: b.fits, at, live: ac.state === 'running' });
   },
 });
 
 // ---- players --------------------------------------------------------------------
-const STARTERS = ['bells', 'pads', 'drums', 'pluck', 'bass', 'choir', 'arp'];
+const STARTERS = ['bells', 'pads', 'drums', 'pluck', 'bass', 'choir', 'arp', 'lead'];
 const KEEP = 20 * 60;           // seconds a drum loop waits for its player: a locked phone leaves, and comes back when it wakes
 const loops = new Map();        // player id → { pattern, at }, for those who have left
 vn.onJoin(p => {
@@ -101,7 +101,7 @@ vn.onInput((p, input) => {
     else if (d.k === 'on' && d.i === 'bass') band.bassStill(p.id, d.p);
     else if (d.k === 'back' && d.i === 'bass') band.bassBack(p.id, Math.floor(Number(d.p)), d.sc === 1);
     else if (d.k === 'up' && d.i === 'bass') band.bassUp(p.id, d.p);
-    else if (d.k === 'xy' && (d.ph === 's' || d.ph === 'm' || d.ph === 'e')) band.xy(p.id, d.i, d.ph, Number(d.x), Number(d.y));
+    else if (d.k === 'xy' && (d.ph === 's' || d.ph === 'm' || d.ph === 'e')) band.xy(p.id, d.i, d.ph, Number(d.x), Number(d.y), { sound: d.v, all: d.f === 1 });
     else if (d.k === 'seq' && d.i === 'drums') {
       // the drum sequencer: set a step, clear, or just ask; the phone always gets the pattern back
       if (d.clear) band.seqClear(p.id);

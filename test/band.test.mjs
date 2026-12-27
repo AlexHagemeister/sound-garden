@@ -2,8 +2,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createBand } from '../public/game/band.js';
-import { FIXED, createConductor, readSong } from '../public/game/song.js';
-import { STEPS_PER_CHORD, STEPS_PER_BEAT, CHORDS, chordAt } from '../public/game/music.js';
+import { INST } from '../public/game/shared.js';
+import { FIXED, CHANGES, createConductor, readSong } from '../public/game/song.js';
+import { STEPS_PER_CHORD, STEPS_PER_BEAT, CHORDS, chordAt, scaleNote, PROGRESSIONS } from '../public/game/music.js';
 
 const S = 60 / FIXED.cycles.tempo.start / STEPS_PER_BEAT;   // one sixteenth at the fixed groove's tempo, seconds
 const pc = m => ((m % 12) + 12) % 12;
@@ -28,11 +29,17 @@ function fakeEngine() {
     calls.push(c);
     return { release: t => { c.end = t; }, setNote: (m, at) => calls.push({ fn: 'bass.setNote', m, at }), stay: at => calls.push({ fn: 'bass.stay', at }) };
   };
+  engine.sing = (m, at, o) => {
+    const c = { fn: 'sing', m, at, sound: o.sound, tone: o.tone, end: null };
+    calls.push(c);
+    return { release: t => { c.end = t; }, setNote: (m, at, carried) => calls.push({ fn: 'sing.setNote', m, at, carried }), setTone: x => { c.tone = x; } };
+  };
+  engine.change = (kind, at, peak, drop) => calls.push({ fn: 'change', m: kind, at, peak, drop });
   engine.sweep = (at, peak, wash, o) => calls.push({ fn: 'sweep', at, peak, wash, level: o.level });
   return { engine, calls };
 }
 
-function setup({ start = 0, song, restBars, riseBars, riseLevel } = {}) {
+function setup({ start = 0, song, restBars, riseBars, riseLevel, changes } = {}) {
   let now = start;
   const clock = { now: () => now, toAudio: t => t };
   const { engine, calls } = fakeEngine();
@@ -41,7 +48,7 @@ function setup({ start = 0, song, restBars, riseBars, riseLevel } = {}) {
   let seed = 42;
   const rng = () => ((seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31);
   const songs = [], seen = [];
-  const band = createBand({ onVisual: v => seen.push(v), engine, clock, rng, song, restBars, riseBars, riseLevel, onBeat: b => beats.push(b), onSong: x => songs.push(x) });
+  const band = createBand({ onVisual: v => seen.push(v), engine, clock, rng, song, restBars, riseBars, riseLevel, changes, onBeat: b => beats.push(b), onSong: x => songs.push(x) });
   band.start(start);
   band.addPlayer({ id: 'p1', color: '#fff', index: 0 }, 'bells');
   return { band, engine, calls, beats, songs, seen, set: t => { now = t; } };
@@ -172,6 +179,17 @@ test('a stall that skips a chord change leaves a held bass note in the new chord
   band.tap('p1', 'bass', 0, { hold: true });
   set(change + 0.9); band.bassStill('p1', 0); band.tick();
   assert.equal(pc(calls.filter(c => c.fn === 'bass.setNote').at(-1).m), chordAt(STEPS_PER_CHORD).root);
+});
+
+test('a stall that skips a chord change leaves a held lead in the new chord', () => {
+  const change = STEPS_PER_CHORD * S;
+  for (let k = 0; k < INST.lead.zones; k++) {
+    const { band, calls, set } = setup();
+    set(change - 0.5); band.tick();
+    band.xy('p1', 'lead', 's', 0.5, zoneY(k));
+    set(change + 0.9); band.tick();
+    assert.equal(sung(calls, change + 1.2), scaleNote(chordAt(STEPS_PER_CHORD), 57, k));
+  }
 });
 
 test('two bass fingers lifted together just before a chord change: the last note still follows the chord', () => {
@@ -325,12 +343,13 @@ test('a whole progression of ambient music and held instruments stays in key', (
   band.addPlayer({ id: 'p2', color: '#fff', index: 1 }, 'pads');
   band.addPlayer({ id: 'p3', color: '#fff', index: 2 }, 'arp');
   band.addPlayer({ id: 'p4', color: '#fff', index: 3 }, 'choir');
+  band.addPlayer({ id: 'p7', color: '#fff', index: 6 }, 'lead');
   const total = CHORDS.length * STEPS_PER_CHORD;
   for (let n = 0; n <= total; n++) {
     const t = n * S;
     set(t);
     // keep the held instruments moving so they aren't timed out; re-grab every 64 steps
-    for (const [id, inst] of [['p2', 'pads'], ['p3', 'arp'], ['p4', 'choir']]) {
+    for (const [id, inst] of [['p2', 'pads'], ['p3', 'arp'], ['p4', 'choir'], ['p7', 'lead']]) {
       const y = (n % 97) / 97;
       band.xy(id, inst, n % 64 === 63 ? 'e' : n % 64 === 0 ? 's' : 'm', (n % 41) / 41, y);
     }
@@ -355,7 +374,7 @@ test('a whole progression of ambient music and held instruments stays in key', (
 test('through key, progression and tempo changes, every note is in key and on the grid', () => {
   const song = createConductor(readSong(new URLSearchParams('clear=20')));
   const { band, calls, beats, songs, set } = setup({ song });
-  for (const [id, inst] of [['p2', 'pads'], ['p3', 'arp'], ['p4', 'choir'], ['p5', 'drums'], ['p6', 'bass']]) band.addPlayer({ id, color: '#fff', index: 1 }, inst);
+  for (const [id, inst] of [['p2', 'pads'], ['p3', 'arp'], ['p4', 'choir'], ['p7', 'lead'], ['p5', 'drums'], ['p6', 'bass']]) band.addPlayer({ id, color: '#fff', index: 1 }, inst);
   const taps = [];
   const END = 240;
   for (let t = 0, i = 0; t < END; t += 0.025, i++) {
@@ -363,7 +382,7 @@ test('through key, progression and tempo changes, every note is in key and on th
     // a tap now and then, at moments that don't line up with the grid
     if (i % 7 === 0) { const before = calls.length; band.tap('p1', 'bells', i % 12); band.tap('p6', 'bass', i % 8); taps.push({ t, from: before, to: calls.length }); }
     if (i % 11 === 0) band.tap('p5', 'drums', i % 9);
-    for (const [id, inst] of [['p2', 'pads'], ['p3', 'arp'], ['p4', 'choir']]) {
+    for (const [id, inst] of [['p2', 'pads'], ['p3', 'arp'], ['p4', 'choir'], ['p7', 'lead']]) {
       band.xy(id, inst, i % 300 === 299 ? 'e' : i % 300 === 0 ? 's' : 'm', (i % 41) / 41, (i % 97) / 97);
     }
     band.tick();
@@ -594,16 +613,18 @@ test('a long rest never swallows a short song: the loops always get its last two
   assert.ok(Math.abs(songs[0].rest - 6 * bar140) < 1e-6, 'the screen is told a different end');
 });
 
-test("the ambience stays back while a loop rests: no shaker of its own fills the gap", () => {
-  const shakersInRest = loop => {
+test("the garden's own tune stays back while a loop rests: it doesn't fill the gap", () => {
+  const inRest = (loop, fn) => {
     const { song, T } = tempoChange();
-    const { band, calls, set } = setup({ song, restBars: 8 });
+    const { band, calls, songs, set } = setup({ song, restBars: 8 });
     if (loop) band.seqSet('p1', 0, 0, true);
     for (let t = 0; t < T + 8 * bar140; t += 0.025) { set(t); band.tick(); }
-    return calls.filter(c => c.fn === 'drum' && c.m === 'shaker' && c.at >= T - 1e-6).length;
+    return calls.filter(c => c.fn === fn && c.at >= T - 1e-6 && c.at < T + songs[0].rest - 1e-6).length;
   };
-  assert.ok(shakersInRest(false) > 0, 'an empty room has its shimmer (or this test proves nothing)');
-  assert.equal(shakersInRest(true), 0);
+  assert.ok(inRest(false, 'bell') > 0, 'an empty room has its tune (or this test proves nothing)');
+  assert.equal(inRest(true, 'bell'), 0);
+  assert.equal(inRest(true, 'drum'), 0);
+  assert.equal(inRest(false, 'drum'), 0, 'and its own percussion rests too, with nobody there');
 });
 
 // ---- the noise that rises into a new song and washes out over the rest --------------------
@@ -629,4 +650,250 @@ test('no noise inside a song, or when it is turned off', () => {
   const off = setup({ song, restBars: 4, riseBars: 0 });
   for (let t = 0; t < T + 2; t += 0.025) { off.set(t); off.band.tick(); }
   assert.equal([...inside.calls, ...off.calls].filter(c => c.fn === 'sweep').length, 0);
+});
+
+test('song changes are shuffled: every kind comes round, never the same twice in a row, each peaking on the new song', () => {
+  const song = createConductor(readSong(new URLSearchParams('clear=1&progressions=lament&tempos=120,140')));
+  const { band, calls, songs, set } = setup({ song, restBars: 4, riseBars: 2, changes: CHANGES });
+  for (let t = 0; t < 600; t += 0.05) { set(t); band.tick(); }
+  const made = calls.filter(c => c.fn === 'change'), kinds = made.map(c => c.m);
+  assert.ok(kinds.length >= 25);
+  for (let i = 0; i + 5 <= kinds.length; i += 5) assert.equal(new Set(kinds.slice(i, i + 5)).size, 5, 'each once before any again');
+  for (let i = 1; i < kinds.length; i++) assert.notEqual(kinds[i], kinds[i - 1]);
+  assert.ok(new Set([0, 5, 10, 15, 20].map(i => kinds.slice(i, i + 5).join())).size > 1, 'in a new order');
+  made.forEach((c, i) => {
+    assert.ok(Math.abs(c.peak - songs[i].at) < 1e-6);
+    assert.ok(Math.abs(c.drop - songs[i].at - songs[i].rest) < 1e-6, 'what drops, drops with the drums');
+    const noise = calls.filter(x => x.fn === 'sweep')[i];
+    assert.ok(Math.abs(noise.peak - (c.m === 'lift' ? c.drop : c.peak)) < 1e-6);
+  });
+});
+
+test('in songs of one loop, a change leaves the last one its release: the drums have been back a bar before the next build', () => {
+  for (const progression of ['lament', 'sky', 'pendulum']) for (const restBars of [0, 1, 4, 8]) {
+    const song = createConductor(readSong(new URLSearchParams(`clear=1&progressions=${progression}&tempos=120,140`)));
+    const { band, calls, songs, set } = setup({ song, restBars, riseBars: 8, changes: CHANGES });
+    for (let t = 0; t < 200; t += 0.05) { set(t); band.tick(); }
+    const made = calls.filter(c => c.fn === 'change');
+    assert.ok(made.length >= 6);
+    made.forEach((c, i) => {
+      assert.ok(Math.abs(c.peak - songs[i].at) < 1e-6, 'and each still peaks on its song');
+      if (i) assert.ok(c.at >= made[i - 1].drop + 4 * 60 / 140 - 1e-6, `${progression}, ${restBars} bars: ${(c.at - made[i - 1].drop).toFixed(2)} s after the last`);
+    });
+  }
+});
+
+test('the chimes quicken towards the new song, land on its root, and thin out after it, in key all the way', () => {
+  const { song, T } = tempoChange();
+  const run = changes => { const s = setup({ song, restBars: 4, riseBars: 8, changes }); s.band.seqSet('p1', 0, 0, true); for (let t = 0; t < T + 6 * bar140; t += 0.025) { s.set(t); s.band.tick(); } return s.calls.filter(c => c.fn === 'bell' && c.at > T - 20); };
+  assert.equal(run(['dive']).length, 0, 'only when it is their turn');
+  const bells = run(['chimes']), step = c => Math.round(c.at < T - 1e-6 ? 256 + (c.at - T) / (15 / 90) : 256 + (c.at - T) / (15 / 140));
+  for (const b of bells) assert.ok(song.chordAt(step(b)).scale.includes(b.m % 12), `${b.m} at step ${step(b)}`);
+  const land = bells.findIndex(b => Math.abs(b.at - T) < 1e-6);
+  assert.equal(bells[land].m % 12, song.chordAt(256).root);
+  const inBar = k => bells.filter(b => Math.floor((step(b) - 256) / 16) === k).length;
+  const before = [-4, -3, -2, -1].map(inBar), after = [0, 1, 2, 3].map(inBar);
+  before.reduce((a, b) => { assert.ok(b >= a, `${before}`); return b; });
+  after.reduce((a, b) => { assert.ok(b <= a, `${after}`); return b; });
+  assert.ok(before[3] > 2 * before[0] && inBar(4) === 0 && inBar(-5) === 0);
+});
+
+// ---- the lead: one note at a time, sung on zones
+const zoneY = k => (k + 0.5) / INST.lead.zones;
+/** What the lead sounds at time t: the last thing said for that moment or before it wins, and whatever it replaced is forgotten, as in audio.js. */
+function sung(calls, t) {
+  let plan = [];
+  for (const c of calls) {
+    if (c.fn === 'sing') plan = [c];
+    else if (c.fn === 'sing.setNote') plan = [...plan.filter(p => p.at < c.at - 0.01), c];
+  }
+  return plan.filter(p => p.at <= t + 1e-9).at(-1)?.m;
+}
+
+test('each zone of the lead is a place on the chord\'s five-note scale, from the bottom up, on the next sixteenth', () => {
+  for (let k = 0; k < INST.lead.zones; k++) {
+    const { band, calls, set } = setup();
+    set(9 * S + 0.01);
+    band.xy('p1', 'lead', 's', 0.5, zoneY(k));
+    const c = calls.find(c => c.fn === 'sing');
+    assert.equal(c.m, scaleNote(chordAt(0), 57, k));
+    assert.ok(Math.abs(c.at - 10 * S) < 1e-9);
+  }
+});
+
+test('a drag at any pace plays every zone it crosses, in order and in time, even when the network delivers it in lumps', () => {
+  const z = INST.lead.zones, up = [...Array(z).keys()].map(k => scaleNote(chordAt(0), 57, k));
+  for (const [each, lump] of [[0.4, 1], [0.2, 1], [0.1, 1], [0.05, 1], [0.1, 2], [0.06, 3], [0.005, 1]]) {
+    const { band, calls, set } = setup();
+    let end = 1;
+    set(1); band.tick(); band.xy('p1', 'lead', 's', 0.5, zoneY(0));
+    for (let k = 1; k < z; k++) { set(end = 1 + each * Math.ceil(k / lump) * lump); band.xy('p1', 'lead', 'm', 0.5, zoneY(k)); }
+    // what is sounding, looked at every few milliseconds
+    const heard = [], what = `${each} s a zone, ${lump} at a time`;
+    for (let t = 1; t < 5; t += 0.004) { const m = sung(calls, t); if (m != null && m !== heard.at(-1)) heard.push(m); }
+    assert.deepEqual(heard, up, what);
+    const moves = calls.filter(c => c.fn === 'sing.setNote').map(c => c.at / S), fine = each > S ? 1 : 8;
+    for (const p of moves) assert.ok(Math.abs(p * fine - Math.round(p * fine)) < 1e-6, `${what}: a note at step ${p}`);
+    assert.ok(moves.at(-1) * S - end < 4 * S, `${what}: the last came ${moves.at(-1) * S - end} s after the finger`);
+  }
+});
+
+test('moving within a zone starts and moves nothing, and a flood of zones cannot fall behind: the last one sounds soon', () => {
+  const { band, calls, set } = setup();
+  set(1);
+  band.xy('p1', 'lead', 's', 0.2, zoneY(2));
+  set(1.3);
+  band.xy('p1', 'lead', 'm', 0.9, zoneY(2) + 0.02);
+  assert.equal(calls.filter(c => c.fn === 'sing.setNote').length, 0);
+  assert.equal(calls.find(c => c.fn === 'sing').tone, 0.9);
+  for (let i = 0; i < 500; i++) band.xy('p1', 'lead', 'm', 0.9, zoneY(i % 9));
+  band.xy('p1', 'lead', 'm', 0.9, zoneY(5));
+  assert.equal(calls.filter(c => c.fn === 'sing').length, 1, 'one voice');
+  assert.ok(!calls.filter(c => c.fn === 'sing.setNote').at(-1).carried);
+  assert.equal(sung(calls, 1.3 + 4.5 * S), scaleNote(chordAt(0), 57, 5));
+});
+
+test('a quick swipe that has already lifted still plays its last note', () => {
+  const { band, calls, set } = setup();
+  set(1); band.xy('p1', 'lead', 's', 0.5, zoneY(0));
+  set(1.3); for (const k of [1, 2, 3]) band.xy('p1', 'lead', 'm', 0.5, zoneY(k));
+  band.xy('p1', 'lead', 'e', 0, 0);
+  assert.ok(calls.find(c => c.fn === 'sing').end >= calls.filter(c => c.fn === 'sing.setNote').at(-1).at + 0.04);
+});
+
+test('however a slide falls round a chord change, the lead ends on the zone under the finger, in the new chord', () => {
+  // a zone whose note the new chord moves, or this proves nothing
+  // at a quick tempo, where a slide often lands on a step before a change that is scheduled already
+  const at140 = () => createConductor(readSong(new URLSearchParams('tempo=140&tempoEvery=0&keyEvery=0&clear=0')));
+  const song = at140(), chordAt = n => song.chordAt(n), six = 60 / 140 / STEPS_PER_BEAT;
+  const C = STEPS_PER_CHORD, k = [...Array(INST.lead.zones).keys()].find(k => scaleNote(chordAt(0), 57, k) !== scaleNote(chordAt(C), 57, k));
+  assert.ok(k >= 0);
+  for (let before = -0.3; before < 0.3; before += 0.0137) {
+    const { band, calls, set } = setup({ song: at140() });
+    const T = C * six, moves = [[T + before, k + 1], [T + before + 0.02, k + 2], [T + before + 0.04, k]];
+    set(T - 1); band.tick(); band.xy('p1', 'lead', 's', 0.5, zoneY(0));
+    for (let t = T - 1; t < T + 1; t += 0.01) {
+      set(t); band.tick();
+      while (moves[0]?.[0] <= t) band.xy('p1', 'lead', 'm', 0.5, zoneY(moves.shift()[1]));
+      if (calls.length > 4000) break;
+    }
+    assert.equal(sung(calls, T + 0.9), scaleNote(chordAt(C), 57, k), `slid ${before.toFixed(3)} s from the change`);
+  }
+});
+
+test('one move just before a chord change, whenever it comes, ends in the new chord', () => {
+  // at a quick tempo, where a move often lands on a step before a change that is scheduled already
+  const at140 = () => createConductor(readSong(new URLSearchParams('tempo=140&tempoEvery=0&keyEvery=0&clear=0')));
+  const song = at140(), C = STEPS_PER_CHORD, T = C * (60 / 140 / STEPS_PER_BEAT), note = (n, k) => scaleNote(song.chordAt(n), 57, k);
+  const k = [...Array(INST.lead.zones).keys()].find(k => note(0, k) !== note(C, k));
+  for (let before = 0.4; before > 0; before -= 0.0137) {
+    const { band, calls, set } = setup({ song: at140() });
+    set(T - 1); band.xy('p1', 'lead', 's', 0.5, zoneY(k + 1));
+    let moved = false;
+    for (let t = T - 1; t < T + 0.5; t += 0.01) {
+      set(t); band.tick();
+      if (!moved && t >= T - before) { moved = true; band.xy('p1', 'lead', 'm', 0.5, zoneY(k)); }
+    }
+    assert.equal(sung(calls, T + 0.4), note(C, k), `moved ${before.toFixed(3)} s before`);
+  }
+});
+
+test('a held lead takes another sound or scale at once, and one that starts again mid-hold keeps its own', () => {
+  const { band, calls, set } = setup(), sings = () => calls.filter(c => c.fn === 'sing');
+  const say = (ph, o) => band.xy('p1', 'lead', ph, 0.5, zoneY(4), o);
+  set(1); say('s', { sound: 'fuzz', all: true });
+  set(1.5); say('m', { sound: 'fuzz', all: true });
+  say('m');
+  assert.equal(sings().length, 1, 'the same again is the same note, and so is a move that names no sound');
+  set(5); band.tick();                              // the phone went quiet: let go
+  assert.ok(sings()[0].end > 0);
+  say('m', { sound: 'fuzz', all: true });
+  assert.deepEqual([sings()[1].sound, sings()[1].m], ['fuzz', sings()[0].m]);
+  set(5.5); say('m', { sound: 'glass', all: true });
+  assert.deepEqual([sings()[2].sound, sings()[2].m], ['glass', sings()[1].m]);
+  set(6); say('m', { sound: 'glass', all: false });
+  assert.equal(sings()[3].m, scaleNote(chordAt(band.step), 57, 4));
+  for (const odd of [7, {}, 'kazoo', null]) { set(6.2); say('m', { sound: odd }); set(6.4); say('m', { sound: odd }); }
+  assert.equal(sings().length, 5, 'nonsense is the first sound, once');
+});
+
+test('a lead held still follows its zone into the next chord', () => {
+  const C = STEPS_PER_CHORD;
+  for (let k = 0; k < INST.lead.zones; k++) {
+    const { band, calls, set } = setup();
+    set(C * S - 1); band.xy('p1', 'lead', 's', 0.5, zoneY(k));
+    for (let t = C * S - 1; t < C * S + 0.5; t += 0.02) { set(t); band.tick(); }
+    assert.ok(calls.filter(c => c.fn === 'sing.setNote').every(c => c.carried), 'the chord moved it, not the finger');
+    assert.equal(sung(calls, C * S - 0.02), scaleNote(chordAt(0), 57, k));
+    assert.equal(sung(calls, C * S + 0.02), scaleNote(chordAt(C), 57, k));
+  }
+});
+
+test('the lead stops when the finger lifts, the player leaves, picks something else, goes quiet, or the piece ends; a quick touch still sounds', () => {
+  const ways = {
+    lift: ({ band }) => band.xy('p1', 'lead', 'e', 0, 0), leave: ({ band }) => band.removePlayer('p1'),
+    pick: ({ band }) => band.setInstrument('p1', 'bells'), end: ({ band }) => band.stop(),
+    silence: ({ band, set }) => { set(5); band.tick(); },
+  };
+  for (const [name, go] of Object.entries(ways)) {
+    const s = setup();
+    s.set(1); s.band.xy('p1', 'lead', 's', 0.5, 0.5);
+    s.set(1.02); go(s);
+    const c = s.calls.find(c => c.fn === 'sing');
+    assert.ok(c.end >= c.at + 0.15 && c.end < 5.1, `${name}: ended ${c.end}, began ${c.at}`);
+  }
+});
+
+test('the lead has the sound that was chosen, and the first one when asked for nonsense', () => {
+  const [first, second] = INST.lead.sounds;
+  for (const [asked, got] of [[second.id, second.id], [undefined, first.id], ['constructor', first.id], [7, first.id]]) {
+    const { band, calls } = setup();
+    band.xy('p1', 'lead', 's', 0.5, 0.5, { sound: asked });
+    assert.equal(calls.find(c => c.fn === 'sing').sound, got);
+  }
+});
+
+test('with all notes the lead has the seven of the scale, from the minor root with the major one two zones up, and says which fit the chord', () => {
+  for (const progression of Object.keys(PROGRESSIONS)) {
+    const song = createConductor(readSong(new URLSearchParams(`progressions=${progression}`))), n = INST.lead.zones, chord = song.chordAt(0);
+    const { band, calls, beats, set } = setup({ song }), got = [];
+    for (let k = 0; k < n; k++) { band.xy('p1', 'lead', 's', 0.5, (k + 0.5) / n, { all: true }); got.push(calls.filter(c => c.fn === 'sing').at(-1).m); band.xy('p1', 'lead', 'e', 0, 0); }
+    set(0.1); band.tick();
+    assert.equal(new Set(got.map(pc)).size, 7);
+    for (const p of [...chord.tones, ...chord.scale]) assert.ok(got.map(pc).includes(p), `${progression}: ${p}`);
+    // the first three notes of a minor scale, and of a major one from two zones up (Lydian and Dorian differ only further along)
+    assert.deepEqual([1, 2, 7].map(k => got[k] - got[0]), [2, 3, 12]);
+    assert.deepEqual([3, 4].map(k => got[k] - got[2]), [2, 4]);
+    got.forEach((m, k) => {
+      assert.equal(!!(beats[0].fits >> k & 1), chord.scale.includes(pc(m)));
+      assert.equal(!!(beats[0].minors >> k & 1), k % 7 === 0);
+      assert.equal(!!(beats[0].majors >> k & 1), k % 7 === 2);
+    });
+  }
+});
+
+test('with all notes no zone changes its note, or its name, until the next song', () => {
+  for (const progression of Object.keys(PROGRESSIONS)) {
+    // songs of a few loops, each in a new key: the last chord of each is already on its way there
+    const song = createConductor(readSong(new URLSearchParams(`progressions=${progression}&clear=60`))), z = INST.lead.zones;
+    const { band, calls, beats, set } = setup({ song }), zones = new Map(), seen = new Map();
+    let now = 0;
+    for (let i = 0; now < 200; i++) {
+      now = i * 0.05; set(now); band.tick();
+      const k = i % z, had = calls.length;
+      band.xy('p1', 'lead', 's', 0.5, (k + 0.5) / z, { all: true });
+      const c = calls.slice(had).find(c => c.fn === 'sing'), on = song.loopAt(Math.floor(band.stepAt(c.at) + 1e-6)).song;
+      band.xy('p1', 'lead', 'e', 0, 0);
+      const key = `${on}:${k}`;
+      assert.equal(c.m, zones.get(key) ?? c.m, `${progression}, song ${on}, zone ${k}`);
+      zones.set(key, c.m);
+    }
+    for (const b of beats) {
+      const on = song.loopAt(b.bar * 16 + b.beat * 4).song, said = `${b.minors},${b.majors}`;
+      assert.equal(said, seen.get(on) ?? said);
+      seen.set(on, said);
+    }
+    assert.ok(seen.size >= 3, 'through a few key changes');
+    assert.ok(new Set([...zones].filter(([k]) => k.endsWith(':0')).map(([, m]) => m)).size > 1, 'and each song has its own');
+  }
 });

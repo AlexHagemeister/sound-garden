@@ -1,6 +1,6 @@
 # 🌱 Sound Garden
 
-Every phone is an instrument. Pads, bass, bells, plucks, drums, choir and arps,
+Every phone is an instrument. Pads, bass, bells, plucks, drums, choir, arps and a lead,
 all locked to one key and one groove. Every note grows a glowing plant in your
 colour on the big screen, and the room plays a garden into bloom.
 
@@ -20,7 +20,7 @@ npm start
 in your home folder). Open it and the garden opens in your browser; quit it and the server stops.
 
 Keys on the screen: **Q** hides or shows the QR, **F** toggles fullscreen.
-`http://localhost:8370/?demo` adds seven pretend players jamming, for testing
+`http://localhost:8370/?demo` adds eight pretend players jamming, for testing
 without phones.
 
 `npm test` runs the unit tests. `npm run e2e` is a headless smoke test: a screen and two
@@ -141,8 +141,8 @@ Changes from the original:
 - `game/controller.html`: redrawn as a window onto the big screen's meadow. `play.html` draws the night behind it
   (sky, moon, aurora, hills, lake, grass: built once, then moved only by the compositor) and tilts it up for the open-air
   instruments and down for the ones you tap. Each instrument is drawn as the plant it grows, each pad is a dim flower
-  that floods with light under a finger, a held finger grows its plant (a vine, a lily or a fern), and every touch sends a seed of light up
-  the phone. One canvas draws the light, only while something is alive. The messages it sends are unchanged.
+  that floods with light under a finger, a held finger glows and leaves a trail, and every touch sends a seed of light up
+  the phone. One canvas draws the light, only while something is alive. Its messages are the original's, with a few added (`game/shared.js` lists them).
   The countdown after a song change shows on every instrument, not only the sequencer.
   Song, chords and beat dots are one quiet line beside the name, and an instrument's hint fades after four touches and stays away until the page is opened afresh.
   Clear in the sequencer turns into Undo for 5 s. The night drifts slowly and comes to rest 6 s after the last touch,
@@ -167,6 +167,11 @@ Changes from the original:
   sounds until it is let go, and slides back to an earlier pad still held (`game/controller.html` says when). A Chord | Scale switch on the phone
   lays the same five notes out from the chord's root, or as the bells do, so that pads hardly move, with the chord's root lit.
   The mix also has a little more treble and less low end in the reverb.
+- The garden's own music. The original picked each note by chance. Now (`game/ambience.js`) each song has a short tune: said, repeated over
+  the next chord, answered by another voice, then a rest, over a soft hand percussion that is one pattern a song. While people play it leaves the tune to them.
+  A new instrument, the lead: one sustained note at a time on zones, laid out like the bells or with every note of the scale, with three sounds to choose from,
+  each several layers deep, with echoes and an ensemble of its own.
+  Bells, pluck and arp are quieter with more reverb and echo, and so is the noise between songs.
 - Wind and note light. Every half minute or so a slow swell of air crosses the meadow, leaning grass and plants
   a little and carrying pollen (`?wind=<0 to 2>`, read in `game/main.js`), and a note's colour lights the ground and
   grass where it lands. `game/garden.js` says when; `game/world/` draws it.
@@ -190,9 +195,10 @@ Changes from the original:
   beat (`rest`), which `game/main.js` passes on to the phones (`game/shared.js` lists it). In `game/garden.js` the new meadow sprouts plant by plant during the
   rest while a ring fills round the moon, and light rolls across the meadow when the
   drums return. The phone's sequencer (`game/controller.html`) dims and counts down.
-  A soft noise rises over the old song's last 4 bars, peaks on the new song's first
-  beat and washes out during the rest (`sweep()` in `game/audio.js`, timed by
-  `game/band.js`; `?rise=<bars>`, `?riseLevel=<0 to 2>`).
+  A soft noise rises over the old song's last 8 bars, peaks on the new song's first
+  beat (when the drums return, for the change that lands with them) and washes out during the rest (`sweep()` in `game/audio.js`, timed by
+  `game/band.js`; `?rise=<bars>`, `?riseLevel=<0 to 2>`). With it, one of five changes comes over the whole band, shuffled (`CHANGES` in `game/song.js`,
+  `change()` in `game/audio.js`): only the noise, a dive under water, the low end lifting away, a wash of reverb and echo, or a run of bells.
   The `?demo` drummer now plays a painted loop instead of taps, so it rests too.
 - The 3D garden. `game/garden.js` no longer draws plants: it keeps what grows, when and for how
   long, and the words on top. The new `game/world/` draws it all as a 3D meadow with three.js (vendored in

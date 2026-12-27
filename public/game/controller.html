@@ -21,7 +21,7 @@ body {position:relative;padding:calc(var(--t) + 44px) var(--r) 0 var(--l);text-s
 #dots span,.cell::before,.cell::after {border-radius:50%}
 
 #picker {display:flex;padding:0 4px}
-.inst {flex:1 1 0;min-width:44px;height:62px;padding:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:12.5px}
+.inst {flex:1 1 0;min-width:40px;height:62px;padding:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:12.5px}
 .inst svg {width:30px;height:30px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;transition:transform .35s var(--pop)}
 .inst .f {fill:currentColor;fill-opacity:.16}
 .inst::before {left:50%;top:50%;width:92px;height:92px;margin:-53px 0 0 -46px;border-radius:50%;opacity:0;transition:opacity .35s;background:var(--glow)}
@@ -59,6 +59,10 @@ body {position:relative;padding:calc(var(--t) + 44px) var(--r) 0 var(--l);text-s
 .clear.undo span {background:var(--hi);color:#0a1230;text-shadow:none;font-weight:700}
 .modes button {height:44px;padding:0 11px;font-size:14px}
 .modes button.on {color:#fff}
+.modes.alone {margin:0 0 0 -8px}
+.modes.alone button {padding:0 8px}
+#tip .alone + .txt.rest {min-width:0}
+.modes.alone + .txt:not(.rest) {opacity:0}  /* no room for it beside two switches */
 .modes .on::after {left:11%;right:11%;bottom:8px;height:2.5px;border-radius:2px;background:var(--hi);box-shadow:0 0 8px var(--me)}
 
 #stage {flex:1;min-height:0;display:flex}
@@ -105,6 +109,25 @@ body {position:relative;padding:calc(var(--t) + 44px) var(--r) 0 var(--l);text-s
 .xy .lbl {z-index:6;bottom:calc(var(--b) + 14px);width:20%;text-align:center;font-size:15px;font-weight:600;color:#fff;white-space:nowrap}
 .xy .lbl svg {width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;vertical-align:-1px;margin:0 4px}
 .xy .lbl .lily {display:block;width:40px;height:40px;margin:0 auto 1px;stroke-width:1.3}
+.zones {left:0;right:0;top:0;bottom:calc(var(--b) * .6 + 4px);display:flex;flex-direction:column-reverse}
+/* the lead: each note has a band of its own, strung with dew that brightens to the right */
+.zone {flex:1;position:relative;border-top:1px solid rgba(190,212,245,.2)}
+.zones::before {content:'';position:absolute;inset:0;background:linear-gradient(90deg,rgba(3,8,24,.5),rgba(var(--rgb),.1) 45%,rgba(var(--rgb),.38) 80%,rgba(var(--hi-rgb),.5))}  /* the sound opens to the right, and so does the light */
+.zone:nth-child(odd) {background:rgba(150,185,235,.075)}
+.zone::before,.zone::after {content:'';position:absolute;left:0;right:0}
+.zone::before {top:50%;height:6px;margin-top:-3px;opacity:.6;background:radial-gradient(circle,var(--hi) 0 1.2px,transparent 2px) 0 0/22px 6px;-webkit-mask:linear-gradient(90deg,rgba(0,0,0,.3),#000);mask:linear-gradient(90deg,rgba(0,0,0,.3),#000)}
+.zone::after {top:0;bottom:0;opacity:0;transition:opacity .5s;background:linear-gradient(90deg,rgba(var(--rgb),.22),rgba(var(--rgb),.7) 55%,rgba(var(--hi-rgb),.95))}
+.zone.root::before {opacity:1;background-image:radial-gradient(circle,#fff 0 1.8px,var(--me) 2.2px,transparent 3px)}
+.zone.root::after {opacity:.4}  /* where the chord is at home */
+.all {--end:20%}  /* room for the names */
+/* with every note there: no stripes, so that what is dark is what only passes through this chord, whatever its name */
+.all .zone {background:none}
+.all .zone.pass {background:rgba(2,6,20,.5)}
+.zone.pass::before {opacity:.13}
+.zone.pass::after {opacity:0}
+.zone.wait::after {opacity:.55}  /* a finger that waits: the newest one sounds */
+.zone.on::after {opacity:1;transition:none}
+.zone b {position:absolute;z-index:6;left:14px;top:50%;transform:translateY(-50%);font-size:13px;line-height:1;font-weight:650;color:#fff;text-shadow:var(--edge)}
 .xy .hint {left:0;right:0;top:50%;margin-top:-70px;text-align:center;transition:opacity .25s;color:#fff;font:400 23px/1.2 var(--serif)}
 .xy .hint span {transition:opacity 1.2s}
 .xy .hint i {display:block;width:96px;height:96px;margin:0 auto 10px;border-radius:50%;background:radial-gradient(circle,#fff 0 4%, transparent 10%),var(--glow);animation:breathe 2.4s ease-in-out infinite alternate}
@@ -115,7 +138,7 @@ body {position:relative;padding:calc(var(--t) + 44px) var(--r) 0 var(--l);text-s
 @media (orientation: landscape) and (max-height: 520px) {
   body {display:grid;grid-template:44px 1fr / 74px 150px auto 1fr;padding-top:var(--t)}
   #picker {grid-area:1 / 1 / 3 / 2;flex-direction:column;padding:0 0 calc(var(--b) * .6)}
-  .inst {min-height:44px;height:auto;gap:0;font-size:11.5px}
+  .inst {min-height:36px;height:auto;gap:0;font-size:11.5px}
   .inst svg {width:25px;height:25px}
   .inst::after {left:2px;bottom:50%;width:3px;height:22px;margin:0 0 -11px;transform:scaleY(0)}
   #bar {position:relative;top:0;right:0;grid-area:1 / 3;max-width:none;padding:0}
@@ -133,7 +156,11 @@ body {position:relative;padding:calc(var(--t) + 44px) var(--r) 0 var(--l);text-s
   body {grid-template-columns:74px 118px auto 1fr}
   #tip .txt:not(.rest):not(:only-child), #prog {display:none}
   #tip .txt.rest {font-size:11.5px}
+  #tip:has(.alone) {gap:3px;padding:0 12px 0 0}
+  #tip:has(.alone) .modes button {padding:0 6px;margin-left:0;font-size:13px}
+  .modes.alone {margin-left:2px}
 }
+@media (orientation: landscape) and (max-height: 520px) and (max-width: 620px) {body:has(#tip .alone) #chord span {display:none}}   /* the lead's switches leave no room for the next chord */
 @media (prefers-reduced-motion: reduce) {*, ::before, ::after {animation:none !important;transition:none !important}}
   </style>
 </head>
@@ -149,7 +176,7 @@ import vnc from '/sdk/controller.js';
 import { playerColor } from '/sdk/padkit.js';
 import { INSTRUMENTS, INST } from './shared.js';
 
-const STARTERS = ['bells', 'pads', 'drums', 'pluck', 'bass', 'choir', 'arp'];
+const STARTERS = ['bells', 'pads', 'drums', 'pluck', 'bass', 'choir', 'arp', 'lead'];
 const $ = s => document.querySelector(s);
 const root = document.documentElement;
 const CALM = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -184,6 +211,7 @@ const ICONS = {
   pluck: `<path d="M16 21c.3 3 .2 6-.5 9"/><g class="f">${ring(9, 'M16 9c-2.6-3-2.2-6.3 0-7.5 2.2 1.2 2.6 4.5 0 7.5z', 1, 0, '16 12')}</g><circle cx="16" cy="12" r="2.6" fill="currentColor"/>`,
   bass: '<path class="f" d="M3 16.5C3.5 8.5 9 4 16 4s12.5 4.5 13 12.5c-3.5 2-22.5 2-26 0z"/><path d="M12.7 18c.5 4 .2 7.5-1 11h8.6c-1.2-3.5-1.5-7-1-11"/><path d="M11 9.5c-1.2 1.2-2 2.5-2.4 4M16 8v5M21 9.5c1.2 1.2 2 2.5 2.4 4"/>',
   choir: '<path d="M16 21.5V30"/><path class="f" d="M16 2.5c5 4 7.5 8.5 6.5 13.5-.7 3.5-3.2 5.5-6.5 5.5S10.2 19.5 9.5 16C8.5 11 11 6.5 16 2.5z"/><path d="M16 2.5c-2.3 6-2.3 13 0 19 2.3-6 2.3-13 0-19z"/><path d="M16 28c2.5-.2 4.2-1.5 5-4"/>',
+  lead: '<path d="M3 25c4 0 4.5-8 8.5-8s4 5 7.5 5 3-9 5.5-13"/><path class="f" d="M24.5 9c-3-1.6-3.6-4.4-1.6-7.2 3.4.5 5 2.9 4.4 6-.9 1-1.8 1.4-2.8 1.2z"/><path d="M3 29.5h26" opacity=".45"/><path d="M11.5 17c-.4-2.6.6-4.6 3-5.6.9 2.4 0 4.6-3 5.6z"/>',
   arp: '<path d="M9 30C9 19 12 13 17 9.5c4-2.8 9-.7 8.5 3.3-.4 3.2-5 3.2-5 .5 0-1.5 1.7-1.9 2.4-.9"/><path d="M9.7 24.5 4 22.5M9.7 24.5l6 .5M10.8 19.5 5.5 16M10.8 19.5l6 1.5M13 14.5 9 10M13 14.5l5 2.5"/>',
 };
 // Blooms: what stands on each pad. 100 by 100, its foot at (50, 94).
@@ -256,37 +284,14 @@ const fx = (() => {
     stamp('glow', hx, hy, 24 * big, fade * .8);
     stamp('head', hx, hy, 8 * big, fade);
   }
-  // a leaf or petal from (x, y), at angle b, l long and w wide
-  const blade = (x, y, b, l, w, r0 = 0) => {
-    const c = Math.cos(b), s = Math.sin(b), mx = x + c * l * .6, my = y + s * l * .6;
-    g.beginPath(); g.moveTo(x + c * r0, y + s * r0); g.quadraticCurveTo(mx - s * w, my + c * w, x + c * l, y + s * l); g.quadraticCurveTo(mx + s * w, my - c * w, x + c * r0, y + s * r0); g.fill();
-  };
-  // what a held finger grows, as on the big screen: a vine with an open flower, a lily's lantern, or a fern with a glowing tip
-  function growing(h, now) {
-    const age = (now - h.t0) / 1000, gone = h.end ? (now - h.end) / 1100 : 0, a = Math.max(0, 1 - gone), up = Math.min(1, age / .28), k = 1 - (1 - up) ** 3;
-    const sway = CALM ? 0 : Math.sin(age * 1.7) * 10, bx = h.x0 + (h.x - h.x0) * .25, by = H + 8, cx = bx + (h.x - bx) * .15 + sway, cy = h.y + (by - h.y) * .45;
-    const at = u => [(1 - u) ** 2 * bx + 2 * u * (1 - u) * cx + u * u * h.x, (1 - u) ** 2 * by + 2 * u * (1 - u) * cy + u * u * h.y];
-    const arp = h.kind === 'arp', pads = h.kind === 'pads', wavy = u => (pads ? Math.sin(u * 13 + age * .8) * 9 * (1 - u) : 0);
-    g.beginPath(); g.moveTo(bx, by);
-    for (let i = 1; i <= 18; i++) { const u = (i / 18) * k, [x, y] = at(u); g.lineTo(x + wavy(u), y); }
-    g.strokeStyle = `rgb(${rgb})`; g.globalAlpha = .2 * a; g.lineWidth = 11; g.stroke();
-    g.strokeStyle = `rgb(${hi})`; g.globalAlpha = .85 * a; g.lineWidth = 2.2; g.stroke();
-    const n = arp ? 26 : pads ? 9 : 4;
-    g.fillStyle = `rgb(${rgb})`; g.globalAlpha = .62 * a;
-    for (let i = 1; i < n && i / n < k; i++) {
-      const u = i / n, [x, y] = at(u), [x2, y2] = at(u + .02), l = (arp ? 37 - u * 25 : pads ? 21 : 38) * Math.min(1, (k - u) * 4);
-      for (const side of arp ? [-1, 1] : [i % 2 ? 1 : -1]) blade(x + wavy(u), y, Math.atan2(y2 - y, x2 - x) + side * (arp || pads ? 1.05 : .5), l, l * (pads ? .42 : .15));
-    }
-  // across changes the flower (a lily opens from oo to ee), up makes it smaller
-    const beat = arp && !CALM ? Math.abs(Math.sin(age * (1.8 + h.u * 4.4))) : .5 + .5 * Math.sin(age * 3);
-    const r = (74 - h.v * 26) * k * (1 + gone * .5), wide = pads ? .8 : .62, petals = arp ? 0 : 5;
-    stamp('glow', h.x, h.y, (arp ? .75 : 1) * r * (1.7 + beat * .25 + (pads ? h.u * .8 : 0)), a * (.55 + .45 * h.u));
-    for (let i = 0; i < petals; i++) {
-      g.globalAlpha = a * (.42 + .3 * h.u);
-      blade(h.x, h.y, pads ? (CALM ? 0 : age * .22) + (i * Math.PI * 2) / petals : -Math.PI / 2 + (i / 2 - 1) * (.22 + h.u * .6 + beat * .05), r * (1 + beat * .08), ((r * 2.6) / petals) * wide, r * .06);
-      g.globalAlpha = a * .75; g.lineWidth = 1.2; g.stroke();
-    }
-    stamp('head', h.x, h.y, 20, a);
+  // light held under a finger on an open surface: it breathes, with the arp's run on the arp, and is brighter to the right
+  function held(h, now) {
+    const age = (now - h.t0) / 1000, a = (h.end ? Math.max(0, 1 - (now - h.end) / 500) : 1) * Math.min(1, age / .12);
+    const beat = CALM ? .5 : h.kind === 'arp' ? Math.abs(Math.sin(age * (1.8 + h.u * 4.4))) : .5 + .5 * Math.sin(age * 3);
+    const open = h.kind === 'lead' || h.kind === 'pads' ? h.u : .5 + .2 * h.u;   // on these two, right is brighter in sound too
+    stamp('glow', h.x, h.y, 62 + open * 62 + beat * 12, a * (.4 + .6 * open));
+    if (open > .5) stamp('glow', h.x, h.y, 50 + open * 40, a * (open - .5) * 1.4);
+    stamp('head', h.x, h.y, 13 + open * 15, a);
   }
   function frame(now) {
     raf = 0;
@@ -297,7 +302,7 @@ const fx = (() => {
     for (const p of trail) { const k = 1 - (now - p.t) / 700; stamp('glow', p.x, p.y, 10 + 30 * k, .4 * k * k); }
     for (const [id, h] of holds) {
       if (h.end && now - h.end > 1100) { holds.delete(id); continue; }
-      if (h.kind) growing(h, now);
+      if (h.kind) held(h, now);
       else if (h.end) holds.delete(id);
       else stamp('glow', h.x, h.y, 74 + (CALM ? 0 : Math.sin((now - h.t0) / 190) * 7), Math.min(1, (now - h.t0) / 120) * .8);
       const every = h.kind === 'arp' ? 620 - h.u * 320 : 760; // a hold keeps sending seeds up
@@ -324,8 +329,8 @@ const fx = (() => {
   return {
     tint,
     tap(x, y, o = {}) { if (taps.length > 28) taps.shift(); taps.push({ x, y, t0: performance.now(), lean: (x / W - .5) * -1.4, big: 1, flat: .42, dim: 1, ...o }); wake(); },
-    down(id, x, y, kind = '', u = 0, v = 0) { const t = performance.now(); holds.set(id, { x, y, x0: x, u, v, kind, t0: t, fed: t, end: 0 }); wake(); },
-    move(id, x, y, u = 0, v = 0) { const h = holds.get(id); if (!h || h.end) return; if (h.kind) trail.push({ x, y, t: performance.now() }); h.x = x; h.y = y; h.u = u; h.v = v; },
+    down(id, x, y, kind = '', u = 0) { const t = performance.now(); holds.set(id, { x, y, u, kind, t0: t, fed: t, end: 0 }); wake(); },
+    move(id, x, y, u = 0) { const h = holds.get(id); if (!h || h.end) return; if (h.kind) trail.push({ x, y, t: performance.now() }); h.x = x; h.y = y; h.u = u; },
     up(id) { const h = holds.get(id); if (h) h.end = performance.now(); },
     clear() { for (const h of holds.values()) h.end ||= performance.now(); },
   };
@@ -361,7 +366,7 @@ function select(id, tell = true) {
 // Each instrument's hint, and one for each of the drums' two surfaces, goes after a few touches of it, until the page is opened afresh.
 const FEW = 4, knownMemo = 'sound-garden-known';
 const known = new Set((() => { try { return sessionStorage.getItem(knownMemo)?.split(','); } catch { return null; } })());
-const surface = () => (current === 'drums' ? `drums ${drumMode}` : current);
+const surface = () => (current === 'drums' ? `drums ${drumMode}` : current === 'lead' && allNotes ? 'lead all' : current);
 let uncount = () => {};
 function learn() {
   uncount();
@@ -393,7 +398,7 @@ function setRest(bars) {
 // The held instruments say how to play in the middle of the sky, so up here only what they grow.
 function tipText(inst, txt) {
   const seq = inst.id === 'drums' && drumMode === 'seq';
-  txt.textContent = restLeft ? `${inst.id === 'drums' ? '' : 'new song · '}drums back in ${restLeft}` : known.has(surface()) ? '' : seq ? 'tap to sow a loop' : inst.id === 'drums' ? inst.tip : `${inst.mode === 'xy' ? '' : `${inst.tip} · `}grows ${inst.plant}`;
+  txt.textContent = restLeft ? (inst.sounds ? `drums in ${restLeft}` : `${inst.id === 'drums' ? '' : 'new song · '}drums back in ${restLeft}`) : known.has(surface()) ? '' : seq ? 'tap to sow a loop' : inst.id === 'drums' ? inst.tip : `${inst.mode === 'xy' ? '' : `${inst.tip} · `}grows ${inst.plant}`;
   txt.classList.toggle('rest', restLeft > 0);
 }
 // a word in the hint's place, for a moment
@@ -453,6 +458,28 @@ function showTip(inst) {
       sayBriefly(on ? 'pads stay put · glow is the root' : 'pads follow the chord');
     }));
   }
+  if (inst.sounds) {
+    const b = modeSwitch([['All notes', true]], null, () => {
+      allNotes = !allNotes;
+      try { sessionStorage.setItem(allMemo, allNotes ? '1' : ''); } catch { /* fine */ }
+      showTip(inst);
+      lightRoots();
+      resend();
+    });
+    b.classList.add('alone');
+    b.firstChild.classList.toggle('on', allNotes);
+    b.firstChild.setAttribute('aria-pressed', allNotes);
+    parts.unshift(b);
+  }
+  if (inst.sounds) {
+    parts.push(modeSwitch(inst.sounds.map(s => [s.name, s.id]), leadSound, id => {
+      leadSound = id;
+      try { sessionStorage.setItem(soundMemo, id); } catch { /* fine */ }
+      showTip(inst);
+      nameEnds();
+      resend();
+    }));
+  }
   $('#tip').replaceChildren(...parts);
   learn();
 }
@@ -460,8 +487,22 @@ function showTip(inst) {
 // move when the chord changes. There the pads that are the chord's root glow (the screen says which). Any pad fits either way.
 const scaleMemo = 'sound-garden-bass-scale';
 let bassScale = (() => { try { return sessionStorage.getItem(scaleMemo) === 'scale'; } catch { return false; } })();
-let roots = 0;
+let roots = 0, homes = 0, minors = 0, majors = 0, fits = -1;                          // which of the bass's pads, and of the lead's zones, are the root
+const soundMemo = 'sound-garden-lead-sound', allMemo = 'sound-garden-lead-all';
+let allNotes = (() => { try { return sessionStorage.getItem(allMemo) === '1'; } catch { return false; } })();   // the lead on the whole seven-note scale
+let leadSound = (() => { try { return sessionStorage.getItem(soundMemo); } catch { return null; } })();
+if (!INST.lead.sounds.some(s => s.id === leadSound)) leadSound = INST.lead.sounds[0].id;
 function lightRoots() {
+  if (current === 'lead') {
+    $('.xy')?.classList.toggle('all', allNotes);
+    write($('.xy .hint span'), allNotes ? 'Bright notes fit best' : LABELS.lead.hint);
+  }
+  if (current === 'lead') document.querySelectorAll('.zone').forEach((z, i) => {
+    const minor = allNotes && !!(minors >> i & 1), major = allNotes && !!(majors >> i & 1);
+    z.classList.toggle('root', allNotes ? minor || major : !!(homes >> i & 1));
+    z.classList.toggle('pass', allNotes && !(fits >> i & 1));
+    write(z.firstChild, minor ? 'minor' : major ? 'major' : '');
+  });
   if (current !== 'bass') return;
   for (const p of document.querySelectorAll('.pad')) p.classList.toggle('root', bassScale && !!(roots >> p.dataset.idx & 1));
 }
@@ -686,6 +727,7 @@ const LABELS = {
   pads: { left: 'dark', right: 'bright', hint: 'Hold and drift' },
   choir: { vowels: ['oo', 'oh', 'ah', 'eh', 'ee'], hint: 'Hold to sing' },
   arp: { left: 'slow', right: 'fast', hint: 'Hold for a run of notes' },
+  lead: { left: 'soft', right: 'bright', hint: 'Slide to play a tune' },
 };
 // Motes show what each way does: finer going up, and to the right brighter (pads) or closer together (arp).
 function motes(id) {
@@ -698,56 +740,97 @@ function motes(id) {
   return `<svg class="motes" fill="var(--hi)">${out}</svg>`;
 }
 const lily = o => `<svg viewBox="-20 -34 40 40" class="lily"><path d="M0 0V6"/><path d="M0 0C${-9 - o * 6}-7${-7 - o * 9}-22${-2 - o * 14}${-31 + o * 9}M0 0C${9 + o * 6}-7 ${7 + o * 9}-22 ${2 + o * 14}${-31 + o * 9}M0 0C-5-9-5-22 0-32 5-22 5-9 0 0z" fill="var(--me)" fill-opacity=".3"/></svg>`;
+// what left and right do to the lead's sound
+function nameEnds() {
+  const ends = INST.lead.sounds.find(s => s.id === leadSound).ends;
+  if (current === 'lead') document.querySelectorAll('.lbl .end').forEach((e, i) => write(e, ends[i]));
+}
+let resend = () => {};                             // a switch flipped under a held note is heard at once
 function buildXY(inst) {
   const box = document.createElement('div');
   box.className = 'xy';
-  const L = LABELS[inst.id];
+  const L = LABELS[inst.id], count = inst.zones;
   const label = (html, css) => `<div class="lbl" style="${css}">${html}</div>`;
-  box.innerHTML = motes(inst.id) + label(arrow('up') + 'higher', 'top:12px;bottom:auto;width:100%')
-    + (L.vowels ? L.vowels.map((v, i) => label(lily(i / 4) + v, `left:${i * 20}%`)).join('') : label(L.left, 'left:0') + label(L.right + arrow('right'), 'right:0'))
+  box.innerHTML = (inst.zones ? `<div class="zones">${'<div class="zone"><b></b></div>'.repeat(count)}</div>` : motes(inst.id)) + label(arrow('up') + 'higher', 'top:12px;bottom:auto;width:100%')
+    + (L.vowels ? L.vowels.map((v, i) => label(lily(i / 4) + v, `left:${i * 20}%`)).join('') : label(`<span class="end">${L.left}</span>`, 'left:var(--end, 0)') + label(`<span class="end">${L.right}</span>` + arrow('right'), 'right:0'))
     + `<div class="hint"><i></i><span>${L.hint}</span></div>`;
   const hint = box.lastChild;
   setStage(box, 0.3);
 
-  let finger = null;  // { id, x, y }
-  let lastSend = 0, keep = null;
-  const pos = e => {
-    const r = box.getBoundingClientRect();
-    return [Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), Math.min(1, Math.max(0, 1 - (e.clientY - r.top) / r.height))];
+  // The newest finger sounds. On the lead the earlier ones wait: another finger takes the note along with it, with no new
+  // attack, and lifting it lets the note slide back. The others take one finger; a second leaves only a faint ring.
+  const fingers = new Map();                       // id → { x, y, zone }, oldest first
+  const newest = () => [...fingers.values()].at(-1);
+  let lastSend = 0, keep = null, late = null;
+  const zones = box.querySelector('.zones');
+  const lightZones = () => {
+    const down = new Set([...fingers.values()].map(f => f.zone)), on = newest()?.zone;
+    [...(zones?.children ?? [])].forEach((z, i) => { z.classList.toggle('on', i === on); z.classList.toggle('wait', i !== on && down.has(i)); });
   };
-  const send = (ph, x, y) => {
+  // Where a finger is. A little past a zone's edge still counts as the zone it was in, so a finger resting on a line
+  // doesn't flutter. The screen is told the middle of the zone: what is lit is what sounds.
+  const place = (f, e) => {
+    const r = (zones ?? box).getBoundingClientRect();
+    f.x = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
+    f.y = Math.min(1, Math.max(0, 1 - (e.clientY - r.top) / r.height));
+    if (!zones) return f;
+    const z = f.y * count;
+    if (f.zone == null || z < f.zone - 0.15 || z > f.zone + 1.15) f.zone = Math.min(count - 1, Math.floor(z));
+    f.y = (f.zone + 0.5) / count;
+    return f;
+  };
+  const send = (ph, { x, y }) => {
+    clearTimeout(late);
+    late = null;
     lastSend = performance.now();
-    vnc.send({ k: 'xy', i: inst.id, ph, x: +x.toFixed(3), y: +y.toFixed(3) });
+    vnc.send({ k: 'xy', i: inst.id, ph, x: +x.toFixed(3), y: +y.toFixed(3), ...(inst.sounds && { v: leadSound, f: allNotes ? 1 : 0 }) });
   };
+  resend = () => { if (fingers.size) send('m', newest()); };
   touchable(box, e => {
-    if (finger) return fx.tap(e.clientX, e.clientY, { flat: 1, rise: false, dim: .3 });  // one finger sounds; another leaves only a faint ring
+    if (fingers.size && !zones) return fx.tap(e.clientX, e.clientY, { flat: 1, rise: false, dim: .3 });
     box.setPointerCapture?.(e.pointerId);
-    const [x, y] = pos(e);
-    finger = { id: e.pointerId, x, y };
-    send('s', x, y);
+    const f = place({}, e);
+    send(fingers.size ? 'm' : 's', f);
+    fingers.set(e.pointerId, f);
+    lightZones();
     vnc.vibrate(15);
     fx.tap(e.clientX, e.clientY, { flat: 1 });
-    fx.down(e.pointerId, e.clientX, e.clientY, inst.id, x, y);
+    fx.down(e.pointerId, e.clientX, e.clientY, inst.id, f.x);
     hint.style.opacity = 0;
     clearInterval(keep);
-    keep = setInterval(() => { if (finger && performance.now() - lastSend > 700) send('m', finger.x, finger.y); }, 250);
+    keep = setInterval(() => { if (fingers.size && performance.now() - lastSend > 700) send('m', newest()); }, 250);
   }, e => {
-    if (!finger || e.pointerId !== finger.id) return;
-    [finger.x, finger.y] = pos(e);
-    if (performance.now() - lastSend > 50) send('m', finger.x, finger.y);
-    fx.move(e.pointerId, e.clientX, e.clientY, finger.x, finger.y);
+    const f = fingers.get(e.pointerId);
+    if (!f) return;
+    const was = f.zone;
+    place(f, e);
+    if (f.zone !== was) lightZones();
+    fx.move(e.pointerId, e.clientX, e.clientY, f.x);
+    if (f !== newest()) return;
+    const wait = 50 - (performance.now() - lastSend);
+    // a new note goes at once, and so do any the finger was too quick to be seen on
+    if (zones) for (let z = was + Math.sign(f.zone - was); z !== f.zone && f.zone !== was; z += Math.sign(f.zone - was)) send('m', { x: f.x, y: (z + 0.5) / count });
+    if (wait < 0 || f.zone !== was) send('m', f);
+    else late ??= setTimeout(() => { if (fingers.size) send('m', newest()); }, wait);   // and where a finger stops is never lost
   }, e => {
-    if (!finger || e.pointerId !== finger.id) return;
-    const [x, y] = pos(e);
-    send('e', x, y);
-    finger = null;
-    clearInterval(keep);
+    const f = fingers.get(e.pointerId);
+    if (!f) return;
+    const sounding = f === newest();
+    fingers.delete(e.pointerId);
+    lightZones();
     fx.up(e.pointerId);
+    if (fingers.size) { if (sounding) send('m', newest()); return; }
+    send('e', f);
+    clearInterval(keep);
     hint.style.opacity = 1;
   });
+  lightRoots();
+  nameEnds();
   return () => {
-    if (finger) send('e', finger.x, finger.y);
-    finger = null;
+    if (fingers.size) send('e', newest());
+    fingers.clear();
+    resend = () => {};
+    clearTimeout(late);
     clearInterval(keep);
     fx.clear();
   };
@@ -758,6 +841,7 @@ function paint(hex) {
   root.style.setProperty('--me', hex);
   root.style.setProperty('--rgb', c.join());
   root.style.setProperty('--hi', `rgb(${hi})`);
+  root.style.setProperty('--hi-rgb', hi.join());
   root.style.setProperty('--lo', `rgb(${to([8, 22, 52], 0.72)})`);
   fx.tint(c, hi);
 }
@@ -809,6 +893,10 @@ vnc.onMessage(d => {
     write($('#prog'), String(d.prog ?? '').slice(0, 16));
     setRest(Number.isInteger(d.rest) ? d.rest : 0);
     if (Number.isInteger(d.roots)) roots = d.roots;
+    if (Number.isInteger(d.homes)) homes = d.homes;
+    if (Number.isInteger(d.minors)) minors = d.minors;
+    if (Number.isInteger(d.majors)) majors = d.majors;
+    if (Number.isInteger(d.fits)) fits = d.fits;
     lightRoots();
     // the sequencer's playhead: two pattern steps per beat, the second half a beat later
     if (Number.isInteger(d.bar) && Number.isInteger(d.b)) {

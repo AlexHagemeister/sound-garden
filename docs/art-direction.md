@@ -69,3 +69,8 @@ who plays a note has to be told which plant was theirs. The music never stumbles
 
 > I don't think the current chord needs to be as front and center as it is. Like it's kind of neat to be able to see
 > it but it kind of distracts away from the garden as it is now
+
+**2026-12-26, 23:12, on the phone's held surfaces, where a plant used to grow under the finger:**
+
+> Also I don't like the flowers on these xy pads, it's kinda distracting. Definitely glow where you touch with the
+> tracers but don't [want] the flowers that follow the finger
