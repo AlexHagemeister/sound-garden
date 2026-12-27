@@ -9,7 +9,7 @@ import { OF_A_KIND, LIGHTS, LIGHTS_PER_PLANT, ARRIVING, VINES, VINE_POINTS } fro
 
 const ctx = new Proxy({ measureText: () => ({ width: 0 }) }, { get: (t, k) => (k in t ? t[k] : () => ({ addColorStop() {} })), set: (t, k, v) => { t[k] = v; return true; } });
 const silent = new Proxy({}, { get: () => () => ({ release() {}, setNotes() {} }) });
-const HELD = ['pads', 'choir', 'arp'];
+const HELD = ['pads', 'choir', 'arp', 'lead'];
 
 /** `count` players, each touching their instrument about `rate` times a second; the most there ever was of everything. */
 function room(count, rate, instruments, { seconds = 90, query = '' } = {}) {
@@ -49,7 +49,7 @@ function room(count, rate, instruments, { seconds = 90, query = '' } = {}) {
   }
   return most;
 }
-const MIX = ['bells', 'pads', 'drums', 'pluck', 'bass', 'choir', 'arp'];
+const MIX = ['bells', 'pads', 'drums', 'pluck', 'bass', 'choir', 'arp', 'lead'];
 
 for (const [what, args] of [
   ['twenty players on everything', [20, 3, MIX]],

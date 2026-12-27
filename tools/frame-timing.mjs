@@ -24,7 +24,7 @@ await game.evaluate(() => {
   const { engine: e, ac } = window.__sg;
   const T = window.__T = { frames: [], hand: [], long: [], gpu: [], work: [], t0: performance.now() };
   // every sound the band asks for says when it should start; what is left until then is the time in hand
-  for (const [k, i] of [['bell', 1], ['pluck', 1], ['bass', 1], ['lead', 1], ['drum', 1], ['padVoice', 1], ['choirVoice', 2]]) {
+  for (const [k, i] of [['bell', 1], ['pluck', 1], ['bass', 1], ['lead', 1], ['drum', 1], ['padVoice', 1], ['choirVoice', 2], ['sing', 1]]) {
     const f = e[k];
     if (!f) throw new Error(`audio.js has no ${k}: this tool has to know every sound`);
     e[k] = (...a) => { if (typeof a[i] === 'number') T.hand.push([Math.round(performance.now() - T.t0), k, a[i] - ac.currentTime]); return f(...a); };
@@ -49,12 +49,12 @@ await game.evaluate(() => {
   };
 });
 await game.evaluate(crowd => {
-  const { band, garden } = window.__sg, kinds = ['bells', 'pluck', 'drums', 'bass', 'choir', 'arp', 'pads'];
+  const { band, garden } = window.__sg, kinds = ['bells', 'pluck', 'drums', 'bass', 'choir', 'arp', 'pads', 'lead'];
   for (let i = 0; i < crowd; i++) {
     const p = { id: `crowd-${i}`, name: `Guest ${i}`, color: `hsl(${i * 47 % 360}, 90%, 65%)`, index: i + 8 }, inst = kinds[i % kinds.length];
     band.addPlayer(p, inst); garden.addPlayer(p, inst);
     let down = false;                              // held instruments press and let go; the rest tap
-    setInterval(() => ['choir', 'arp', 'pads'].includes(inst) ? band.xy(p.id, inst, (down = !down) ? 's' : 'e', Math.random(), Math.random()) : band.tap(p.id, inst, Math.floor(Math.random() * 8)), 160 + i);
+    setInterval(() => ['choir', 'arp', 'pads', 'lead'].includes(inst) ? band.xy(p.id, inst, (down = !down) ? 's' : 'e', Math.random(), Math.random()) : band.tap(p.id, inst, Math.floor(Math.random() * 8)), 160 + i);
   }
 }, Number(process.env.CROWD ?? 0));
 await page.waitForTimeout(seconds * 1000);

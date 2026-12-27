@@ -20,7 +20,7 @@ npm start
 in your home folder). Open it and the garden opens in your browser; quit it and the server stops.
 
 Keys on the screen: **Q** hides or shows the QR, **F** toggles fullscreen.
-`http://localhost:8370/?demo` adds seven pretend players jamming, for testing
+`http://localhost:8370/?demo` adds eight pretend players jamming, for testing
 without phones.
 
 `npm test` runs the unit tests. `npm run e2e` is a headless smoke test: a screen and two
@@ -169,6 +169,7 @@ Changes from the original:
   The mix also has a little more treble and less low end in the reverb.
 - The garden's own music. The original picked each note by chance. Now (`game/ambience.js`) each song has a short tune: said, repeated over
   the next chord, answered by another voice, then a rest, over a soft hand percussion that is one pattern a song. While people play it leaves the tune to them.
+  A new instrument, the lead: one sustained note at a time on ten zones, laid out like the bells, with three sounds to choose from.
   Bells, pluck and arp are quieter with more reverb and echo, and so is the noise between songs.
 - Wind and note light. Every half minute or so a slow swell of air crosses the meadow, leaning grass and plants
   a little and carrying pollen (`?wind=<0 to 2>`, read in `game/main.js`), and a note's colour lights the ground and

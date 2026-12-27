@@ -6,6 +6,7 @@
 //   SOLO=mix,bass,-bass CROWD=3 SECONDS=40 BPM=100 KEY=2 PROGRESSION=drift TUNE=busy npm run mix
 // A part is `mix`, an instrument alone, or -instrument: everything but it. KEY is a pitch class (C = 0): the bass's root is
 // lowest in 4 (41 Hz) and highest in 3 (78 Hz). TUNE=busy gives the bass sixteenths, fast repeats and all.
+// SOUND=flute|bow|synth is the lead's.
 // loud: K-weighted loudness (as LUFS, without gating). peak: dBFS. swing: how far loudness moves, second to second.
 // small: loudness of what is above 150 Hz, about what a laptop or TV plays. The rest is the level in each range, in dB.
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -13,7 +14,7 @@ import { join } from 'node:path';
 import { chromium } from 'playwright';
 import { startServer } from './test-server.mjs';
 
-const ALL = ['mix', 'bass', 'drums', 'bells', 'pluck', 'arp', 'pads', 'choir', 'bed'];
+const ALL = ['mix', 'bass', 'drums', 'bells', 'pluck', 'arp', 'pads', 'choir', 'lead', 'bed'];
 const parts = process.env.SOLO?.split(',') ?? ALL;
 const odd = parts.filter(p => p === '-mix' || !ALL.includes(p.replace(/^-/, '')));
 if (odd.length) { console.error(`SOLO: no part called ${odd.join(', ')}. There are ${ALL.join(', ')}, and -bass and so on for all but one.`); process.exit(1); }
@@ -25,7 +26,7 @@ page.on('pageerror', e => { console.log('page error:', e.message); process.exitC
 await page.goto(`${process.env.URL ?? own.url}/info`);
 const opts = {
   seconds: Number(process.env.SECONDS ?? 40), bpm: Number(process.env.BPM ?? 100), crowd: Number(process.env.CROWD ?? 1),
-  key: Number(process.env.KEY ?? 2), tune: process.env.TUNE ?? 'plain',
+  key: Number(process.env.KEY ?? 2), sound: process.env.SOUND, tune: process.env.TUNE ?? 'plain',
   progression: process.env.PROGRESSION ?? 'drift', out: !!process.env.OUT,
 };
 if (process.env.OUT) mkdirSync(process.env.OUT, { recursive: true });
@@ -41,7 +42,7 @@ await browser.close();
 await own?.stop();
 
 // Runs in the page.
-async function render({ seconds, bpm, crowd, key, tune, progression, part, out }) {
+async function render({ seconds, bpm, crowd, key, tune, progression, part, out, sound }) {
   const { createEngine } = await import('/game/audio.js');
   const { createBand } = await import('/game/band.js');
   const { createConductor, pin, seeded } = await import('/game/song.js');
@@ -51,7 +52,7 @@ async function render({ seconds, bpm, crowd, key, tune, progression, part, out }
   const ac = new OfflineAudioContext(2, seconds * rate, rate);
   const engine = createEngine(ac, { bpm });
   const without = part.startsWith('-'), named = part.replace('-', '');
-  for (const [name, s] of Object.entries(engine.strips)) if (part !== 'mix' && name.startsWith(named) === without) s.gain.value = 0;
+  for (const [name, s] of Object.entries(engine.strips)) if (part !== 'mix' && (name === 'sing' ? 'lead' : name).startsWith(named) === without) s.gain.value = 0;
   let now = 0;
   const band = createBand({
     engine, clock: { now: () => now, toAudio: t => Math.max(ac.currentTime, t) }, rng: seeded(9),
@@ -64,10 +65,10 @@ async function render({ seconds, bpm, crowd, key, tune, progression, part, out }
     bells: { 2: 5, 4: 7, 10: 6, 16: 9, 19: 8, 22: 6, 26: 4 },
     pluck: { 0: 2, 3: 4, 7: 6, 11: 5, 14: 7, 18: 3, 23: 8, 27: 6, 30: 4 },
   };
-  const held = ['pads', 'choir', 'arp'];
+  const held = ['pads', 'choir', 'arp', 'lead'];
   const people = [];
   for (let c = 0; c < crowd; c++) {
-    for (const inst of ['bells', 'pads', 'drums', 'pluck', 'bass', 'choir', 'arp']) {
+    for (const inst of ['bells', 'pads', 'drums', 'pluck', 'bass', 'choir', 'arp', 'lead']) {
       const id = `${inst}-${c}`;
       band.addPlayer({ id, color: '#fff', index: people.length + 1 }, inst);
       people.push({ id, inst, c });
@@ -92,7 +93,7 @@ async function render({ seconds, bpm, crowd, key, tune, progression, part, out }
       const pad = tunes[p.inst]?.[(s + p.c * 5) % 32];
       if (pad != null) band.tap(p.id, p.inst, p.inst === 'bass' ? pad : (pad + p.c * 2) % 12);
       const ph = s / 16 + p.c;
-      if (held.includes(p.inst)) band.xy(p.id, p.inst, 'm', 0.5 + 0.35 * Math.sin(ph * 0.7), 0.45 + 0.3 * Math.sin(ph * 0.4));
+      if (held.includes(p.inst)) band.xy(p.id, p.inst, 'm', 0.5 + 0.35 * Math.sin(ph * 0.7), 0.45 + 0.3 * Math.sin(ph * 0.4), sound);
     }
   };
   for (let t = 0.02; t < seconds - 0.03; t += 0.02) ac.suspend(t).then(() => { now = ac.currentTime; step(); ac.resume(); });

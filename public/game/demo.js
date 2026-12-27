@@ -1,7 +1,9 @@
-// ?demo: seven pretend players jamming, one per instrument. Used to take the
+// ?demo: eight pretend players jamming, one per instrument. Used to take the
 // thumbnail and to load-test the audio graph; never active in the engine.
-const NAMES = ['Ada', 'Bo', 'Cy', 'Dee', 'Eli', 'Fay', 'Gus'];
-const INSTS = ['bells', 'pads', 'drums', 'pluck', 'bass', 'choir', 'arp'];
+import { INST } from './shared.js';
+
+const NAMES = ['Ada', 'Bo', 'Cy', 'Dee', 'Eli', 'Fay', 'Gus', 'Hal'];
+const INSTS = ['bells', 'pads', 'drums', 'pluck', 'bass', 'choir', 'arp', 'lead'];
 
 export function startDemo({ band, garden, vn }) {
   const ids = INSTS.map((inst, i) => {
@@ -19,7 +21,7 @@ export function startDemo({ band, garden, vn }) {
     band.seqSet(id('drums'), s, e === 7 ? 4 : 3, true);
   }
   let last = -1;
-  let walk = 4;
+  let walk = 4, tune = 3;
   setInterval(() => {
     const s = band.step;
     if (s === last) return;
@@ -40,5 +42,10 @@ export function startDemo({ band, garden, vn }) {
     if (s % 48 < 32) band.xy(id('choir'), 'choir', 'm', 0.3 + 0.3 * Math.sin(ph), 0.5 + 0.3 * Math.sin(ph * 0.5));
     else band.xy(id('choir'), 'choir', 'e', 0, 0);
     band.xy(id('arp'), 'arp', 'm', 0.8, 0.45 + 0.2 * Math.sin(ph * 0.4));
+    // a tune on the lead, two bars on and two off, each note held a while
+    const TUNE = { 0: 3, 6: 5, 12: 4, 16: 6, 22: 5, 26: 2 }, at = s % 64;
+    if (at === 0) band.xy(id('lead'), 'lead', 's', 0.4, 0.35, INST.lead.sounds[Math.floor(s / 64) % INST.lead.sounds.length].id);
+    else if (at < 31) { tune = TUNE[at] ?? tune; band.xy(id('lead'), 'lead', 'm', 0.35 + (at % 8) * 0.05, (tune + 0.5) / INST.lead.zones); }
+    else if (at === 31) band.xy(id('lead'), 'lead', 'e', 0, 0);
   }, 20);
 }

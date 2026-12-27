@@ -145,6 +145,7 @@ export function createEngine(ac, { bpm = 90 } = {}) {
     drumsWet: strip(0.8, 0.26, 0.07),
     pads: strip(0.85, 0.5, 0.1, padIn),
     choir: strip(0.8, 0.55, 0.16, padIn),
+    sing: strip(0.8, 0.42, 0.34),
     bed: strip(0.42, 0.6, 0.05, padIn),
     sweep: strip(1, 0.5, 0),
   };
@@ -540,6 +541,81 @@ export function createEngine(ac, { bpm = 90 } = {}) {
     };
   }
 
+  // The lead: one sustained voice for each player, gliding from note to note. x (`tone`) takes it from soft and plain to bright,
+  // with a vibrato that comes in once a note has been held a little. oscs: [type, times the note, cents, level].
+  const LEADS = {
+    flute: { oscs: [['sine', 1, 0, 0.8], ['triangle', 1, 3, 0.35], ['sine', 2, -2, 0.16], ['sine', 3, 0, 0.05]], breath: 0.16, cut: [900, 5200], q: 0.5, vib: [7, 26], rate: 5, attack: 0.045, glide: 0.03, fade: 0.11, level: 0.112 },
+    bow: { oscs: [['sawtooth', 1, -5, 0.5], ['sawtooth', 1, 6, 0.5]], breath: 0.03, cut: [900, 6500], q: 0.6, body: [[480, 5], [1150, 4], [2600, 3]], vib: [9, 30], rate: 5.6, attack: 0.07, glide: 0.045, fade: 0.13, level: 0.115 },
+    synth: { oscs: [['sawtooth', 1, -8, 0.45], ['square', 1, 7, 0.3], ['triangle', 0.5, 0, 0.35]], breath: 0, cut: [600, 7500], q: 2.4, vib: [0, 22], rate: 5.3, attack: 0.012, glide: 0.04, fade: 0.1, level: 0.155 },
+  };
+  const lastSung = new Map();
+  function sing(midi, t, { sound = 'flute', tone = 0.4, pan = 0, owner = 'house' } = {}) {
+    lastSung.get(owner)?.end(t, 0.02);             // one voice each: the last one gives way
+    const L = LEADS[sound];
+    live++;
+    const f = mtof(midi);
+    const amp = gain(0), swell = gain(1), p = panner(pan), lp = filter('lowpass', 1000, L.q);
+    const body = (L.body ?? []).map(([hz, db]) => { const b = filter('peaking', hz, 1.6); b.gain.value = db; return b; });
+    [lp, ...body, amp, swell, p, S.sing].reduce((a, b) => a.connect(b));
+    const vib = osc('sine', L.rate), vibG = gain(0);
+    vib.connect(vibG);
+    const oscs = L.oscs.map(([type, times, cents, level]) => {
+      const o = osc(type, f * times, cents), g = gain(level);
+      vibG.connect(o.detune);
+      o.connect(g).connect(lp);
+      return { o, times, g };
+    });
+    const extra = [];
+    let airy = null;
+    if (L.breath) {                                // air across the top of it, tuned round the note
+      airy = filter('bandpass', f * 2, 1.4);
+      const n = noise(), g = gain(L.breath);
+      n.loop = true;
+      n.connect(airy).connect(g).connect(lp);
+      extra.push(n, airy, g);
+      n.start(t);
+    }
+    const cut = x => L.cut[0] * (L.cut[1] / L.cut[0]) ** x, shake = x => L.vib[0] + (L.vib[1] - L.vib[0]) * x, loud = x => 0.8 + 0.3 * x;
+    lp.frequency.value = cut(tone); swell.gain.value = loud(tone);
+    vibG.gain.setTargetAtTime(shake(tone), t + 0.3, 0.25);
+    amp.gain.setValueAtTime(0, t);
+    amp.gain.setTargetAtTime(L.level, t, L.attack);
+    const sources = [...oscs.map(x => x.o), vib];
+    for (const s of sources) s.start(t);
+    let until = Infinity;
+    const v = {
+      /** Over by `at`, unless it is over sooner already. */
+      end(at, tau) {
+        if (at >= until) return;
+        until = at;
+        releaseAt(amp.gain, at, tau);
+        for (const s of extra[0] ? [...sources, extra[0]] : sources) s.stop(at + tau * 8);
+      },
+      release(at) { v.end(Math.max(at, 0), L.fade); },
+      /** Go to another note at `at`, instead of anything planned from then on. */
+      setNote(m, at, glide = L.glide) {
+        const to = mtof(m);
+        for (const [prm, hz] of [...oscs.map(x => [x.o.frequency, to * x.times]), ...(airy ? [[airy.frequency, to * 2]] : [])]) {
+          prm.cancelScheduledValues(at);
+          prm.setTargetAtTime(hz, at, glide);
+        }
+      },
+      setTone(x, at) {
+        for (const [prm, to, from] of [[lp.frequency, cut(x), at], [swell.gain, loud(x), at], [vibG.gain, shake(x), Math.max(at, t + 0.3)]]) {
+          prm.cancelScheduledValues(from);
+          prm.setTargetAtTime(to, from, 0.09);
+        }
+      },
+    };
+    lastSung.set(owner, v);
+    vib.onended = () => {
+      live--;
+      if (lastSung.get(owner) === v) lastSung.delete(owner);
+      for (const n of [amp, swell, p, lp, vibG, ...body, ...sources, ...oscs.map(x => x.g), ...extra]) { try { n.disconnect(); } catch { /* gone */ } }
+    };
+    return v;
+  }
+
   // A soft root drone under the bed.
   function drone(midi, t, len) {
     const f = mtof(midi);
@@ -615,7 +691,7 @@ export function createEngine(ac, { bpm = 90 } = {}) {
   }
 
   return {
-    ac, bell, pluck, lead, bass, drum, padVoice, choirVoice, drone, sweep, fadeOut, meter, setTempo,
+    ac, bell, pluck, lead, bass, drum, padVoice, choirVoice, sing, drone, sweep, fadeOut, meter, setTempo,
     strips: S, master,
     get beat() { return beat; },
     get live() { return live; },

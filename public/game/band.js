@@ -22,7 +22,7 @@ const SEQ_DIV = 2;              // grid steps (sixteenths) per pattern step
 const MAX_PER_STEP = 3;         // notes one player can start on one step, tapped or sequenced
 const bitCount = b => { let c = 0; for (; b; b &= b - 1) c++; return c; };
 const RANGES = {                // MIDI range per instrument, for pitch → plant height
-  bells: [64, 100], pluck: [55, 88], bass: [28, 58], pads: [50, 76], choir: [55, 84], arp: [48, 88],
+  bells: [64, 100], pluck: [55, 88], bass: [28, 58], pads: [50, 76], choir: [55, 84], arp: [48, 88], lead: [57, 82],
 };
 
 // song: the conductor (song.js) that says which chord, key and tempo each step has. The
@@ -155,7 +155,7 @@ export function createBand({ engine, clock, rng = Math.random, song = createCond
     const chord = song.chordAt(n);
     if (n % STEPS_PER_CHORD === 0) changeChord(n, t, at, chord);
     if (n % STEPS_PER_BEAT === 0) {
-      onBeat({ at: t, beat: (n / STEPS_PER_BEAT) % 4, bar: Math.floor(n / STEPS_PER_BAR), chord: chord.name, next: song.nextChordAt(n).name, progression: song.title(song.loopAt(n)), bpm: segFor(n).bpm, rest: restAt(n), roots: bassRoots(n) });
+      onBeat({ at: t, beat: (n / STEPS_PER_BEAT) % 4, bar: Math.floor(n / STEPS_PER_BAR), chord: chord.name, next: song.nextChordAt(n).name, progression: song.title(song.loopAt(n)), bpm: segFor(n).bpm, rest: restAt(n), roots: bassRoots(n), homes: leadRoots(n) });
     }
     if (riseBars && at != null) rise(n, at);
     // a bass note still held shows it, once a beat
@@ -306,13 +306,17 @@ export function createBand({ engine, clock, rng = Math.random, song = createCond
    * moves when the chord changes, which is what a tune needs.
    */
   const bassPad = (n, pad, scale) => (scale ? scaleNote(song.chordAt(n), 28, pad) : bassNote(song.chordAt(n), pad));
-  /** With `scale`, which pads are the chord's root at step n, as bits: the phone lights them. */
-  function bassRoots(n) {
+  /** The note of the lead's zone `zone` at step n: laid out as the bells are, a little lower. */
+  const leadNote = (n, zone) => scaleNote(song.chordAt(n), 57, zone);
+  /** Which of `count` pads are the chord's root at step n, as bits: the phone lights them. */
+  function rootsOf(n, count, noteOf) {
     const { root } = song.chordAt(n);
     let bits = 0;
-    for (let i = 0; i < padCount(INST.bass); i++) if (bassPad(n, i, true) % 12 === root) bits |= 1 << i;
+    for (let i = 0; i < count; i++) if (noteOf(i) % 12 === root) bits |= 1 << i;
     return bits;
   }
+  const bassRoots = n => rootsOf(n, padCount(INST.bass), i => bassPad(n, i, true));   // (as Scale lays them out)
+  const leadRoots = n => rootsOf(n, INST.lead.zones, i => leadNote(n, i));
 
   /** A held bass note follows its pad when the chord or key moves it. */
   function retuneBass(pl, n, at) {
@@ -430,8 +434,8 @@ export function createBand({ engine, clock, rng = Math.random, song = createCond
     onVisual({ kind: 'note', inst, pid: id, color: pl.color, pitch: pitch01(inst, m), at: t });
   }
 
-  /** An XY surface: s(tart) / m(ove) / e(nd); x, y in 0..1 with y = 1 at the top. */
-  function xy(id, inst, ph, x, y) {
+  /** An XY surface: s(tart) / m(ove) / e(nd); x, y in 0..1 with y = 1 at the top. sound: which of the lead's sounds to start with. */
+  function xy(id, inst, ph, x, y, sound) {
     const pl = players.get(id);
     const def = INST[inst];
     if (!pl || !def || def.mode !== 'xy') return;
@@ -444,15 +448,17 @@ export function createBand({ engine, clock, rng = Math.random, song = createCond
     pl.inst = inst;
     let h = pl.held;
     if (!h) {
-      const n = gridStep(now + 0.03, 2);
+      const n = gridStep(now + 0.03, inst === 'lead' ? 1 : 2);
       h = pl.held = { inst, x, y, startStep: n, lastMove: now, arpIdx: 0, voice: null, notesKey: '' };
-      if (inst !== 'arp') startVoice(pl, n);
+      if (inst === 'lead') startLead(pl, n, (def.sounds.find(s => s.id === sound) ?? def.sounds[0]).id);
+      else if (inst !== 'arp') startVoice(pl, n);
       onVisual({ kind: 'hold', ph: 's', inst, pid: id, color: pl.color, x, y, at: stepTime(n) });
       return;
     }
     h.lastMove = now;
     h.x = x; h.y = y;
-    if (h.voice) {
+    if (inst === 'lead') moveLead(pl, now);
+    else if (h.voice) {
       const n = Math.max(h.startStep, gridStep(now + 0.03, 2));
       const at = audioAt(stepTime(n));
       if (at != null) {
@@ -462,6 +468,32 @@ export function createBand({ engine, clock, rng = Math.random, song = createCond
       retune(pl, n, at);
     }
     onVisual({ kind: 'hold', ph: 'm', inst, pid: id, color: pl.color, x, y, at: Math.max(now, stepTime(h.startStep)) });
+  }
+
+  // ---- the lead: one sustained note, which goes where the finger does, a sixteenth at a time
+  const zoneAt = y => Math.min(INST.lead.zones - 1, Math.floor(y * INST.lead.zones));
+  function startLead(pl, n, sound) {
+    const h = pl.held, at = audioAt(stepTime(n));
+    h.zone = zoneAt(h.y);
+    if (at != null) h.voice = engine.sing(leadNote(n, h.zone), at, { sound, tone: h.x, pan: pl.pan, owner: pl.id });
+    leadThenChange(h, n);
+  }
+  function moveLead(pl, now) {
+    const h = pl.held, n = Math.max(h.startStep, gridStep(now + 0.03)), at = audioAt(stepTime(n)), zone = zoneAt(h.y);
+    if (at != null) h.voice?.setTone(h.x, audioAt(now + 0.02) ?? at);
+    if (zone === h.zone) return;
+    h.zone = zone;
+    const m = leadNote(n, zone);
+    if (at != null) h.voice?.setNote(m, at);
+    leadThenChange(h, n);
+    if (h.shown === n || n === h.startStep) return;   // however fast the slide, one light a step
+    h.shown = n;
+    onVisual({ kind: 'note', inst: 'lead', pid: pl.id, color: pl.color, pitch: pitch01('lead', m), at: stepTime(n) });
+  }
+  /** The lead was just sent to its zone at step n: if a chord change after that is scheduled already, send it on from there. */
+  function leadThenChange(h, n) {
+    const change = Math.ceil((n + 1) / STEPS_PER_CHORD) * STEPS_PER_CHORD, at = change < nextStep ? audioAt(stepTime(change)) : null;
+    if (at != null) h.voice?.setNote(leadNote(change, h.zone), at);
   }
 
   function heldNotes(h, chord) {
@@ -490,6 +522,7 @@ export function createBand({ engine, clock, rng = Math.random, song = createCond
   function retune(pl, n, at) {
     const h = pl.held;
     if (!h?.voice) return;
+    if (h.inst === 'lead') { if (at != null) h.voice.setNote(leadNote(n, h.zone), at); return; }
     const notes = heldNotes(h, song.chordAt(n));
     const key = notes.join(',');
     if (key === h.notesKey) return;
@@ -501,7 +534,7 @@ export function createBand({ engine, clock, rng = Math.random, song = createCond
     const h = pl.held;
     if (!h) return;
     pl.held = null;
-    if (h.voice) h.voice.release(clock.toAudio(Math.max(now, stepTime(h.startStep) + 0.05)) ?? engine.ac.currentTime);
+    if (h.voice) h.voice.release(clock.toAudio(Math.max(now, stepTime(h.startStep) + (h.inst === 'lead' ? 0.2 : 0.05))) ?? engine.ac.currentTime);
     // never before its start, which was quantised into the future
     onVisual({ kind: 'hold', ph: 'e', inst: h.inst, pid: pl.id, color: pl.color, at: Math.max(now, stepTime(h.startStep)) });
   }

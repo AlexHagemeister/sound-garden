@@ -70,3 +70,25 @@ test('a held bass can be told to forget its slide, and to stop, while the sound 
   v.release(0);
   assert.ok(oscs.slice(from).every(o => o.until < 1));
 });
+
+test('the lead has one voice for each player, and of two notes it is sent to at the same step the last said wins', () => {
+  const { ac, oscs } = fakeContext(), engine = createEngine(ac);
+  for (const sound of ['flute', 'bow', 'synth']) {
+    const from = oscs.length;
+    const v = engine.sing(60, 1, { owner: sound, sound });
+    const first = oscs.slice(from), tuned = first.find(o => near(o, 60, 1) || Math.abs(o.frequency.value - mtof(60)) < 0.01);
+    assert.ok(tuned, sound);
+    v.setNote(67, 3);
+    v.setNote(64, 3 - 0.0002);
+    assert.ok(near(tuned, 64, 4), sound);
+    v.release(5);
+    engine.sing(62, 4, { owner: sound, sound });
+    assert.ok(first.every(o => o.until > 4 && o.until < 5), `${sound}: the first voice gives way`);
+  }
+});
+
+test('a lead let go while the sound is held up does not throw', () => {
+  const { ac } = fakeContext(), engine = createEngine(ac);
+  const v = engine.sing(60, 0, { owner: 'p' });
+  v.setNote(62, 0); v.setTone(1, 0); v.release(0); v.release(0);
+});

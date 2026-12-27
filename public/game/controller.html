@@ -21,7 +21,7 @@ body {position:relative;padding:calc(var(--t) + 44px) var(--r) 0 var(--l);text-s
 #dots span,.cell::before,.cell::after {border-radius:50%}
 
 #picker {display:flex;padding:0 4px}
-.inst {flex:1 1 0;min-width:44px;height:62px;padding:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:12.5px}
+.inst {flex:1 1 0;min-width:40px;height:62px;padding:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:12.5px}
 .inst svg {width:30px;height:30px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;transition:transform .35s var(--pop)}
 .inst .f {fill:currentColor;fill-opacity:.16}
 .inst::before {left:50%;top:50%;width:92px;height:92px;margin:-53px 0 0 -46px;border-radius:50%;opacity:0;transition:opacity .35s;background:var(--glow)}
@@ -105,6 +105,16 @@ body {position:relative;padding:calc(var(--t) + 44px) var(--r) 0 var(--l);text-s
 .xy .lbl {z-index:6;bottom:calc(var(--b) + 14px);width:20%;text-align:center;font-size:15px;font-weight:600;color:#fff;white-space:nowrap}
 .xy .lbl svg {width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;vertical-align:-1px;margin:0 4px}
 .xy .lbl .lily {display:block;width:40px;height:40px;margin:0 auto 1px;stroke-width:1.3}
+.zones {left:0;right:0;top:0;bottom:calc(var(--b) * .6 + 4px);display:flex;flex-direction:column-reverse}
+/* the lead: each note has a band of its own, strung with dew that brightens to the right */
+.zone {flex:1;position:relative;border-top:1px solid rgba(190,212,245,.2)}
+.zone:nth-child(odd) {background:rgba(150,185,235,.075)}
+.zone::before,.zone::after {content:'';position:absolute;left:0;right:0}
+.zone::before {top:50%;height:6px;margin-top:-3px;opacity:.6;background:radial-gradient(circle,var(--hi) 0 1.2px,transparent 2px) 0 0/22px 6px;-webkit-mask:linear-gradient(90deg,rgba(0,0,0,.3),#000);mask:linear-gradient(90deg,rgba(0,0,0,.3),#000)}
+.zone::after {top:0;bottom:0;opacity:0;transition:opacity .5s;background:linear-gradient(90deg,rgba(var(--rgb),.35),rgba(var(--rgb),.6))}
+.zone.root::before {opacity:1;background-image:radial-gradient(circle,#fff 0 1.8px,var(--me) 2.2px,transparent 3px)}
+.zone.root::after {opacity:.42}  /* where the chord is at home */
+.zone.on::after {opacity:1;transition:none}
 .xy .hint {left:0;right:0;top:50%;margin-top:-70px;text-align:center;transition:opacity .25s;color:#fff;font:400 23px/1.2 var(--serif)}
 .xy .hint span {transition:opacity 1.2s}
 .xy .hint i {display:block;width:96px;height:96px;margin:0 auto 10px;border-radius:50%;background:radial-gradient(circle,#fff 0 4%, transparent 10%),var(--glow);animation:breathe 2.4s ease-in-out infinite alternate}
@@ -115,7 +125,7 @@ body {position:relative;padding:calc(var(--t) + 44px) var(--r) 0 var(--l);text-s
 @media (orientation: landscape) and (max-height: 520px) {
   body {display:grid;grid-template:44px 1fr / 74px 150px auto 1fr;padding-top:var(--t)}
   #picker {grid-area:1 / 1 / 3 / 2;flex-direction:column;padding:0 0 calc(var(--b) * .6)}
-  .inst {min-height:44px;height:auto;gap:0;font-size:11.5px}
+  .inst {min-height:36px;height:auto;gap:0;font-size:11.5px}
   .inst svg {width:25px;height:25px}
   .inst::after {left:2px;bottom:50%;width:3px;height:22px;margin:0 0 -11px;transform:scaleY(0)}
   #bar {position:relative;top:0;right:0;grid-area:1 / 3;max-width:none;padding:0}
@@ -149,7 +159,7 @@ import vnc from '/sdk/controller.js';
 import { playerColor } from '/sdk/padkit.js';
 import { INSTRUMENTS, INST } from './shared.js';
 
-const STARTERS = ['bells', 'pads', 'drums', 'pluck', 'bass', 'choir', 'arp'];
+const STARTERS = ['bells', 'pads', 'drums', 'pluck', 'bass', 'choir', 'arp', 'lead'];
 const $ = s => document.querySelector(s);
 const root = document.documentElement;
 const CALM = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -184,6 +194,7 @@ const ICONS = {
   pluck: `<path d="M16 21c.3 3 .2 6-.5 9"/><g class="f">${ring(9, 'M16 9c-2.6-3-2.2-6.3 0-7.5 2.2 1.2 2.6 4.5 0 7.5z', 1, 0, '16 12')}</g><circle cx="16" cy="12" r="2.6" fill="currentColor"/>`,
   bass: '<path class="f" d="M3 16.5C3.5 8.5 9 4 16 4s12.5 4.5 13 12.5c-3.5 2-22.5 2-26 0z"/><path d="M12.7 18c.5 4 .2 7.5-1 11h8.6c-1.2-3.5-1.5-7-1-11"/><path d="M11 9.5c-1.2 1.2-2 2.5-2.4 4M16 8v5M21 9.5c1.2 1.2 2 2.5 2.4 4"/>',
   choir: '<path d="M16 21.5V30"/><path class="f" d="M16 2.5c5 4 7.5 8.5 6.5 13.5-.7 3.5-3.2 5.5-6.5 5.5S10.2 19.5 9.5 16C8.5 11 11 6.5 16 2.5z"/><path d="M16 2.5c-2.3 6-2.3 13 0 19 2.3-6 2.3-13 0-19z"/><path d="M16 28c2.5-.2 4.2-1.5 5-4"/>',
+  lead: '<path d="M3 25c4 0 4.5-8 8.5-8s4 5 7.5 5 3-9 5.5-13"/><path class="f" d="M24.5 9c-3-1.6-3.6-4.4-1.6-7.2 3.4.5 5 2.9 4.4 6-.9 1-1.8 1.4-2.8 1.2z"/><path d="M3 29.5h26" opacity=".45"/><path d="M11.5 17c-.4-2.6.6-4.6 3-5.6.9 2.4 0 4.6-3 5.6z"/>',
   arp: '<path d="M9 30C9 19 12 13 17 9.5c4-2.8 9-.7 8.5 3.3-.4 3.2-5 3.2-5 .5 0-1.5 1.7-1.9 2.4-.9"/><path d="M9.7 24.5 4 22.5M9.7 24.5l6 .5M10.8 19.5 5.5 16M10.8 19.5l6 1.5M13 14.5 9 10M13 14.5l5 2.5"/>',
 };
 // Blooms: what stands on each pad. 100 by 100, its foot at (50, 94).
@@ -453,6 +464,13 @@ function showTip(inst) {
       sayBriefly(on ? 'pads stay put · glow is the root' : 'pads follow the chord');
     }));
   }
+  if (inst.sounds) {
+    parts.push(modeSwitch(inst.sounds.map(s => [s.name, s.id]), leadSound, id => {
+      leadSound = id;
+      try { sessionStorage.setItem(soundMemo, id); } catch { /* fine */ }
+      showTip(inst);
+    }));
+  }
   $('#tip').replaceChildren(...parts);
   learn();
 }
@@ -460,8 +478,12 @@ function showTip(inst) {
 // move when the chord changes. There the pads that are the chord's root glow (the screen says which). Any pad fits either way.
 const scaleMemo = 'sound-garden-bass-scale';
 let bassScale = (() => { try { return sessionStorage.getItem(scaleMemo) === 'scale'; } catch { return false; } })();
-let roots = 0;
+let roots = 0, homes = 0;                          // which of the bass's pads, and of the lead's zones, are the root
+const soundMemo = 'sound-garden-lead-sound';
+let leadSound = (() => { try { return sessionStorage.getItem(soundMemo); } catch { return null; } })();
+if (!INST.lead.sounds.some(s => s.id === leadSound)) leadSound = INST.lead.sounds[0].id;
 function lightRoots() {
+  if (current === 'lead') document.querySelectorAll('.zone').forEach((z, i) => z.classList.toggle('root', !!(homes >> i & 1)));
   if (current !== 'bass') return;
   for (const p of document.querySelectorAll('.pad')) p.classList.toggle('root', bassScale && !!(roots >> p.dataset.idx & 1));
 }
@@ -686,6 +708,7 @@ const LABELS = {
   pads: { left: 'dark', right: 'bright', hint: 'Hold and drift' },
   choir: { vowels: ['oo', 'oh', 'ah', 'eh', 'ee'], hint: 'Hold to sing' },
   arp: { left: 'slow', right: 'fast', hint: 'Hold for a run of notes' },
+  lead: { left: 'soft', right: 'bright', hint: 'Slide to play a tune' },
 };
 // Motes show what each way does: finer going up, and to the right brighter (pads) or closer together (arp).
 function motes(id) {
@@ -703,26 +726,39 @@ function buildXY(inst) {
   box.className = 'xy';
   const L = LABELS[inst.id];
   const label = (html, css) => `<div class="lbl" style="${css}">${html}</div>`;
-  box.innerHTML = motes(inst.id) + label(arrow('up') + 'higher', 'top:12px;bottom:auto;width:100%')
+  box.innerHTML = (inst.zones ? `<div class="zones">${'<div class="zone"></div>'.repeat(inst.zones)}</div>` : motes(inst.id)) + label(arrow('up') + 'higher', 'top:12px;bottom:auto;width:100%')
     + (L.vowels ? L.vowels.map((v, i) => label(lily(i / 4) + v, `left:${i * 20}%`)).join('') : label(L.left, 'left:0') + label(L.right + arrow('right'), 'right:0'))
     + `<div class="hint"><i></i><span>${L.hint}</span></div>`;
   const hint = box.lastChild;
   setStage(box, 0.3);
 
   let finger = null;  // { id, x, y }
-  let lastSend = 0, keep = null;
+  let lastSend = 0, keep = null, late = null;
+  const zones = box.querySelector('.zones');
+  let zone = -1;
+  // Which zone a finger is in. A little past the edge still counts as the one it was in, so a finger resting on a line
+  // doesn't flutter. The screen is told the middle of the zone: what is lit is what sounds.
+  const settle = y => {
+    if (!zones) return y;
+    const z = y * inst.zones;
+    if (zone < 0 || z < zone - 0.15 || z > zone + 1.15) light(Math.min(inst.zones - 1, Math.floor(z)));
+    return (zone + 0.5) / inst.zones;
+  };
+  const light = z => { zones?.children[zone]?.classList.remove('on'); zone = z; zones?.children[zone]?.classList.add('on'); };
   const pos = e => {
-    const r = box.getBoundingClientRect();
+    const r = (zones ?? box).getBoundingClientRect();
     return [Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), Math.min(1, Math.max(0, 1 - (e.clientY - r.top) / r.height))];
   };
   const send = (ph, x, y) => {
+    clearTimeout(late);
+    late = null;
     lastSend = performance.now();
-    vnc.send({ k: 'xy', i: inst.id, ph, x: +x.toFixed(3), y: +y.toFixed(3) });
+    vnc.send({ k: 'xy', i: inst.id, ph, x: +x.toFixed(3), y: +y.toFixed(3), ...(ph === 's' && inst.sounds && { v: leadSound }) });
   };
   touchable(box, e => {
     if (finger) return fx.tap(e.clientX, e.clientY, { flat: 1, rise: false, dim: .3 });  // one finger sounds; another leaves only a faint ring
     box.setPointerCapture?.(e.pointerId);
-    const [x, y] = pos(e);
+    const [x, up] = pos(e), y = settle(up);
     finger = { id: e.pointerId, x, y };
     send('s', x, y);
     vnc.vibrate(15);
@@ -733,21 +769,25 @@ function buildXY(inst) {
     keep = setInterval(() => { if (finger && performance.now() - lastSend > 700) send('m', finger.x, finger.y); }, 250);
   }, e => {
     if (!finger || e.pointerId !== finger.id) return;
-    [finger.x, finger.y] = pos(e);
-    if (performance.now() - lastSend > 50) send('m', finger.x, finger.y);
+    const was = zone, [x, up] = pos(e), wait = 50 - (performance.now() - lastSend);
+    finger.x = x; finger.y = settle(up);
+    if (wait < 0 || zone !== was) send('m', finger.x, finger.y);       // a new note goes at once
+    else late ??= setTimeout(() => { if (finger) send('m', finger.x, finger.y); }, wait);   // and where a finger stops is never lost
     fx.move(e.pointerId, e.clientX, e.clientY, finger.x, finger.y);
   }, e => {
     if (!finger || e.pointerId !== finger.id) return;
-    const [x, y] = pos(e);
-    send('e', x, y);
+    send('e', finger.x, finger.y);
     finger = null;
+    light(-1);
     clearInterval(keep);
     fx.up(e.pointerId);
     hint.style.opacity = 1;
   });
+  lightRoots();
   return () => {
     if (finger) send('e', finger.x, finger.y);
     finger = null;
+    clearTimeout(late);
     clearInterval(keep);
     fx.clear();
   };
@@ -809,6 +849,7 @@ vnc.onMessage(d => {
     write($('#prog'), String(d.prog ?? '').slice(0, 16));
     setRest(Number.isInteger(d.rest) ? d.rest : 0);
     if (Number.isInteger(d.roots)) roots = d.roots;
+    if (Number.isInteger(d.homes)) homes = d.homes;
     lightRoots();
     // the sequencer's playhead: two pattern steps per beat, the second half a beat later
     if (Number.isInteger(d.bar) && Number.isInteger(d.b)) {

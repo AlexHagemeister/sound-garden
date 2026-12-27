@@ -3,7 +3,7 @@
 A room-scale music toy. One laptop runs the big screen (shared to a TV or
 projector) and plays all the sound. Everyone else scans the QR code on the screen
 and their phone becomes an instrument: bells, pads, drums, pluck, bass, choir,
-arp. Every note grows a glowing plant in that player's colour.
+arp, lead. Every note grows a glowing plant in that player's colour.
 
 The feel is the point. It's a toy for a room of people, most of them not
 musicians. Nothing anyone plays should sound wrong, joining should take one
@@ -60,7 +60,7 @@ npm run frame-timing # does drawing ever make the music late? run it alone, abou
   quitting it stops the server. The app holds copies of `garden.sh` and the icon: make it again after changing either. Its log is
   `~/Library/Logs/Sound Garden.log`. To try a change: `PORT=8391 tools/mac-app/build.sh <folder>`.
 - The screen needs one click before it makes sound (browser autoplay rules).
-- `/?demo` adds seven pretend players for testing without phones.
+- `/?demo` adds eight pretend players for testing without phones.
 - `/?clear=<seconds>` sets how long a song lasts (default 180). Then the next one starts (new key,
   chords and tempo), and the garden fades out and starts over with it (`0`: one song forever, so nothing changes).
 - The song cycle: key, chord progression and tempo all change together, on a new song's first beat, and
@@ -88,6 +88,9 @@ npm run frame-timing # does drawing ever make the music late? run it alone, abou
   played, with the chord's root glowing. Tried and turned down (Alex, 2026-12-26): the key's seven notes, fixed ("easy to hit some sour
   notes") or counted from each chord's root. A held bass pad sounds until the finger lifts;
   a second finger takes over, and lifting it slides back to the first, with no new attack (Alex's choice: more flavour).
+- The lead (2026-12-26) sings one note at a time. Its XY surface is cut into ten zones the phone draws, laid out as the bells' pads are and the
+  chord's root glowing, so a tune can be played (Alex's word); left to right goes from soft to bright, with more vibrato. Flute | Bow | Synth is
+  its sound, `LEADS` in `audio.js`. It grows the choir's lantern lily for now: its own plant waits for Alex to like the sound.
 - `/play?pulse` on a phone brings back the playing surface's beat pulse (off by default: it read as out of step).
 - Keys on the screen: Q toggles the QR code, F toggles fullscreen.
 - `.claude/launch.json` has a `sound-garden` preview entry for the desktop app.

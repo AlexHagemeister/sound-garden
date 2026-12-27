@@ -107,6 +107,27 @@ for (const [i, ph] of phones.entries()) {
   if (await glow()) errs.push('bass pads still lit after switching back');
   await pf.click('.inst[data-id="bells"]');
 }
+// the lead: the zone that lights is the one that sounds, a slide takes the note along, and it ends with the finger
+{
+  const ph = phones[0], pf = ph.frames().find(f => f.url().includes('controller.html'));
+  await pf.click('.inst[data-id="lead"]');
+  await pf.click('.modes button:has-text("Bow")');
+  const zone = async k => { const b = await (await pf.$$('.zone'))[k].boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
+  const lit = () => pf.evaluate(() => [...document.querySelectorAll('.zone')].findIndex(z => z.classList.contains('on')));
+  const heard = () => frame.evaluate(id => window.__sg.band.players.get(id).held?.zone ?? -1, ids[0]);
+  const agree = async want => { const by = Date.now() + 1500; let h = await heard(); while (h !== want && Date.now() < by) { await ph.waitForTimeout(50); h = await heard(); } return [await lit(), h]; };
+  await ph.mouse.move(...await zone(2));
+  await ph.mouse.down();
+  const sung = [await agree(2)];
+  await ph.mouse.move(...await zone(7), { steps: 6 });
+  sung.push(await agree(7));
+  await ph.mouse.up();
+  sung.push(await agree(-1));
+  const homes = await pf.evaluate(() => document.querySelectorAll('.zone.root').length);
+  console.log('lead, zone lit and heard:', JSON.stringify(sung), '· root zones:', homes);
+  if (sung.join() !== '2,2,7,7,-1,-1' || !homes) errs.push(`the lead: zones ${JSON.stringify(sung)}, ${homes} of them the root`);
+  await pf.click('.inst[data-id="bells"]');
+}
 await screen.waitForTimeout(1500);
 const after = await frame.evaluate(() => ({ players: [...window.__sg.band.players.keys()].length, stats: window.__sg.garden.stats }));
 console.log('after', JSON.stringify(after));
