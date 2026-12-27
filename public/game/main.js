@@ -2,6 +2,7 @@
 import vn from '/sdk/vibenight.js';
 import { INST } from './shared.js';
 import { createEngine } from './audio.js';
+import { loadKits } from './kits.js';
 import { createBand } from './band.js';
 import { createConductor, readSong, readTransition, seeded } from './song.js';
 import { createGarden } from './garden.js';
@@ -21,6 +22,15 @@ const song = createConductor(readSong(params), params.has('seed') ? seeded(param
 // Between songs: TRANSITION in song.js, with ?transition=none, ?breath=, ?rise=, ?riseLevel= and ?change=
 const transition = readTransition(params);
 const engine = createEngine(ac, { bpm: song.loopAt(0).bpm });
+
+// Each song has another drum kit: one of the sampled machines, or the garden's own drums. ?kit=TR-808 (or a few: DMX,garden) picks.
+// Until they are loaded the drums are the garden's.
+let kits = [];
+loadKits(ac).then(loaded => {
+  for (const [name, kit] of loaded) engine.kits.set(name, kit);
+  const all = ['garden', ...loaded.keys()], asked = (params.get('kit') ?? '').toLowerCase().split(','), some = all.filter(k => asked.includes(k.toLowerCase()));
+  kits = some.length ? some : all;
+}).catch(e => console.warn('no drum kits:', e));
 
 // Song time runs on the performance clock; audio is scheduled by mapping it onto
 // the AudioContext clock (smoothed, because currentTime moves in render quanta).
@@ -51,7 +61,7 @@ garden.seedGarden();
 let restoring = false;          // a loop is being given back: nobody tapped it, so nothing grows
 const band = createBand({
   engine, clock, song, rng: params.has('seed') ? seeded(params.get('seed')) : Math.random,
-  restBars: transition.bars, riseBars: transition.rise, riseLevel: transition.riseLevel, changes: transition.changes,
+  restBars: transition.bars, riseBars: transition.rise, riseLevel: transition.riseLevel, changes: transition.changes, kits: () => kits,
   onVisual: ev => { if (!restoring) garden.event(ev); },
   onChord: ch => garden.event({ kind: 'chord', ...ch }),
   onSong: sg => garden.event({ kind: 'song', ...sg }),

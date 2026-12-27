@@ -402,8 +402,28 @@ export function createEngine(ac, { bpm = 90 } = {}) {
     run([n, f, a, p], [n], t, t + (dur ?? attack + tau * 6));
   }
 
-  function drum(kind, t, { vel = 1, pan = 0 } = {}) {
+  // Sampled kits (tools/kits.mjs), by name: { kick: { buffer, gain }, … }. Decoded before they are ever played.
+  const kits = new Map();
+  let ringing = null;                              // the open hat, until a closed one shuts it: { at, gain }
+  function sample(kind, { buffer, gain: level }, t, vel, pan) {
+    const s = ac.createBufferSource(), a = gain(level * vel), p = panner(pan);
+    s.buffer = buffer;
+    s.connect(a).connect(p).connect(['kick', 'hat', 'open', 'shaker'].includes(kind) ? S.drums : S.drumsWet);
+    if (kind === 'hat' || kind === 'open') {
+      if (ringing && ringing.at < t) ringing.gain.setTargetAtTime(0, t, 0.008);
+      ringing = kind === 'open' ? { at: t, gain: a.gain } : null;
+    }
+    live++;
+    s.onended = () => { live--; for (const n of [s, a, p]) n.disconnect(); };
+    s.start(t);
+    if (kind === 'kick') duckAt(t);
+  }
+
+  /** kit: the name of a sampled one. Without it, or a drum it lacks, the garden's own. */
+  function drum(kind, t, { vel = 1, pan = 0, kit = null } = {}) {
     if (full() && kind !== 'kick') return;
+    const hit = kits.get(kit)?.[kind];
+    if (hit) return sample(kind, hit, t, vel, pan);
     if (kind === 'kick') {
       const o = osc('sine', 150);
       o.frequency.setValueAtTime(150, t);
@@ -892,7 +912,7 @@ export function createEngine(ac, { bpm = 90 } = {}) {
   }
 
   return {
-    ac, bell, pluck, lead, bass, drum, padVoice, choirVoice, sing, drone, sweep, change, fadeOut, meter, setTempo,
+    ac, bell, pluck, lead, bass, drum, kits, padVoice, choirVoice, sing, drone, sweep, change, fadeOut, meter, setTempo,
     strips: S, master,
     get beat() { return beat; },
     get live() { return live; },

@@ -181,3 +181,29 @@ test('whatever a song change does to the band, all of it is put back as it was',
     params.forEach((p, i) => { if (p.plan.length) assert.equal(p.goal(44), was[i], `${kind}, no rest: ${p.goal(44)}, not ${was[i]}`); });
   }
 });
+
+test('a sampled kit plays its own drums at its own level, a closed hat shuts its open one, and what it lacks is the garden\'s', () => {
+  const { ac } = fakeContext(), sources = [], made = ac.createBufferSource;
+  ac.createBufferSource = () => { const s = made(); sources.push(s); return s; };
+  const gains = [], g = ac.createGain;
+  ac.createGain = () => { const n = g(); gains.push(n.gain); return n; };
+  const engine = createEngine(ac), buffer = {};
+  engine.kits.set('x', { open: { buffer, gain: 0.5 }, hat: { buffer, gain: 0.25 } });
+  const from = gains.length, live = engine.live;
+  engine.drum('open', 2, { kit: 'x' });
+  const open = gains.at(-1);
+  assert.equal(open.value, 0.5);
+  engine.drum('hat', 1, { kit: 'x' });              // a tap scheduled for before it leaves it be
+  assert.equal(open.goal(3) || open.value, 0.5);
+  engine.drum('open', 4, { kit: 'x' });
+  const second = gains.at(-1);
+  engine.drum('hat', 5, { kit: 'x', vel: 0.5 });
+  assert.equal(second.plan.at(-1).v, 0);
+  assert.equal(second.plan.at(-1).at, 5);
+  assert.equal(gains.at(-1).value, 0.125);
+  assert.equal(sources.filter(s => s.buffer === buffer).length, 4);
+  sources.filter(s => s.buffer === buffer).forEach(s => s.onended());
+  assert.equal(engine.live, live, 'and leaves nothing behind');
+  engine.drum('snare', 6, { kit: 'x' }); engine.drum('snare', 7, { kit: 'nobody' });
+  assert.equal(engine.live, live + 4, 'noise and body, twice');
+});

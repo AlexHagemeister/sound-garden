@@ -23,7 +23,7 @@ function fakeEngine() {
     padVoice: voice('padVoice'),
     choirVoice: (m, h, at) => { calls.push({ fn: 'choirVoice', m: [m, h], at }); return { setNotes(n, t) { calls.push({ fn: 'choirVoice.setNotes', m: n, at: t }); }, setVowel() {}, release() {} }; },
   };
-  for (const fn of ['bell', 'pluck', 'bass', 'lead', 'drone', 'drum']) engine[fn] = (m, at) => calls.push({ fn, m, at });
+  for (const fn of ['bell', 'pluck', 'bass', 'lead', 'drone', 'drum']) engine[fn] = (m, at, o) => calls.push({ fn, m, at, kit: o?.kit });
   engine.bass = (m, at, o) => {
     const c = { fn: 'bass', m, at, len: o.len, end: null };
     calls.push(c);
@@ -39,7 +39,7 @@ function fakeEngine() {
   return { engine, calls };
 }
 
-function setup({ start = 0, song, restBars, riseBars, riseLevel, changes } = {}) {
+function setup({ start = 0, song, restBars, riseBars, riseLevel, changes, kits } = {}) {
   let now = start;
   const clock = { now: () => now, toAudio: t => t };
   const { engine, calls } = fakeEngine();
@@ -48,7 +48,7 @@ function setup({ start = 0, song, restBars, riseBars, riseLevel, changes } = {})
   let seed = 42;
   const rng = () => ((seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31);
   const songs = [], seen = [];
-  const band = createBand({ onVisual: v => seen.push(v), engine, clock, rng, song, restBars, riseBars, riseLevel, changes, onBeat: b => beats.push(b), onSong: x => songs.push(x) });
+  const band = createBand({ onVisual: v => seen.push(v), engine, clock, rng, song, restBars, riseBars, riseLevel, changes, kits, onBeat: b => beats.push(b), onSong: x => songs.push(x) });
   band.start(start);
   band.addPlayer({ id: 'p1', color: '#fff', index: 0 }, 'bells');
   return { band, engine, calls, beats, songs, seen, set: t => { now = t; } };
@@ -681,6 +681,32 @@ test('in songs of one loop, a change leaves the last one its release: the drums 
       if (i) assert.ok(c.at >= made[i - 1].drop + 4 * 60 / 140 - 1e-6, `${progression}, ${restBars} bars: ${(c.at - made[i - 1].drop).toFixed(2)} s after the last`);
     });
   }
+});
+
+test('every song has a drum kit of its own, shuffled, and it changes on the song\'s first beat, for taps too', () => {
+  const song = createConductor(readSong(new URLSearchParams('clear=1&progressions=lament&tempos=120,140')));
+  const all = ['garden', 'a', 'b', 'c'];
+  const { band, calls, songs, set } = setup({ song, restBars: 1, kits: () => all });
+  for (let s = 0; s < 16; s += 2) band.seqSet('p1', s, 0, true);
+  let taps = 0;
+  for (let t = 0; t < 300; t += 0.05) { set(t); band.tick(); if (++taps % 7 === 0) band.tap('p1', 'drums', 3); }
+  const starts = [0, ...songs.map(s => s.at)], hits = calls.filter(c => c.fn === 'drum');
+  const kits = starts.slice(0, -1).map((from, i) => {
+    const here = new Set(hits.filter(h => h.at >= from - 1e-6 && h.at < starts[i + 1] - 1e-6).map(h => h.kit));
+    assert.equal(here.size, 1, `song ${i}: ${[...here]}`);
+    return [...here][0];
+  });
+  assert.ok(kits.length >= 12);
+  for (let i = 0; i + 4 <= kits.length; i += 4) assert.equal(new Set(kits.slice(i, i + 4)).size, 4, 'each once before any again');
+  for (let i = 1; i < kits.length; i++) assert.notEqual(kits[i], kits[i - 1]);
+});
+
+test('with no sampled kits the drums say none, and kits that load late come in', () => {
+  let there = [];
+  const { band, calls, set } = setup({ kits: () => there });
+  set(1); band.tap('p1', 'drums', 0);
+  there = ['a']; set(2); band.tap('p1', 'drums', 0);
+  assert.deepEqual(calls.filter(c => c.fn === 'drum').map(c => c.kit), [undefined, 'a']);
 });
 
 test('the chimes quicken towards the new song, land on its root, and thin out after it, in key all the way', () => {

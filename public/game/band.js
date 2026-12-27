@@ -30,9 +30,10 @@ const RANGES = {                // MIDI range per instrument, for pitch → plan
 // restBars: drum loops rest for this many bars at the start of each new song (live taps still play).
 // riseBars: a noise swells over each song's last bars, peaks on the next one's first beat and is gone
 // by the time the drum loops are back. riseLevel: how loud. changes: what else happens there (song.js), shuffled.
+// kits: the names of the drum kits there are by now. Each song has one of them, shuffled; with none, the drums are the garden's own.
 // onSong({ at, step, bpm, key, progression, index, rest }): a new song starts at song time `at`, grid step
 // `step`; `rest` is how long the drum loops rest from there, in seconds.
-export function createBand({ engine, clock, rng = Math.random, song = createConductor(FIXED), restBars = 0, riseBars = 0, riseLevel = 1, changes = ['breeze'], onVisual = () => {}, onBeat = () => {}, onChord = () => {}, onSong = () => {} }) {
+export function createBand({ engine, clock, rng = Math.random, song = createConductor(FIXED), restBars = 0, riseBars = 0, riseLevel = 1, changes = ['breeze'], kits = () => [], onVisual = () => {}, onBeat = () => {}, onChord = () => {}, onSong = () => {} }) {
   const players = new Map();      // id → { id, color, pan, inst, held, lastNote: Map(pad → step) }
   // The grid's tempo can change where a loop starts. Each stretch of one tempo is a
   // segment: from grid step `step`, at song time `t0`, one sixteenth every `six` seconds.
@@ -197,7 +198,7 @@ export function createBand({ engine, clock, rng = Math.random, song = createCond
         const firstInBar = pl.pattern.slice(barStart, s).every(b => !b);
         for (let d = 0; d < DRUMS.length; d++) {
           if (!(bits & (1 << d))) continue;
-          if (at != null && !sounded.has(d)) engine.drum(DRUMS[d], at, { pan: pl.pan * 0.3 });
+          if (at != null && !sounded.has(d)) engine.drum(DRUMS[d], at, { pan: pl.pan * 0.3, kit: kitAt(n) });
           sounded.add(d);
           // loop: it's their loop playing, so it doesn't say which instrument they're on now
           if (firstInBar) onVisual({ kind: 'drum', inst: 'drums', drum: DRUMS[d], pid: pl.id, color: pl.color, at: t, loop: true });
@@ -209,14 +210,30 @@ export function createBand({ engine, clock, rng = Math.random, song = createCond
 
   // How loud the noise is under each: they have more to say than it does.
   const NOISE = { breeze: 1, dive: 0.25, lift: 0.85, wash: 0.4, chimes: 0.45 };
-  let bag = [], turn = null;                       // the ones still to come before each has been round; and { kind, start } of the one under way
-  function nextChange() {
-    if (!bag.length) {
-      bag = [...changes];
-      for (let i = bag.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [bag[i], bag[j]] = [bag[j], bag[i]]; }
-      if (bag.length > 1 && bag.at(-1) === turn?.kind) bag.unshift(bag.pop());   // taken from the end: not the same twice in a row
+  let turn = null;                                 // { kind, start } of the one under way
+  const nextChange = shuffled(() => changes), nextKit = shuffled(kits);
+  /** Draws from a list: each once before any again, and never the same twice in a row. */
+  function shuffled(list) {
+    let bag = [], last;
+    return () => {
+      if (!bag.length) {
+        bag = [...list()];
+        for (let i = bag.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [bag[i], bag[j]] = [bag[j], bag[i]]; }
+        if (bag.length > 1 && bag.at(-1) === last) bag.unshift(bag.pop());   // (taken from the end)
+      }
+      return last = bag.pop();
+    };
+  }
+  const songKits = new Map();                      // song → its kit: the one sounding and the next, which overlap by the time scheduled ahead
+  /** The drum kit of the song step n is in. */
+  function kitAt(n) {
+    if (!kits().length) return undefined;          // none, or none yet
+    const { song: k } = song.loopAt(n);
+    if (!songKits.has(k)) {
+      songKits.set(k, nextKit());
+      if (songKits.size > 2) songKits.delete(songKits.keys().next().value);
     }
-    return bag.pop() ?? 'breeze';
+    return songKits.get(k);
   }
   /**
    * Bells over the last four bars, quicker and higher: quarters, eighths, eighths from further up, then sixteenths, in the scale of
@@ -247,7 +264,7 @@ export function createBand({ engine, clock, rng = Math.random, song = createCond
     const loop = song.loopAt(n), next = song.loopAt(loop.start + loop.len), settled = loop.newSong ? loop.start + (restIn(loop) + 1) * STEPS_PER_BAR : 0;
     if (!next.newSong || n !== Math.max(next.start - riseBars * STEPS_PER_BAR, settled)) return;
     const wash = (restIn(next) || 2) * STEPS_PER_BAR * sixOf(next.bpm);   // with no rest to fill, two bars
-    turn = { kind: nextChange(), start: next.start };
+    turn = { kind: nextChange() ?? 'breeze', start: next.start };
     if (at == null) return;
     const peak = audioAt(stepTime(next.start));
     const drop = peak + restIn(next) * STEPS_PER_BAR * sixOf(next.bpm);   // when the drums are back: what lands, lands there
@@ -278,7 +295,7 @@ export function createBand({ engine, clock, rng = Math.random, song = createCond
     for (const { inst, m, under, vel, pan, x, drum, show, beats } of ambience.notesAt(n, song.loopAt(n), chord, quiet())) {
       if (inst === 'drums') {
         if (restAt(n) > 0) continue;               // its drums rest with everyone's
-        if (at != null) engine.drum(drum, at, { vel, pan });
+        if (at != null) engine.drum(drum, at, { vel, pan, kit: kitAt(n) });
         if (show) onVisual({ kind: 'drum', inst, drum, pid: null, at: t });
         continue;
       }
@@ -470,7 +487,7 @@ export function createBand({ engine, clock, rng = Math.random, song = createCond
     const chord = song.chordAt(n);
     let m = null;
     if (inst === 'drums') {
-      if (at != null) engine.drum(DRUMS[pad], at, { pan: pl.pan * 0.3 });
+      if (at != null) engine.drum(DRUMS[pad], at, { pan: pl.pan * 0.3, kit: kitAt(n) });
       onVisual({ kind: 'drum', inst, drum: DRUMS[pad], pid: id, color: pl.color, at: t });
       return;
     }

@@ -200,6 +200,8 @@ Changes from the original:
   `game/band.js`; `?rise=<bars>`, `?riseLevel=<0 to 2>`). With it, one of five changes comes over the whole band, shuffled (`CHANGES` in `game/song.js`,
   `change()` in `game/audio.js`): only the noise, a dive under water, the low end lifting away, a wash of reverb and echo, or a run of bells.
   The `?demo` drummer now plays a painted loop instead of taps, so it rests too.
+- Each song has another drum kit, shuffled: samples of six classic drum machines (`game/kits.js`, made by `tools/kits.mjs`),
+  or the original's synthesized drums. `game/band.js` picks, `drum()` in `game/audio.js` plays; `?kit=<name>` holds one.
 - The 3D garden. `game/garden.js` no longer draws plants: it keeps what grows, when and for how
   long, and the words on top. The new `game/world/` draws it all as a 3D meadow with three.js (vendored in
   `public/vendor/three/`, MIT licence): the original's flat ground, grass, hills, sky, aurora and plants are
