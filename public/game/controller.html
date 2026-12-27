@@ -385,8 +385,18 @@ function learn() {
   uncount = () => stage.removeEventListener('pointerup', count);
 }
 
-const modeMemo = 'sound-garden-drum-mode';
-let drumMode = (() => { try { return sessionStorage.getItem(modeMemo) === 'seq' ? 'seq' : 'pads'; } catch { return 'pads'; } })();
+// The drums open on the loop: a beat first, then fills played over it, which sounds best (Alex's word). The hints lead that way.
+const modeMemo = 'sound-garden-drum-mode', filledMemo = 'sound-garden-filled';
+let drumMode = (() => { try { return sessionStorage.getItem(modeMemo) === 'pads' ? 'pads' : 'seq'; } catch { return 'seq'; } })();
+let filled = (() => { try { return sessionStorage.getItem(filledMemo) === '1'; } catch { return false; } })();   // has played over a beat of their own
+let hits = 0;      // drums in this player's loop
+function countHits(pattern) {
+  const was = drumTip();
+  hits = pattern.reduce((n, step) => { for (let b = step; b; b &= b - 1) n++; return n; }, 0);
+  if (current === 'drums' && drumTip() !== was) tipText(INST.drums, $('#tip .txt'));
+}
+const readyToFill = () => drumMode === 'seq' && hits >= 4 && !filled;
+const drumTip = () => (readyToFill() ? 'add a Fill on top →' : known.has(surface()) ? '' : drumMode === 'seq' ? 'lay down a beat' : hits ? 'play over your beat' : 'best over a Loop');
 let restLeft = 0;  // bars until the drum loops come back after a song change (0: they're playing)
 function setRest(bars) {
   if (bars === restLeft) return;
@@ -396,9 +406,8 @@ function setRest(bars) {
 }
 // The held instruments say how to play in the middle of the sky, so up here only what they grow.
 function tipText(inst, txt) {
-  const seq = inst.id === 'drums' && drumMode === 'seq';
-  txt.textContent = restLeft ? (inst.sounds ? `drums in ${restLeft}` : `${inst.id === 'drums' ? '' : 'new song · '}drums back in ${restLeft}`) : known.has(surface()) ? '' : seq ? 'tap to sow a loop' : inst.id === 'drums' ? inst.tip : `${inst.mode === 'xy' ? '' : `${inst.tip} · `}grows ${inst.plant}`;
-  txt.classList.toggle('rest', restLeft > 0);
+  txt.textContent = restLeft ? (inst.sounds ? `drums in ${restLeft}` : `${inst.id === 'drums' ? '' : 'new song · '}drums back in ${restLeft}`) : inst.id === 'drums' ? drumTip() : known.has(surface()) ? '' : `${inst.mode === 'xy' ? '' : `${inst.tip} · `}grows ${inst.plant}`;
+  txt.classList.toggle('rest', restLeft > 0 || (inst.id === 'drums' && readyToFill()));
 }
 // a word in the hint's place, for a moment
 let sayTimer = null;
@@ -439,6 +448,7 @@ function showTip(inst) {
   const parts = [txt];
   if (inst.id === 'drums') {
     const setMode = m => {
+      if (m === 'pads' && hits) { filled = true; try { sessionStorage.setItem(filledMemo, '1'); } catch { /* fine */ } }
       drumMode = m;
       try { sessionStorage.setItem(modeMemo, m); } catch { /* fine */ }
       teardown();
@@ -446,7 +456,7 @@ function showTip(inst) {
       teardown = m === 'seq' ? buildSeq(inst) : buildGrid(inst);
     };
     if (drumMode === 'seq') parts.unshift(clearButton());
-    parts.push(modeSwitch([['Tap', 'pads'], ['Loop', 'seq']], drumMode, setMode));
+    parts.push(modeSwitch([['Loop', 'seq'], ['Fill', 'pads']], drumMode, setMode));
   }
   if (inst.id === 'bass') {
     parts.push(modeSwitch([['Chord', false], ['Scale', true]], bassScale, on => {
@@ -515,6 +525,7 @@ function clearButton() {
     if (old) { onUndo(old); return say(null); }
     const was = onPattern(new Array(16).fill(0), true);
     vnc.send({ k: 'seq', i: 'drums', clear: 1 });
+    countHits([]);
     if (was?.some(Boolean)) { say(was); timer = setTimeout(say, 5000, null); }
   });
   say(null);
@@ -593,6 +604,7 @@ function buildSeq(inst) {
     // three drums a step at most (the screen keeps the same cap)
     if (on) { let n = 0; for (let b = pattern[s]; b; b &= b - 1) n++; if (n >= 3) { sayBriefly('three at a time'); return false; } }
     pattern[s] = on ? pattern[s] | (1 << d) : pattern[s] & ~(1 << d);
+    countHits(pattern);
     vnc.send({ k: 'seq', i: 'drums', s, d, on: on ? 1 : 0 });
     c.classList.toggle('on', on);
     return true;
@@ -908,6 +920,7 @@ vnc.onMessage(d => {
     }
   } else if (d.k === 'pat') {
     $('.inst[data-id=drums]').classList.toggle('looping', Array.isArray(d.p) && d.p.some(Boolean));
+    if (Array.isArray(d.p)) countHits(d.p);
     onPattern(d.p);
   }
 });

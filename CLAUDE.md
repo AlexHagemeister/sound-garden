@@ -88,6 +88,8 @@ npm run frame-timing # does drawing ever make the music late? run it alone, abou
   (CI) gets `low`, and `high` is drawn smaller for a while if frames come slowly; `?quality=high` in the address holds it at full size. The numbers are `QUALITY` at the top of `public/game/world/view.js`.
 - `?wind=<0 to 2>` on the screen sets how far the slow swells of air lean things over (default 1, 0 for none). Alex wants the
   whole scene mellow: idle motion slow enough to miss, and nothing bright or quick but a player's own plant arriving.
+- The drums open on Loop, with Fill (the drums to tap) second, and the hints lead from one to the other (Alex, 2026-12-27: a basic beat, then fills on top,
+  "gives best results"). Placing a step makes no sound of its own, on purpose: off the beat it would send mixed signals.
 - The bass has a Chord | Scale switch on the phone. Both play the five notes that fit the chord, so no pad is sour. Chord (the default)
   counts them from the chord's root; Scale lays them out as the bells do, from the bottom up, so pads hardly move and a tune can be
   played, with the chord's root glowing. Tried and turned down (Alex, 2026-12-26): the key's seven notes, fixed ("easy to hit some sour
