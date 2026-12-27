@@ -782,16 +782,19 @@ test('however a slide falls round a chord change, the lead ends on the zone unde
 });
 
 test('one move just before a chord change, whenever it comes, ends in the new chord', () => {
-  const C = STEPS_PER_CHORD, k = [...Array(INST.lead.zones).keys()].find(k => scaleNote(chordAt(0), 57, k) !== scaleNote(chordAt(C), 57, k));
+  // at a quick tempo, where a move often lands on a step before a change that is scheduled already
+  const at140 = () => createConductor(readSong(new URLSearchParams('tempo=140&tempoEvery=0&keyEvery=0&clear=0')));
+  const song = at140(), C = STEPS_PER_CHORD, T = C * (60 / 140 / STEPS_PER_BEAT), note = (n, k) => scaleNote(song.chordAt(n), 57, k);
+  const k = [...Array(INST.lead.zones).keys()].find(k => note(0, k) !== note(C, k));
   for (let before = 0.4; before > 0; before -= 0.0137) {
-    const { band, calls, set } = setup();
-    set(C * S - 1); band.xy('p1', 'lead', 's', 0.5, zoneY(k + 1));
+    const { band, calls, set } = setup({ song: at140() });
+    set(T - 1); band.xy('p1', 'lead', 's', 0.5, zoneY(k + 1));
     let moved = false;
-    for (let t = C * S - 1; t < C * S + 0.5; t += 0.01) {
+    for (let t = T - 1; t < T + 0.5; t += 0.01) {
       set(t); band.tick();
-      if (!moved && t >= C * S - before) { moved = true; band.xy('p1', 'lead', 'm', 0.5, zoneY(k)); }
+      if (!moved && t >= T - before) { moved = true; band.xy('p1', 'lead', 'm', 0.5, zoneY(k)); }
     }
-    assert.equal(sung(calls, C * S + 0.4), scaleNote(chordAt(C), 57, k), `moved ${before.toFixed(3)} s before`);
+    assert.equal(sung(calls, T + 0.4), note(C, k), `moved ${before.toFixed(3)} s before`);
   }
 });
 
@@ -800,7 +803,8 @@ test('a held lead takes another sound or scale at once, and one that starts agai
   const say = (ph, o) => band.xy('p1', 'lead', ph, 0.5, zoneY(4), o);
   set(1); say('s', { sound: 'fuzz', all: true });
   set(1.5); say('m', { sound: 'fuzz', all: true });
-  assert.equal(sings().length, 1, 'the same again is the same note');
+  say('m');
+  assert.equal(sings().length, 1, 'the same again is the same note, and so is a move that names no sound');
   set(5); band.tick();                              // the phone went quiet: let go
   assert.ok(sings()[0].end > 0);
   say('m', { sound: 'fuzz', all: true });
