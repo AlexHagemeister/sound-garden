@@ -74,3 +74,8 @@ who plays a note has to be told which plant was theirs. The music never stumbles
 
 > Also I don't like the flowers on these xy pads, it's kinda distracting. Definitely glow where you touch with the
 > tracers but don't [want] the flowers that follow the finger
+
+**2026-12-27, 03:15, on where people's flowers grow on the big screen:**
+
+> Right now one persons flowers all end up in the same place. Instead I want them to grow randomly throughout the field so they don't
+> all crowd out one space

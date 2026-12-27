@@ -50,7 +50,7 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, wind = 1,
   const lights = [];                    // notes just landed, lighting the grass around them: { p (the plant), x, z, color, a, t }
   const pending = [];
   let updated = -Infinity;              // when the last frame was
-  const players = new Map();            // pid → { name, color, inst, home, vine, lily, fern }
+  const players = new Map();            // pid → { name, color, inst, home (where in the sky their aurora hangs), vine, lily, fern }
   let pulse = 0, kick = 0, chordGlow = 0;
   let beat = 0, chord = '', nextChord = '', keyName = '', bpm = 0, progression = '';
   let growth = 0;                       // 0..1: how far the garden has come
@@ -104,35 +104,27 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, wind = 1,
     return p;
   }
 
-  /** Where the next plant goes: near its player's patch, `from` to `to` of the way towards us. */
+  /** Where the next plant goes, `from` to `to` of the way towards us. A player's go anywhere in the field, so nobody's crowd one place (Alex's word). */
   function spot(pid, from = 0.10, to = 1) {
     const pl = pid != null ? players.get(pid) : null;
-    if (pl) {     // patches wander, so the garden fills, and ease away from each other, so each stays someone's
-      const apart = 0.70 / Math.max(3, players.size);
-      let push = 0;
-      for (const o of players.values()) { const d = pl.home - o.home; if (o !== pl && Math.abs(d) < apart) push += (d ? Math.sign(d) : pl.id < o.id ? -1 : 1) * (1 - Math.abs(d) / apart); }
-      pl.home = clamp(pl.home + (rng() - 0.5) * 0.012 + push * 0.012, 0.12, 0.86);
-    }
     if (!pl) return { ...(from > 0.10 ? roomy(() => ({ ...wander(), z: from + rng() * (Math.min(to, 0.90) - from) })) : wild()), color: MOON[Math.floor(rng() * MOON.length)] };
-    from = Math.max(from, 0.46); to = Math.min(to, rest && updated < rest.to ? 0.68 : 0.87);                // near enough to see which one is yours, and not cut off by the edge
-    const wide = clamp(0.42 / players.size, 0.06, 0.21);                 // alone, someone can fill the meadow; the more people, the closer each one's plants
+    from = Math.max(from, 0.34); to = Math.min(to, rest && updated < rest.to ? 0.68 : 0.87);                // near enough to see which one is yours, and not cut off by the edge
     const place = roomy(() => {
-      const z = from + rng() * (to - from), lo = 0.12 + 0.07 * z, hi = 0.92 - 0.11 * z, half = wide * 0.5;      // (the QR code covers the near right corner)
-      const x = clamp(pl.home, lo + half, hi - half) + gauss() * wide;
-      return { x: x < lo ? 2 * lo - x : x > hi ? 2 * hi - x : x, z };      // folded back in: held at the edge, they would stand in a row
-    });
+      const z = from + rng() * (to - from), lo = 0.08 + 0.06 * z, hi = 0.94 - 0.13 * z;      // (the QR code covers the near right corner)
+      return { x: lo + rng() * (hi - lo), z };
+    }, pid);
     return { ...place, color: pl.color };
   }
-  // Of a few places, the one with the most room round it, so a crowd stays separate plants. A lane of open grass is
+  // Of a few places, the one with the most room round it, so a crowd stays separate plants, and with the same player's own the furthest off. A lane of open grass is
   // left through the meadow, from the middle of the near edge to the lake, for the eye to walk down.
-  function roomy(pick) {
+  function roomy(pick, pid = null) {
     let best = null, most = -1;
     for (let i = 0; i < 6; i++) {
       const s = pick(), lane = 0.635 + 0.10 * (1 - s.z), wide = 0.035 + 0.030 * s.z, off = s.x - lane;
       if (Math.abs(off) < wide) s.x = lane + (off < 0 ? -1 : 1) * (wide + 0.02 * rng());
       s.x = clamp(s.x, 0.03, 0.97);
       let room = 1;
-      for (const p of plants) room = Math.min(room, ((p.x - s.x) * 5) ** 2 + ((p.z - s.z) * 1.6) ** 2);
+      for (const p of plants) room = Math.min(room, (((p.x - s.x) * 5) ** 2 + ((p.z - s.z) * 1.6) ** 2) * (pid != null && p.pid === pid ? 0.25 : 1));
       if (room > most) { most = room; best = s; }
     }
     return best;
@@ -218,10 +210,10 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, wind = 1,
       if (ev.ph === 's') {
         if (pl.vine) finishVine(pl.vine, now);
         pl.vine = addPlant('vine', { ...spot(pl.id, 0.35, 0.95), pid: pl.id, at: now });
-        pl.vine.tx = clamp(pl.home + (ev.x - 0.5) * 0.3, 0.03, 0.97);
+        pl.vine.tx = clamp(pl.vine.x + (ev.x - 0.5) * 0.3, 0.03, 0.97);
         pl.vine.speed = 0.05 + ev.y * 0.07;
       } else if (ev.ph === 'm' && pl.vine) {
-        pl.vine.tx = clamp(pl.home + (ev.x - 0.5) * 0.3, 0.03, 0.97);
+        pl.vine.tx = clamp(pl.vine.x + (ev.x - 0.5) * 0.3, 0.03, 0.97);
         pl.vine.speed = 0.05 + ev.y * 0.07;
       } else if (ev.ph === 'e' && pl.vine) { finishVine(pl.vine, now); pl.vine = null; }
     } else if (ev.inst === 'choir' || ev.inst === 'lead') {
@@ -356,7 +348,7 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, wind = 1,
   function wipe(now) {
     const held = [...players.values()].map(pl => ({
       pl,
-      vine: pl.vine?.growing ? { tx: pl.vine.tx, speed: pl.vine.speed } : null,
+      vine: pl.vine?.growing ? { lean: pl.vine.tx - pl.vine.x, speed: pl.vine.speed } : null,
       lily: pl.lily?.held ? { hT: pl.lily.hT, scale: pl.lily.scale } : null,
     }));
     plants.length = 0;
@@ -364,7 +356,7 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, wind = 1,
     lights.length = 0;
     for (const { pl, vine, lily } of held) {
       pl.vine = pl.lily = pl.fern = pl.shroom = pl.tag = null;
-      if (vine) Object.assign(pl.vine = addPlant('vine', { ...spot(pl.id, 0.35, 0.95), pid: pl.id, at: now }), vine);
+      if (vine) { const v = pl.vine = addPlant('vine', { ...spot(pl.id, 0.35, 0.95), pid: pl.id, at: now }); v.tx = v.x + vine.lean; v.speed = vine.speed; }
       if (lily) Object.assign(pl.lily = addPlant('lily', { ...spot(pl.id), pid: pl.id, pitch: (lily.hT - 0.15) / 0.3, at: now }), lily, { held: true });
     }
     notes = 0;
