@@ -190,9 +190,27 @@ console.log('phone0 chord bar:', chord);
   await ph.screenshot({ path: `${OUT}/sg-seq.png` });
   // the hints lead from a beat to a fill over it, and once that is found they stop
   hints.push(await hint());
+  // while a finger paints, an older loop that arrives from the screen changes nothing, the hint included
+  const spare = await pf.locator('.cell[data-s="1"][data-d="5"]').boundingBox(), at = [spare.x + spare.width / 2, spare.y + spare.height / 2];
+  await ph.mouse.move(...at); await ph.mouse.down();
+  await ph.evaluate(() => document.getElementById('pad').contentWindow.postMessage({ vnc: 1, t: 'msg', d: { k: 'pat', p: [1, ...new Array(15).fill(0)] } }, location.origin));
+  await ph.waitForTimeout(100);
+  if (await hint() !== hints[1]) errs.push('the hint goes back and forth while a finger paints');
+  await ph.mouse.up(); await ph.mouse.down(); await ph.mouse.up();
+  await ph.waitForTimeout(700);
   await pf.click('.modes button:has-text("Fill")');
   hints.push(await hint());
-  await pf.click('.modes button:has-text("Loop")');
+  // back on the loop, it is all there at once: cleared before the screen has said a word, it can still be put back
+  const undo = await pf.evaluate(() => {
+    [...document.querySelectorAll('.modes button')].find(b => b.textContent === 'Loop').click();
+    const lit = document.querySelectorAll('.cell.on').length, clear = document.querySelector('.clear');
+    clear.click();
+    const said = clear.textContent;
+    clear.click();
+    return `${lit} ${said}`;
+  });
+  if (undo !== '8 Undo') errs.push(`coming back from Fill, the loop is not there to clear and undo (${undo})`);
+  await pf.waitForFunction(() => document.querySelectorAll('.cell.on').length === 8, null, { timeout: 4000 }).catch(() => errs.push('the loop did not come back after Fill'));
   hints.push(await hint());
   console.log('drum hints:', hints.join(' | '));
   if (hints.join() !== 'lay down a beat,add a Fill on top →,play over your beat,') errs.push('the drums do not open on the loop and lead to a fill');

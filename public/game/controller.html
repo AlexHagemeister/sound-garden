@@ -388,11 +388,13 @@ function learn() {
 // The drums open on the loop: a beat first, then fills played over it, which sounds best (Alex's word). The hints lead that way.
 const modeMemo = 'sound-garden-drum-mode', filledMemo = 'sound-garden-filled';
 let drumMode = (() => { try { return sessionStorage.getItem(modeMemo) === 'pads' ? 'pads' : 'seq'; } catch { return 'seq'; } })();
-let filled = (() => { try { return sessionStorage.getItem(filledMemo) === '1'; } catch { return false; } })();   // has played over a beat of their own
-let hits = 0;      // drums in this player's loop
-function countHits(pattern) {
+let filled = (() => { try { return sessionStorage.getItem(filledMemo) === '1'; } catch { return false; } })();   // has opened Fill with a beat of their own going
+let myLoop = new Array(16).fill(0), hits = 0;      // this player's loop as last known, so it is there at once on coming back to it, and the drums in it
+function knowLoop(pattern) {
+  if (!Array.isArray(pattern) || pattern.length !== 16) return;
   const was = drumTip();
-  hits = pattern.reduce((n, step) => { for (let b = step; b; b &= b - 1) n++; return n; }, 0);
+  myLoop = pattern.map(v => Number(v) | 0);
+  hits = myLoop.reduce((n, step) => { for (let b = step; b; b &= b - 1) n++; return n; }, 0);
   if (current === 'drums' && drumTip() !== was) tipText(INST.drums, $('#tip .txt'));
 }
 const readyToFill = () => drumMode === 'seq' && hits >= 4 && !filled;
@@ -448,7 +450,7 @@ function showTip(inst) {
   const parts = [txt];
   if (inst.id === 'drums') {
     const setMode = m => {
-      if (m === 'pads' && hits) { filled = true; try { sessionStorage.setItem(filledMemo, '1'); } catch { /* fine */ } }
+      if (m === 'pads' && readyToFill()) { filled = true; try { sessionStorage.setItem(filledMemo, '1'); } catch { /* fine */ } }
       drumMode = m;
       try { sessionStorage.setItem(modeMemo, m); } catch { /* fine */ }
       teardown();
@@ -525,7 +527,6 @@ function clearButton() {
     if (old) { onUndo(old); return say(null); }
     const was = onPattern(new Array(16).fill(0), true);
     vnc.send({ k: 'seq', i: 'drums', clear: 1 });
-    countHits([]);
     if (was?.some(Boolean)) { say(was); timer = setTimeout(say, 5000, null); }
   });
   say(null);
@@ -579,7 +580,7 @@ function buildSeq(inst) {
   });
   setStage(grid, 0.35);
 
-  let pattern = new Array(16).fill(0);
+  let pattern = [...myLoop];
   let quietUntil = 0;  // while painting, the screen's echoes would flicker: show the latest after
   let pendingEcho = null;
   let echoTimer = null;
@@ -589,8 +590,10 @@ function buildSeq(inst) {
     if (performance.now() < quietUntil) { pendingEcho = p; return; }
     pendingEcho = null;  // whatever was held back is older than this
     pattern = p.map(v => Number(v) | 0);
+    knowLoop(pattern);
     render();
   };
+  render();
   onPattern = (p, force) => { const was = pattern; if (force) { quietUntil = 0; back = []; } show(p); return was; };
   let lit = -1;
   onStep = s => {
@@ -604,7 +607,7 @@ function buildSeq(inst) {
     // three drums a step at most (the screen keeps the same cap)
     if (on) { let n = 0; for (let b = pattern[s]; b; b &= b - 1) n++; if (n >= 3) { sayBriefly('three at a time'); return false; } }
     pattern[s] = on ? pattern[s] | (1 << d) : pattern[s] & ~(1 << d);
-    countHits(pattern);
+    knowLoop(pattern);
     vnc.send({ k: 'seq', i: 'drums', s, d, on: on ? 1 : 0 });
     c.classList.toggle('on', on);
     return true;
@@ -920,7 +923,7 @@ vnc.onMessage(d => {
     }
   } else if (d.k === 'pat') {
     $('.inst[data-id=drums]').classList.toggle('looping', Array.isArray(d.p) && d.p.some(Boolean));
-    if (Array.isArray(d.p)) countHits(d.p);
+    if (!$('.seq')) knowLoop(d.p);                 // (the grid, when it is up, knows which of these are out of date)
     onPattern(d.p);
   }
 });
