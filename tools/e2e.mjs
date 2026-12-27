@@ -81,7 +81,7 @@ for (const [i, ph] of phones.entries()) {
   const during = await held(), lit = await glow(), scale = await onScale();
   // A screen with no graphics card can take a while to hear the phone, so wait for the pad that should sound; but less than the
   // 1.9 s after which it would let go of a silent phone's note by itself, so a lift that never arrives still fails.
-  const soon = async want => { await ph.waitForTimeout(300); for (let t = 0; t < 12 && await held() !== want; t++) await ph.waitForTimeout(100); return held(); };
+  const soon = async want => { const by = Date.now() + 1500; await ph.waitForTimeout(300); let pad = await held(); while (pad !== want && Date.now() < by) { await ph.waitForTimeout(50); pad = await held(); } return pad; };
   await ph.mouse.up();
   const then = await soon(null);
   console.log('bass held for 3.5 s: pad', during, 'and after letting go:', then, '· root pads lit:', lit);
