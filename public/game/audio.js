@@ -135,9 +135,10 @@ export function createEngine(ac, { bpm = 90 } = {}) {
     return g;
   }
   const S = {
-    bells: strip(0.9, 0.42, 0.3),
-    pluck: strip(1.35, 0.28, 0.36),
-    arp: strip(1.3, 0.26, 0.4),
+    // the three that pluck and ring sit back in the room: they are heard first at any level
+    bells: strip(0.55, 0.55, 0.3),
+    pluck: strip(0.8, 0.42, 0.36),
+    arp: strip(0.78, 0.4, 0.4),
     bass: strip(1.3, 0.03, 0, bassTone),
     bassSub: strip(0.76, 0, 0, subDuck),
     drums: strip(0.85, 0.07, 0.03),
