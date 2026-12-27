@@ -318,6 +318,42 @@ if (garden !== '/') {
   await ctx.close();
 }
 if (after.stats.notes <= before.stats.notes) errs.push('no new notes: the taps never reached the game');
+// a phone on its side: the end without the camera is ours, no end that has a margin of its own is, and a finger finds its pad after a flip
+{
+  const ctx = await browser.newContext({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true }), ph = await ctx.newPage();
+  ph.on('pageerror', e => errs.push(`sideways: ${e.message}`));
+  await ph.goto(phones[0].url());
+  await ph.waitForFunction(() => document.documentElement.classList.contains('in'));
+  const pf = ph.frames().find(f => f.url().includes('controller.html'));
+  await pf.click('.inst[data-id="bells"]');
+  const turn = (way, left, right) => ph.evaluate(([way, left, right]) => {
+    document.documentElement.style.cssText += `;--in-l:${left}px;--in-r:${right}px`;
+    Object.defineProperty(window, 'orientation', { value: way, configurable: true });
+    dispatchEvent(new Event('orientationchange'));
+  }, [way, left, right]).then(() => ph.waitForTimeout(120)).then(() => pf.evaluate(() => { const s = getComputedStyle(document.body); return `${parseFloat(s.paddingLeft)}/${parseFloat(s.paddingRight)}`; }));
+  const missed = async () => {
+    let n = 0;
+    for (const idx of [0, 4, 11]) {
+      const b = await pf.locator(`.pad[data-idx="${idx}"]`).boundingBox();
+      for (const x of [b.x + 4, b.x + b.width - 4]) {
+        await ph.mouse.move(x, b.y + b.height / 2); await ph.mouse.down();
+        if (!await pf.evaluate(i => document.querySelector(`.pad[data-idx="${i}"]`).matches('.hit,.held'), idx)) n++;
+        await ph.mouse.up(); await ph.waitForTimeout(250);
+      }
+    }
+    return n;
+  };
+  await turn(0, 0, 0);
+  const got = { left: await turn(90, 59, 59), right: await turn(-90, 59, 59), wrongWay: await turn(90, 0, 40) };
+  await turn(0, 0, 0);
+  got.oneEnd = await turn(90, 40, 0);
+  got.missed = await missed();
+  got.flipped = await turn(-90, 0, 40);
+  got.missedAfter = await missed();
+  console.log('on its side, margins and touches gone astray', JSON.stringify(got));
+  if (JSON.stringify(got) !== JSON.stringify({ left: '59/0', right: '10/59', wrongWay: '0/40', oneEnd: '40/0', missed: 0, flipped: '0/40', missedAfter: 0 })) errs.push('a phone on its side has the wrong margins, or its pads answer in the wrong place');
+  await ctx.close();
+}
 console.log('errors:', errs.length ? errs : 'none');
 process.exitCode = errs.length ? 1 : 0;
 await browser.close();

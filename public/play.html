@@ -8,11 +8,12 @@
   <title>Sound Garden</title>
   <style>
 /* the safe area; the controller reads these too (env() isn't reliable inside a frame).
-   On its side an iPhone keeps the same margin at both ends, though the camera is only at one: the other end is ours, bar the round corners (the controller keeps its buttons out of those) */
+   On its side an iPhone keeps the same margin at both ends, though the camera is only at one: the other end is ours, bar the round corners (--round
+   moves the controller's switches out of one). Only what both ends share is given back, so a phone that knows better is believed */
 :root {--in-l:env(safe-area-inset-left,0px);--in-r:env(safe-area-inset-right,0px);--t:env(safe-area-inset-top,0px);--b:env(safe-area-inset-bottom,0px);--l:var(--in-l);--r:var(--in-r);
   --me:#9fc4ff;--H:100vh}
-:root[data-camera=left] {--r:0px}
-:root[data-camera=right] {--l:min(var(--in-l),10px)}
+:root[data-camera=left] {--r:max(0px, calc(var(--in-r) - var(--in-l)));--round:min(var(--in-r),6px)}
+:root[data-camera=right] {--l:max(min(var(--in-l),10px), calc(var(--in-l) - var(--in-r)))}
 html, body {margin:0;height:100%;background:#081522;color:#eef3ff;overflow:hidden;font-family:ui-rounded, system-ui, -apple-system, sans-serif;
   overscroll-behavior:none;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-text-size-adjust:100%}
 

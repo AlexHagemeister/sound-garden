@@ -85,7 +85,7 @@ body {position:relative;padding:calc(var(--t) + 44px) var(--r) 0 var(--l);text-s
 .pad:is(.hit,.held) svg {transform:translate(var(--x),var(--y)) rotate(calc(var(--turn) + var(--swing))) scale(calc(var(--flip) * 1.18), calc(var(--size) * 1.18));transition:none}
 
 /* the sequencer: 9 drums (kick at the bottom) by 16 eighth notes, each step a button, two bars with a gap between.
-   The first column is for the names, when the phone is on its side. A cell reaches past its button, so a finger is never between two */
+   The first column is for the names, when the phone is on its side. A cell reaches past its button, so a finger is never between two (but for the gap between the bars) */
 .seq {flex:1;display:grid;grid-template:repeat(9,1fr) / 0 repeat(8,1fr) 10px repeat(8,1fr);position:relative;touch-action:none;
   --gap:17px 2px 2px;padding:4px 8px calc(var(--b) * .6 + 8px);background:linear-gradient(rgba(4,14,26,.62), rgba(4,14,24,.8) 12%)}
 .cell {grid-area:var(--row) / var(--step);position:relative;transition:opacity .4s}
@@ -96,7 +96,7 @@ body {position:relative;padding:calc(var(--t) + 44px) var(--r) 0 var(--l);text-s
   background:radial-gradient(120% 90% at 50% 28%,var(--hi),var(--me) 72%);box-shadow:0 0 12px 1px rgba(var(--rgb),.5),inset 0 1px 0 rgba(255,255,255,.55)}
 .cell.on::after {opacity:1;transform:none}
 .cell.now::before {box-shadow:inset 0 0 0 1px rgba(226,236,255,.5),inset 0 0 0 40px rgba(210,226,255,.16)}
-.cell.now.on::after {transform:scale(1.1);filter:brightness(1.25);transition:none}
+.cell.now.on::after {transform:scale(1.1);background:radial-gradient(120% 90% at 50% 28%,#fff,var(--hi) 75%);transition:none}
 /* resting while a new song settles in: dimmed, and still takes edits */
 .seq.rest .cell {opacity:.5}
 .seq .nm {grid-area:var(--row) / 1 / auto / span 7;align-self:start;padding:2px 0 0 5px;font-size:11.5px;line-height:1;font-weight:600;white-space:nowrap;pointer-events:none;z-index:6;text-shadow:var(--edge)}
@@ -141,7 +141,7 @@ body {position:relative;padding:calc(var(--t) + 44px) var(--r) 0 var(--l);text-s
   .inst svg {width:25px;height:25px}
   .inst::after {left:2px;bottom:50%;width:3px;height:22px;margin:0 0 -11px;transform:scaleY(0)}
   #bar {position:relative;top:0;right:0;grid-area:1 / 3;max-width:none;padding:0}
-  #tip {grid-area:1 / 4;justify-content:flex-end;gap:6px;padding:0 18px 0 8px}
+  #tip {grid-area:1 / 4;justify-content:flex-end;gap:6px;padding:0 calc(12px + var(--round, 0px)) 0 8px}
   #tip .txt {text-align:right;font-size:12.5px}
   .modes {margin-left:auto}
   .modes button {padding:0 10px;margin-left:4px}
@@ -195,7 +195,7 @@ let picked = !!INST[remembered];   // the player chose an instrument themselves
 
 // The page around this one draws the night, and knows the phone's safe area.
 function safeArea() {
-  try { const cs = parent.getComputedStyle(parent.document.documentElement); for (const v of ['--t', '--r', '--b', '--l']) root.style.setProperty(v, cs.getPropertyValue(v) || '0px'); } catch { /* on its own */ }
+  try { const cs = parent.getComputedStyle(parent.document.documentElement); for (const v of ['--t', '--r', '--b', '--l', '--round']) root.style.setProperty(v, cs.getPropertyValue(v) || '0px'); } catch { /* on its own */ }
 }
 function look(way) { try { if (parent !== window) parent.document.documentElement.dataset.view = way; } catch { /* on its own */ } }
 safeArea();
@@ -662,7 +662,9 @@ function buildGrid(inst) {
   let sounding = null, keep = null;                // the pad whose note is held, and the timer that says it still is
   // Which pad is under a finger comes from sums, not from asking the page: that would make it finish the last tap's drawing first.
   let area = null;
-  new ResizeObserver(() => { area = null; }).observe(grid);
+  const moved = () => { area = null; };
+  new ResizeObserver(moved).observe(grid);
+  addEventListener('resize', moved);               // turned right over, the grid can move and keep its size
   const padAt = (x, y) => {
     if (!area) { const a = grid.firstChild.getBoundingClientRect(), z = grid.lastChild.getBoundingClientRect(); area = { x: a.left, y: a.top, w: (z.right - a.left) / inst.cols, h: (z.bottom - a.top) / inst.rows }; }
     const col = Math.floor((x - area.x) / area.w), row = Math.floor((y - area.y) / area.h);
@@ -716,7 +718,7 @@ function buildGrid(inst) {
     fx.move(e.pointerId, e.clientX, e.clientY);
   }, e => { over(e.pointerId); fx.up(e.pointerId); });
   lightRoots();
-  return () => { quiet(); fx.clear(); };
+  return () => { removeEventListener('resize', moved); quiet(); fx.clear(); };
 }
 
 // ---- XY surface: hold to sound, move to shape

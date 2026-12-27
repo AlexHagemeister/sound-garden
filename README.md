@@ -127,7 +127,7 @@ Changes from the original:
   on time instead of early. Each beat also says whether the sound is on (`live`).
 - Drum sequencer: a Tap | Loop switch on the drums. Loop
   is a two-bar loop of eighth notes, nine drums with kick and snare at the
-  bottom; each step is a button with a gap round it, and the gaps take touches too; tap or drag to paint. The screen plays each player's pattern on its own
+  bottom; each step is a button with a gap round it, and the gaps between steps take touches too; tap or drag to paint. The screen plays each player's pattern on its own
   grid (`game/band.js` `seqSet`/`seqClear`/`pattern`), so it's exactly in time and
   follows tempo changes; it keeps playing on another instrument and stops when the
   player leaves, but `game/main.js` keeps it for 20 minutes, so a phone that locked gets it back. Three drums a step at most, like taps, and the same drum from two
