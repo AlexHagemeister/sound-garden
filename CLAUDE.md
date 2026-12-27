@@ -245,7 +245,8 @@ clock covers delay added by the speakers past what the browser reports
 ## Gotchas already hit
 
 - On the phone, `play.html` owns the safe area (`--t --r --b --l`) and the controller reads it from there, because `env()` can't
-  be relied on inside a frame. The controller also sets `data-view` (`up` or `down`) on the page around it to tilt the scene.
+  be relied on inside a frame. On its side an iPhone reports the camera's margin at both ends, so `play.html` works out which end the
+  camera is at (`data-camera`) and gives the other end back; `window.orientation` tells it. The controller also sets `data-view` (`up` or `down`) on the page around it to tilt the scene.
   `play.html` sets `--who`, the width of the name, and pauses the controller's drifting animations when the phone rests.
   None of this goes through `postMessage`, whose protocol is unchanged.
 - The host pages must attach their `message` listener before the iframe loads.

@@ -7,9 +7,12 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <title>Sound Garden</title>
   <style>
-/* the safe area; the controller reads these too (env() isn't reliable inside a frame) */
-:root {--t:env(safe-area-inset-top,0px);--r:env(safe-area-inset-right,0px);--b:env(safe-area-inset-bottom,0px);--l:env(safe-area-inset-left,0px);
+/* the safe area; the controller reads these too (env() isn't reliable inside a frame).
+   On its side an iPhone keeps the same margin at both ends, though the camera is only at one: the other end is ours, bar the round corners (the controller keeps its buttons out of those) */
+:root {--in-l:env(safe-area-inset-left,0px);--in-r:env(safe-area-inset-right,0px);--t:env(safe-area-inset-top,0px);--b:env(safe-area-inset-bottom,0px);--l:var(--in-l);--r:var(--in-r);
   --me:#9fc4ff;--H:100vh}
+:root[data-camera=left] {--r:0px}
+:root[data-camera=right] {--l:min(var(--in-l),10px)}
 html, body {margin:0;height:100%;background:#081522;color:#eef3ff;overflow:hidden;font-family:ui-rounded, system-ui, -apple-system, sans-serif;
   overscroll-behavior:none;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-text-size-adjust:100%}
 
@@ -206,6 +209,16 @@ html.gone #hello {display:none}
   <script type="module">
 import { serverClock } from '/clock.js';
 const pad = document.getElementById('pad');
+// Which end the camera is at when the phone is on its side. Turned right over, the page keeps its size, so the controller is told.
+function camera() {
+  const turned = window.orientation ?? screen.orientation?.angle, end = turned === 90 ? 'left' : turned === -90 || turned === 270 ? 'right' : '', { dataset } = document.documentElement;
+  if ((dataset.camera ?? '') === end) return;
+  dataset.camera = end;
+  pad.contentWindow?.dispatchEvent(new Event('resize'));
+}
+camera();
+addEventListener('orientationchange', camera);
+addEventListener('resize', camera);
 const $ = id => document.getElementById(id);
 
 // One id per phone, kept across reloads, so a refresh keeps your colour and plants.
