@@ -172,12 +172,12 @@ console.log('picture', JSON.stringify(drawn));
 if (!(drawn?.frames > 0)) errs.push('the 3D picture never drew a frame');
 const chord = await phones[0].frames().find(f => f.url().includes('controller.html')).textContent('#chord');
 console.log('phone0 chord bar:', chord);
-// the drum sequencer: phone 1 picks drums, switches to Loop, paints a beat; the screen should play it
+// the drum sequencer: phone 1 picks drums, which open on the loop, and paints a beat; the screen should play it
 {
   const ph = phones[1];
   const pf = ph.frames().find(f => f.url().includes('controller.html'));
   await pf.click('.inst[data-id="drums"]');
-  await pf.click('.modes button:has-text("Loop")');
+  const hint = () => pf.textContent('#tip .txt'), hints = [await hint()];
   await frame.evaluate(() => { const e = window.__sg.engine; window.__drums = 0; const d = e.drum; e.drum = (...a) => { window.__drums++; return d(...a); }; });
   for (const [s, d] of [[0, 0], [4, 0], [8, 0], [12, 0], [2, 1], [10, 1], [6, 3], [14, 3]]) await pf.click(`.cell[data-s="${s}"][data-d="${d}"]`);
   await screen.waitForTimeout(3500);
@@ -188,6 +188,33 @@ console.log('phone0 chord bar:', chord);
   if (seq.pattern.filter(Boolean).length !== 8 || lit !== 8) errs.push('the sequencer pattern did not reach the screen and back');
   if (!(seq.drums > 0)) errs.push('the sequencer pattern never played');
   await ph.screenshot({ path: `${OUT}/sg-seq.png` });
+  // the hints lead from a beat to a fill over it, and once that is found they stop
+  hints.push(await hint());
+  // while a finger paints, an older loop that arrives from the screen changes nothing, the hint included
+  const spare = await pf.locator('.cell[data-s="1"][data-d="5"]').boundingBox(), at = [spare.x + spare.width / 2, spare.y + spare.height / 2];
+  await ph.mouse.move(...at); await ph.mouse.down();
+  await pf.evaluate(() => { const txt = document.querySelector('#tip .txt'); window.__hints = []; new MutationObserver(() => window.__hints.push(txt.textContent)).observe(txt, { childList: true, characterData: true, subtree: true }); });
+  await ph.evaluate(() => document.getElementById('pad').contentWindow.postMessage({ vnc: 1, t: 'msg', d: { k: 'pat', p: [1, ...new Array(15).fill(0)] } }, location.origin));
+  await ph.waitForTimeout(100);
+  if ((await pf.evaluate(() => window.__hints)).length) errs.push('the hint goes back and forth while a finger paints');
+  await ph.mouse.up(); await ph.mouse.down(); await ph.mouse.up();
+  await ph.waitForTimeout(700);
+  await pf.click('.modes button:has-text("Fill")');
+  hints.push(await hint());
+  // back on the loop, it is all there at once: cleared before the screen has said a word, it can still be put back
+  const undo = await pf.evaluate(() => {
+    [...document.querySelectorAll('.modes button')].find(b => b.textContent === 'Loop').click();
+    const lit = document.querySelectorAll('.cell.on').length, clear = document.querySelector('.clear');
+    clear.click();
+    const said = clear.textContent;
+    clear.click();
+    return `${lit} ${said}`;
+  });
+  if (undo !== '8 Undo') errs.push(`coming back from Fill, the loop is not there to clear and undo (${undo})`);
+  await pf.waitForFunction(() => document.querySelectorAll('.cell.on').length === 8, null, { timeout: 4000 }).catch(() => errs.push('the loop did not come back after Fill'));
+  hints.push(await hint());
+  console.log('drum hints:', hints.join(' | '));
+  if (hints.join() !== 'lay down a beat,add a Fill on top →,play over your beat,') errs.push('the drums do not open on the loop and lead to a fill');
   // Clear empties the loop on the screen, and the same button then puts it back
   const played = () => frame.evaluate(id => JSON.stringify(window.__sg.band.pattern(id)), id);
   await pf.click('.clear');
