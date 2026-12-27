@@ -636,7 +636,7 @@ export function createEngine(ac, { bpm = 90 } = {}) {
     },
     // A supersaw: seven saws, apart in pitch and across the room, with an octave under and over them. x is its filter and nothing else.
     synth: {
-      vib: [5, 5], rates: [5.2], drift: 4, motion: 320, halo: 0.024, attack: 0.014, glide: 0.014, fade: 0.18, level: 0.088,
+      vib: [5, 5], rates: [5.2], drift: 4, motion: 320, halo: 0.024, attack: 0.002, glide: 0.014, fade: 0.18, level: 0.088,
       build(v) {
         const sh = v.keep(ac.createWaveShaper()), lps = [v.keep(filter('lowpass', 1000, 2.5)), ...(v.crowd ? [] : [v.keep(filter('lowpass', 1000, 0.5))])], pre = v.gain(1);
         sh.curve = drive;
@@ -672,7 +672,7 @@ export function createEngine(ac, { bpm = 90 } = {}) {
       tide.connect(wander).connect(o.detune);
       (side ? o.connect(g).connect(keep(panner(side))) : o.connect(g)).connect(to);
       tuned.push([o.frequency, times]);
-      return start(o, t + Math.random() * 0.006);  // let go on the same instant, a stack of saws is all in step, and clicks
+      return start(o, Math.max(ac.currentTime, t - Math.random() * 0.008));   // let go on the same instant, a stack of saws is all in step, and clicks
     };
     const { shape, pulse } = L.build({ f, out, crowd, keep, start, tuned, breathing, gain: own, osc: layer });
     const halo = own(0);
