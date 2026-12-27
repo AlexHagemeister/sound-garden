@@ -384,15 +384,15 @@ test('what each person plays grows all over the field, whatever they play and ho
 });
 
 test('now and then a flower comes up close, never more than a few at once, and none while the camera is lifted', () => {
-  const { garden, run } = setup(0), close = () => garden.feet.filter(f => f.pid && f.z > 0.87).length;
+  const g = setup(0), { garden, run } = g, close = () => garden.feet.filter(f => f.pid && f.z > 0.87).length;
   run(1);
   let seen = 0, most = 0;
   const play = () => { garden.event({ kind: 'note', pid: 'p1', inst: 'pluck', pitch: 0.1, at: 0 }); run(0.3); };
   for (let i = 0; i < 200; i++) { play(); if (close()) seen++; most = Math.max(most, close()); }
   assert.ok(seen > 40, `there was one ${seen} times of 200`);
   assert.ok(most <= 3, `${most} at once`);
-  const at = 62;
+  const at = g.now + 3;
   garden.event({ kind: 'song', at, rest: 8 });
   run(4);
-  for (let i = 0; i < 20; i++) { play(); assert.equal(close(), 0); }
+  while (g.now < at + 7) { play(); assert.equal(close(), 0); }
 });
