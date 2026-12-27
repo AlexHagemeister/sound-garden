@@ -3,7 +3,9 @@
 //   voices ─► instrument strip ─┬─► dry ───────────────────────────┐
 //                               ├─► reverb send ─► convolver ───────┤
 //                               └─► delay send ─► ping-pong delay ──┤ (and a little into the reverb)
-//   pads, choir, bed ─► pad bus ─► chorus ─► sidechain duck (on kicks) ─► dry
+//   pads, choir, bed ─► pad bus ─► chorus ─► dry
+//   every kick ducks what hangs in the air, and nothing that is struck: pads and choir the most, then the reverb and the echoes
+//   (left up, they would fill the hole), then arp and lead
 //   bass: mids ─► dry; sub ─► dips on kicks ─► its own compressor ─► limiter, so it stays clean and pumps nothing
 //   lead ─► ensemble ─► dry, and its own two echoes; its halo goes to the reverb only
 //   mix ─► high-pass ─► air ─► tanh saturation ─► compressor ─► limiter ─► master fade ─► speakers
@@ -68,13 +70,19 @@ export function createEngine(ac, { bpm = 90 } = {}) {
   const dry = gain(1), front = gain(1);            // front: how near the band stands; it steps back into the reverb in a wash
   dry.connect(front).connect(mix);
 
+  // What the kick ducks, and how far down: deep, by Alex's ear. They come back over most of a beat, at any tempo.
+  const ducks = { pads: [gain(1), 0.01], wet: [gain(1), 0.35], arp: [gain(1), 0.42], lead: [gain(1), 0.5] };
+  const duck = name => ducks[name][0];
+  duck('wet').connect(mix);
+  for (const name of ['pads', 'arp', 'lead']) duck(name).connect(dry);
+
   // reverb: a generated stereo impulse, darkening as it decays
   const revIn = gain(1);
   const revHp = filter('highpass', 280, 0.5);
   const conv = ac.createConvolver();
   conv.buffer = makeImpulse(ac, 4.6);
   const revOut = gain(0.85);
-  revIn.connect(revHp).connect(conv).connect(revOut).connect(mix);
+  revIn.connect(revHp).connect(conv).connect(revOut).connect(duck('wet'));
 
   // ping-pong delay, dotted eighth
   const dlyIn = gain(1);
@@ -93,7 +101,7 @@ export function createEngine(ac, { bpm = 90 } = {}) {
   dL.connect(dR);
   dR.connect(merge, 0, 1);
   dR.connect(fbTone).connect(fb).connect(dL);
-  merge.connect(dlyOut).connect(mix);
+  merge.connect(dlyOut).connect(duck('wet'));
   dlyOut.connect(gain(0.3)).connect(revIn);
 
   // the band thrown into the reverb and the echo, at a song change
@@ -101,7 +109,7 @@ export function createEngine(ac, { bpm = 90 } = {}) {
   dry.connect(drown).connect(revIn);
   dry.connect(throw_).connect(dlyIn);
 
-  // pad bus: stereo chorus, then the sidechain duck that the kick pumps
+  // pad bus: stereo chorus
   const padIn = gain(1);
   const chorusOut = gain(1);
   padIn.connect(gain(0.72)).connect(chorusOut);
@@ -118,13 +126,12 @@ export function createEngine(ac, { bpm = 90 } = {}) {
     padIn.connect(d).connect(chMerge, 0, side);
   }
   chMerge.connect(gain(0.6)).connect(chorusOut);
-  const duck = gain(1);
-  chorusOut.connect(duck).connect(dry);
+  chorusOut.connect(duck('pads'));
 
   // The lead's own space: an ensemble that is always turning, and two echoes a little apart in time, one each side, that hand
   // the sound across to each other, darker every time.
   const leadIn = gain(1);
-  leadIn.connect(gain(0.8)).connect(dry);
+  leadIn.connect(gain(0.8)).connect(duck('lead'));
   const ensemble = ac.createChannelMerger(2);
   for (const [side, delay, rate] of [[0, 0.011, 0.31], [1, 0.017, 0.43], [0, 0.023, 0.67], [1, 0.027, 0.53]]) {
     const d = ac.createDelay(0.1), lfo = osc('sine', rate), depth = gain(0.0022);
@@ -134,7 +141,7 @@ export function createEngine(ac, { bpm = 90 } = {}) {
     lfos.push(lfo);
     leadIn.connect(d).connect(ensemble, 0, side);
   }
-  ensemble.connect(gain(0.36)).connect(dry);
+  ensemble.connect(gain(0.36)).connect(duck('lead'));
   const ECHOES = [0.75, 1];                        // in beats
   const echoIn = gain(0.5), echoHp = filter('highpass', 300, 0.5), echoSides = ac.createChannelMerger(2), echoOut = gain(0.62);
   echoIn.channelCount = 1; echoIn.channelCountMode = 'explicit';
@@ -149,7 +156,7 @@ export function createEngine(ac, { bpm = 90 } = {}) {
   });
   echoes[0].back.connect(echoes[1].d);
   echoes[1].back.connect(echoes[0].d);
-  echoSides.connect(echoOut).connect(dry);
+  echoSides.connect(echoOut).connect(duck('lead'));
   echoOut.connect(gain(0.45)).connect(revIn);
 
   // The bass's sub goes round the saturation and the compressor: through them it would dirty and pump
@@ -179,12 +186,13 @@ export function createEngine(ac, { bpm = 90 } = {}) {
     // the three that pluck and ring sit back in the room: they are heard first at any level
     bells: strip(0.55, 0.55, 0.52),
     pluck: strip(0.8, 0.42, 0.62),
-    arp: strip(0.78, 0.4, 0.62),
+    arp: strip(0.78, 0.4, 0.62, duck('arp')),
     bass: strip(1.3, 0.03, 0, bassTone),
     bassSub: strip(0.76, 0, 0, subDuck),
     drums: strip(0.85, 0.07, 0.03),
     drumsWet: strip(0.8, 0.26, 0.07),
-    pads: strip(0.85, 0.5, 0.1, padIn),
+    pads: strip(0.85, 0.62, 0.14, padIn),
+    padsHalo: strip(1, 1, 0, null),                // only its echo in the room is heard
     choir: strip(0.8, 0.55, 0.16, padIn),
     sing: strip(0.8, 0.85, 0.12, leadIn),
     singHalo: strip(1, 1, 0, null),                // only its echo in the room is heard
@@ -385,9 +393,11 @@ export function createEngine(ac, { bpm = 90 } = {}) {
   }
 
   // ---- drums -------------------------------------------------------------------------
-  function duckAt(t, depth = 0.38) {
-    duck.gain.setTargetAtTime(depth, t, 0.004);
-    duck.gain.setTargetAtTime(1, t + 0.05, 0.13);
+  function duckAt(t) {
+    for (const [g, low] of Object.values(ducks)) {
+      g.gain.setTargetAtTime(low, t, 0.005);
+      g.gain.setTargetAtTime(1, t + 0.05, beat * 0.24);
+    }
     subDuck.gain.setTargetAtTime(0.45, t, 0.004);
     subDuck.gain.setTargetAtTime(1, t + 0.06, 0.06);
   }
@@ -539,6 +549,85 @@ export function createEngine(ac, { bpm = 90 } = {}) {
         lfo.onended = () => {
           live--;
           for (const n of [amp, p, lp, lfoG, per, lfo, ...oscs]) { try { n.disconnect(); } catch { /* gone */ } }
+        };
+      },
+    };
+  }
+
+  // The pad people hold. Under each note three saws, one to each side and one in the middle, that two slow tides pull apart and
+  // together, with an octave over them; a warm octave under the lowest; breath; and a halo of pure tones that goes only to the reverb.
+  // Two filters in a row, dark at the start and opening like a flower, then drifting. x is how far they open.
+  // How many held at once get all that, and how many still sounding, the ones let go and dying away included: among more nobody hears
+  // it, and thirty would choke the machine. One person tapping fast has about eleven sounding.
+  const FULL_PADS = 6, FULL_SOUNDING = 14;
+  let padsHeld = 0, padsSounding = 0;
+  function richPad(midis, t, { pan = 0, bright = 0.5, attack = 0.4 } = {}) {
+    if (padsHeld >= FULL_PADS || padsSounding >= FULL_SOUNDING) return padVoice(midis, t, { pan, bright });
+    padsHeld++; padsSounding++; live++;
+    const nodes = [], moving = [], voices = [];    // voices: [param, which note, times it]
+    const keep = n => { nodes.push(n); return n; }, own = v => keep(gain(v));
+    const start = o => { keep(o); moving.push(o); o.start(t); return o; };
+    const lp1 = keep(filter('lowpass', cutoff(bright) * 1.35, 1.1)), lp2 = keep(filter('lowpass', cutoff(bright) * 2.6, 0.5));
+    const low = keep(filter('highpass', 95, 0.5)), amp = own(0), halo = own(0), p = keep(panner(pan * 0.5)), haloP = keep(panner(-pan * 0.5));
+    lp1.connect(lp2).connect(low).connect(amp).connect(p).connect(S.pads);
+    halo.connect(haloP).connect(S.padsHalo);
+    // left, middle, right; the two sides lean against each other
+    const sides = [-0.85, 0, 0.85].map(side => { const g = own(1), q = keep(panner(side)); g.connect(q).connect(lp1); return g; });
+    const tides = [[0.13, 5], [0.21, -5]].map(([rate, cents]) => { const d = own(cents); start(osc('sine', rate + Math.random() * 0.06)).connect(d); return d; });
+    const sway = own(0.22), sway2 = own(-1);
+    start(osc('sine', 0.17 + Math.random() * 0.05)).connect(sway).connect(sides[0].gain);
+    sway.connect(sway2);                           // (turned over)
+    sway2.connect(sides[2].gain);
+    const add = (type, i, times, cents, level, to, tide) => {
+      const o = osc(type, mtof(midis[i]) * times, cents + (Math.random() - 0.5) * 4), g = own(level);
+      o.connect(g).connect(to);
+      tide?.connect(o.detune);
+      start(o);
+      voices.push([o.frequency, i, times]);
+    };
+    midis.forEach((m, i) => {
+      add('sawtooth', i, 1, -13, 0.2, sides[0], tides[0]);
+      add('sawtooth', i, 1, 0, 0.15, sides[1], null);
+      add('sawtooth', i, 1, 12, 0.2, sides[2], tides[1]);
+      add('sawtooth', i, 2, i % 2 ? 7 : -7, 0.055, sides[i % 2 ? 0 : 2], tides[i % 2]);
+    });
+    add('triangle', 0, 0.5, 0, 0.17, low, null);
+    for (const i of [midis.length - 1, midis.length - 2]) add('sine', i, 2, 0, 0.5, halo, tides[i % 2]);
+    // the flower opens, then drifts
+    for (const lp of [lp1, lp2]) {
+      lp.detune.setValueAtTime(-1900, t);
+      lp.detune.setTargetAtTime(500, t, 0.3);
+      lp.detune.setTargetAtTime(0, t + 0.8, 1);
+    }
+    const drift = own(420);
+    start(osc('sine', 0.09 + Math.random() * 0.06)).connect(drift).connect(lp1.detune);
+    drift.connect(lp2.detune);
+    const n = noise(), airBand = keep(filter('bandpass', 5200, 0.6)), breath = own(0.012 + 0.03 * bright);
+    n.loop = true;
+    n.connect(airBand).connect(breath).connect(amp);
+    start(n);
+    amp.gain.setValueAtTime(0, t);
+    amp.gain.setTargetAtTime(0.2, t, attack / 3);
+    halo.gain.setValueAtTime(0, t);
+    halo.gain.setTargetAtTime(0.03, t + 0.2, 0.9);
+    let released = false;
+    return {
+      setNotes(ms, at, glide = 0.07) { for (const [f, i, times] of voices) if (ms[i] != null) f.setTargetAtTime(mtof(ms[i]) * times, at, glide); },
+      setBright(b, at) {
+        lp1.frequency.setTargetAtTime(cutoff(b) * 1.35, at, 0.09);
+        lp2.frequency.setTargetAtTime(cutoff(b) * 2.6, at, 0.09);
+        breath.gain.setTargetAtTime(0.012 + 0.03 * b, at, 0.2);
+      },
+      release(at, tau = 0.95) {
+        if (released) return;
+        released = true;
+        padsHeld--;
+        releaseAt(amp.gain, at, tau);
+        releaseAt(halo.gain, at, tau);
+        for (const o of moving) o.stop(at + tau * 7);
+        moving[0].onended = () => {
+          live--; padsSounding--;
+          for (const x of nodes) { try { x.disconnect(); } catch { /* gone */ } }
         };
       },
     };
@@ -921,7 +1010,7 @@ export function createEngine(ac, { bpm = 90 } = {}) {
   }
 
   return {
-    ac, bell, pluck, lead, bass, drum, kits, padVoice, choirVoice, sing, drone, sweep, change, fadeOut, meter, setTempo,
+    ac, bell, pluck, lead, bass, drum, kits, padVoice, richPad, choirVoice, sing, drone, sweep, change, fadeOut, meter, setTempo,
     strips: S, master,
     get beat() { return beat; },
     get live() { return live; },

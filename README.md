@@ -166,7 +166,9 @@ Changes from the original:
   now E1 to D♯2, and notes above that range get a sub an octave down. `game/band.js`: taps land on sixteenths, not eighths, and a held pad
   sounds until it is let go, and slides back to an earlier pad still held (`game/controller.html` says when). A Chord | Scale switch on the phone
   lays the same five notes out from the chord's root, or as the bells do, so that pads hardly move, with the chord's root lit.
-  The mix also has a little more treble and less low end in the reverb.
+- `game/audio.js`: the pad people hold is much richer (`richPad`): three saws a note spread across the room, an octave over and a warm one under, breath,
+  a halo in the reverb, and filters that open slowly and drift; past six held at once, the plain pad. The kick ducks what hangs in the air, deeply:
+  pads and choir, the reverb and echoes, arp and lead. The mix also has a little more treble and less low end in the reverb.
 - The garden's own music. The original picked each note by chance. Now (`game/ambience.js`) each song has a short tune: said, repeated over
   the next chord, answered by another voice, then a rest, over a soft hand percussion that is one pattern a song. While people play it leaves the tune to them.
   A new instrument, the lead: one sustained note at a time on zones, laid out like the bells or with every note of the scale, with three sounds to choose from,

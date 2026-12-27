@@ -24,7 +24,7 @@ await game.evaluate(() => {
   const { engine: e, ac } = window.__sg;
   const T = window.__T = { frames: [], hand: [], long: [], gpu: [], work: [], t0: performance.now() };
   // every sound the band asks for says when it should start; what is left until then is the time in hand
-  for (const [k, i] of [['bell', 1], ['pluck', 1], ['bass', 1], ['lead', 1], ['drum', 1], ['padVoice', 1], ['choirVoice', 2], ['sing', 1]]) {
+  for (const [k, i] of [['bell', 1], ['pluck', 1], ['bass', 1], ['lead', 1], ['drum', 1], ['padVoice', 1], ['richPad', 1], ['choirVoice', 2], ['sing', 1]]) {
     const f = e[k];
     if (!f) throw new Error(`audio.js has no ${k}: this tool has to know every sound`);
     e[k] = (...a) => { if (typeof a[i] === 'number') T.hand.push([Math.round(performance.now() - T.t0), k, a[i] - ac.currentTime]); return f(...a); };

@@ -6,7 +6,7 @@ import { mtof } from '../public/game/music.js';
 
 function param(value = 0) {
   const plan = [];
-  const add = kind => (v, at) => { plan.push({ kind, v, at }); plan.sort((a, b) => a.at - b.at); };   // a stable sort: at one moment, the last said wins
+  const add = kind => (v, at, tau) => { plan.push({ kind, v, at, tau }); plan.sort((a, b) => a.at - b.at); };   // a stable sort: at one moment, the last said wins
   return {
     value, plan, setValueAtTime: add('set'), setTargetAtTime: add('target'), linearRampToValueAtTime: add('ramp'), exponentialRampToValueAtTime: add('ramp'),
     cancelScheduledValues(at) { if (!(at >= 0 && at < Infinity)) throw new RangeError(`Time must be a finite non-negative number: ${at}`); for (let i = plan.length - 1; i >= 0; i--) if (plan[i].at >= at) plan.splice(i, 1); },
@@ -231,4 +231,50 @@ test('the next closed hat shuts every open one, in whatever order loops and taps
     for (const [drum, at] of hits) { engine.drum(drum, at, { kit: 'x' }); if (drum === 'open') opens.push(gains.at(-1)); }
     assert.deepEqual(opens.map(g => g.plan.find(e => e.v === 0)?.at ?? Infinity), shut, JSON.stringify(hits));
   }
+});
+
+test('a kick, sampled or not, ducks what hangs in the air, and all of it comes back within a beat', () => {
+  for (const kit of [null, 'k']) {
+    const { ac } = fakeContext(), gains = [], make = ac.createGain;
+    ac.createGain = () => { const g = make(); gains.push(g); return g; };
+    const engine = createEngine(ac, { bpm: 120 });
+    engine.kits.set('k', { kick: { buffer: {}, gain: 1 } });
+    const before = gains.length;                   // the room's own; what a drum adds comes after
+    engine.drum('snare', 1, { kit });
+    assert.ok(gains.slice(0, before).every(g => !g.gain.plan.length), 'a snare ducks nothing');
+    engine.drum('kick', 2, { kit });
+    const ducked = gains.slice(0, before).filter(g => g.gain.plan.length);
+    assert.ok(ducked.length >= 5, 'pads, reverb and echoes, arp, lead, and the sub');
+    for (const g of ducked) {
+      assert.ok(g.gain.goal(2.01) < 0.6, 'down');
+      assert.equal(g.gain.goal(2.1), 1, 'and on its way back');
+      assert.ok(g.gain.plan.at(-1).tau < 0.5 / 3, 'nearly there a beat later');
+    }
+  }
+});
+
+test('a held pad follows the chord in every layer, and lets go of everything', () => {
+  const { ac, oscs } = fakeContext(), engine = createEngine(ac), from = oscs.length;
+  const was = [50, 57, 60, 64], next = [52, 59, 62, 66];
+  const v = engine.richPad(was, 1), mine = oscs.slice(from), notes = mine.filter(o => o.frequency.value > 20);
+  const parts = notes.map(o => was.flatMap((m, i) => [0.5, 1, 2].map(x => [i, x])).find(([i, x]) => Math.abs(o.frequency.value - mtof(was[i]) * x) < 0.01));
+  v.setNotes(next, 3);
+  assert.ok(notes.length > 12);
+  notes.forEach((o, k) => { const [i, x] = parts[k]; assert.ok(Math.abs(o.frequency.goal(4) - mtof(next[i]) * x) < 0.01, `layer ${k}, ${x} times note ${i}: ${o.frequency.goal(4)} Hz`); });
+  v.release(5);
+  assert.ok(mine.every(o => o.until > 5 && o.until < 14), 'nothing is left running');
+});
+
+test('the pad keeps its full sound however fast one person plays it, and only a crowd is played plainly', () => {
+  const { ac, oscs } = fakeContext(), engine = createEngine(ac), notes = [50, 57, 60, 64];
+  const press = t => { ac.currentTime = t; for (const o of oscs) if (o.until <= t && o.onended) { o.onended(); o.onended = null; } const was = oscs.length, v = engine.richPad(notes, t); return { v, cost: oscs.length - was }; };
+  const full = press(0);
+  full.v.release(0.4);
+  let t = 0;
+  for (let i = 0; i < 60; i++) { const { v, cost } = press(t += 0.6); assert.equal(cost, full.cost, `press ${i} sounds like the rest`); v.release(t + 0.5); }
+  t += 20;                                         // the last of those have died away
+  const crowd = Array.from({ length: 30 }, () => press(t += 0.01));
+  assert.ok(crowd[4].cost === full.cost && crowd.at(-1).cost < full.cost / 2, 'thirty do not cost thirty full ones');
+  for (const { v } of crowd) v.release(t);
+  assert.equal(press(t + 20).cost, full.cost, 'and when they have gone it is all back');
 });

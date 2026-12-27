@@ -597,7 +597,7 @@ export function createBand({ engine, clock, rng = Math.random, song = createCond
     h.notesKey = notes.join(',');
     if (at == null) return;
     h.voice = h.inst === 'pads'
-      ? engine.padVoice(notes, at, { pan: pl.pan, bright: h.x })
+      ? engine.richPad(notes, at, { pan: pl.pan, bright: h.x })
       : engine.choirVoice(notes[0], notes[1], at, { pan: pl.pan, vowel: h.x });
     // if a chord change was already scheduled after this start, catch up with it
     const nextChange = Math.ceil((n + 1) / STEPS_PER_CHORD) * STEPS_PER_CHORD;
