@@ -195,7 +195,7 @@ Changes from the original:
   beat (`rest`), which `game/main.js` passes on to the phones (`game/shared.js` lists it). In `game/garden.js` the new meadow sprouts plant by plant during the
   rest while a ring fills round the moon, and light rolls across the meadow when the
   drums return. The phone's sequencer (`game/controller.html`) dims and counts down.
-  A soft noise rises over the old song's last 2 bars, peaks on the new song's first
+  A soft noise rises over the old song's last 8 bars, peaks on the new song's first
   beat and washes out during the rest (`sweep()` in `game/audio.js`, timed by
   `game/band.js`; `?rise=<bars>`, `?riseLevel=<0 to 2>`). With it, one of five changes comes over the whole band, shuffled (`CHANGES` in `game/song.js`,
   `change()` in `game/audio.js`): only the noise, a dive under water, the low end lifting away, a wash of reverb and echo, or a run of bells.

@@ -73,10 +73,10 @@ npm run frame-timing # does drawing ever make the music late? run it alone, abou
   `?seed=<n>` repeats a random run. The five progressions are in `public/game/music.js`; a new one
   needs a name, a mode, and chords that end on the V7sus4.
 - Breath, the transition between songs: the drum loops rest for the new song's first 4 bars, then come back on
-  beat 1. Live drum taps still play. A soft noise rises over the old song's last 2 bars (above the music, or it is only heard once the music stops, and seems to start late), peaks on the new song's
+  beat 1. Live drum taps still play. A soft noise rises over the old song's last 8 bars (slow, then steep: Alex wants tension, then release; above the music, or it is only heard once the music stops, and seems to start late), peaks on the new song's
   first beat and washes out during the rest. A ring fills round the moon, the new meadow sprouts, and phones count down.
   `?breath=<bars>` sets the length (1 to 8, always leaving the loops two bars of the shortest progression), `?rise=<bars>` the noise's rise (0 to 8, 0 is no noise) and `?riseLevel=` its loudness (0 to 2, default 0.3);
-  over those bars one of five changes comes over the band, shuffled and never twice in a row (Alex's idea): `breeze` (only the noise), `dive`,
+  over those bars one of five changes comes over the band, shuffled and never twice in a row (Alex's idea: "think of like dj transtions", a long build and a release): `breeze` (only the noise), `dive`,
   `lift`, `wash`, `chimes`; `?change=dive` (or `dive,lift`) picks. `?transition=none` turns it all off. The knob is `TRANSITION` in
   `public/game/song.js`. To hear it soon: `/?demo&clear=1&progressions=lament` changes song every 14 to 24 s.
 - `?dim=<0 to 0.8>` on the screen sets how far the plants are dimmed into the night (default 0.25; 0 is brightest).

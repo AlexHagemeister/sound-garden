@@ -789,7 +789,7 @@ export function createEngine(ac, { bpm = 90 } = {}) {
     const a = gain(0);
     n.connect(hp).connect(lp).connect(a).connect(S.sweep);
     const top = SWEEP_PEAK * level;
-    const tau = wash / 3.2;                            // with the filter closing too, inaudible when the drums return
+    const tau = wash / 2.5;                            // with the filter closing too, all but gone when the drums return
     // It climbs out of the way of the music, which would hide it: heard only once the old song stops, it would seem to start there.
     hp.frequency.setValueAtTime(200, t);
     hp.frequency.exponentialRampToValueAtTime(1500, peak);
@@ -798,48 +798,58 @@ export function createEngine(ac, { bpm = 90 } = {}) {
     lp.frequency.exponentialRampToValueAtTime(11000, peak);
     lp.frequency.setTargetAtTime(350, peak, tau);
     a.gain.setValueAtTime(0, t);
-    a.gain.linearRampToValueAtTime(top * 0.3, t + (peak - t) * 0.15);
+    a.gain.linearRampToValueAtTime(top * 0.12, t + (peak - t) * 0.15);
     a.gain.exponentialRampToValueAtTime(top, peak);
     a.gain.setTargetAtTime(0, peak, tau);              // one long fade into the new song (a quick drop sounded cut short to Alex)
-    run([n, hp, lp, a], [n], t, peak + wash * 1.4);
+    run([n, hp, lp, a], [n], t, peak + wash * 2);
   }
 
   // What the whole band does as one song becomes the next, from t to `peak`, the new song's first beat; `after` is how long the
   // drums rest from there. Each comes back to where it started, so one that is never heard to its end leaves nothing behind.
+  // The build is slow and then steep, for tension; the release takes all of the rest.
   const CHANGES = {
-    // under water, and up again in the new song
-    dive(t, peak, after) {
+    // under water, and slowly up again in the new song
+    dive(t, peak, after, late) {
       under.frequency.setValueAtTime(OPEN, t);
+      under.frequency.exponentialRampToValueAtTime(2600, late);
       under.frequency.exponentialRampToValueAtTime(240, peak);
-      under.frequency.exponentialRampToValueAtTime(OPEN, peak + after * 0.6);
+      under.frequency.exponentialRampToValueAtTime(1800, peak + after * 0.5);
+      under.frequency.exponentialRampToValueAtTime(OPEN, peak + after);
       under.Q.setValueAtTime(0.5, t);
       under.Q.linearRampToValueAtTime(5, peak);
-      under.Q.linearRampToValueAtTime(0.5, peak + after * 0.6);
+      under.Q.linearRampToValueAtTime(0.5, peak + after);
     },
-    // the ground falls away, and is back all at once on the first beat
-    lift(t, peak) {
+    // the ground falls away, and is back all at once on the first beat, in a burst of reverb that slowly clears
+    lift(t, peak, after, late) {
       thin.frequency.setValueAtTime(SHUT, t);
-      thin.frequency.exponentialRampToValueAtTime(40, t + (peak - t) * 0.1);
-      thin.frequency.exponentialRampToValueAtTime(1100, peak - 0.01);
+      thin.frequency.exponentialRampToValueAtTime(170, late);
+      thin.frequency.exponentialRampToValueAtTime(1300, peak - 0.01);
       thin.frequency.setTargetAtTime(SHUT, peak - 0.01, 0.004);
       subOut.gain.setValueAtTime(0.4, t);
-      subOut.gain.linearRampToValueAtTime(0, t + (peak - t) * 0.7);
+      subOut.gain.linearRampToValueAtTime(0.3, late);
+      subOut.gain.linearRampToValueAtTime(0, late + (peak - late) * 0.6);
       subOut.gain.setTargetAtTime(0.4, peak - 0.01, 0.004);
+      front.gain.setTargetAtTime(0, peak - beat * 0.5, 0.012);   // half a beat of nothing but the tail, as a DJ leaves before the drop
+      front.gain.setTargetAtTime(1, peak - 0.01, 0.003);
+      drown.gain.setValueAtTime(0, late);
+      drown.gain.linearRampToValueAtTime(0.5, peak);
+      drown.gain.setTargetAtTime(0, peak, after / 4);
     },
-    // the band walks off into the reverb, its last beat caught in the echo, and the new song starts close, in what is left of it
-    wash(t, peak) {
-      const beats = n => peak - n * beat;
+    // the band walks off into the reverb, its last beats caught in the echo; the new song starts close, and its space closes in slowly
+    wash(t, peak, after, late) {
       drown.gain.setValueAtTime(0, t);
-      drown.gain.linearRampToValueAtTime(0.9, peak - 0.03);
-      drown.gain.setTargetAtTime(0, peak - 0.03, 0.01);
-      throw_.gain.setValueAtTime(0, beats(2));
-      throw_.gain.linearRampToValueAtTime(0.8, beats(0.5));
+      drown.gain.linearRampToValueAtTime(0.35, late);
+      drown.gain.linearRampToValueAtTime(0.95, peak);
+      drown.gain.setTargetAtTime(0, peak, after / 3.5);
+      throw_.gain.setValueAtTime(0, late);
+      throw_.gain.linearRampToValueAtTime(0.75, peak - beat * 0.5);
       throw_.gain.setTargetAtTime(0, peak - 0.03, 0.01);
-      subOut.gain.setValueAtTime(0.4, t);
-      subOut.gain.linearRampToValueAtTime(0.12, peak - 0.03);
+      subOut.gain.setValueAtTime(0.4, late);
+      subOut.gain.linearRampToValueAtTime(0.1, peak - 0.03);
       subOut.gain.setTargetAtTime(0.4, peak - 0.03, 0.008);
       front.gain.setValueAtTime(1, t);
-      front.gain.linearRampToValueAtTime(0.22, peak - 0.03);
+      front.gain.linearRampToValueAtTime(0.75, late);
+      front.gain.linearRampToValueAtTime(0.2, peak - 0.03);
       front.gain.setTargetAtTime(1, peak - 0.03, 0.008);
     },
   };
@@ -850,7 +860,7 @@ export function createEngine(ac, { bpm = 90 } = {}) {
       prm.cancelScheduledValues(t);
       prm.setValueAtTime(rest, t);
     }
-    if (Object.hasOwn(CHANGES, kind)) CHANGES[kind](t, peak, after);
+    if (Object.hasOwn(CHANGES, kind)) CHANGES[kind](t, peak, after, t + (peak - t) * 0.55);
   }
 
   // ---- the end ---------------------------------------------------------------------

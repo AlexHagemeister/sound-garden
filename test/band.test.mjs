@@ -653,15 +653,19 @@ test('song changes are shuffled: every kind comes round, never the same twice in
   made.forEach((c, i) => assert.ok(Math.abs(c.peak - songs[i].at) < 1e-6));
 });
 
-test('the chimes climb over the last bar in the scale of its chord and land on the new song\'s root', () => {
+test('the chimes quicken towards the new song, land on its root, and thin out after it, in key all the way', () => {
   const { song, T } = tempoChange();
-  const run = changes => { const s = setup({ song, restBars: 4, riseBars: 2, changes }); s.band.seqSet('p1', 0, 0, true); for (let t = 0; t < T + 1; t += 0.025) { s.set(t); s.band.tick(); } return s.calls.filter(c => c.fn === 'bell' && c.at > T - 5); };
+  const run = changes => { const s = setup({ song, restBars: 4, riseBars: 8, changes }); s.band.seqSet('p1', 0, 0, true); for (let t = 0; t < T + 6 * bar140; t += 0.025) { s.set(t); s.band.tick(); } return s.calls.filter(c => c.fn === 'bell' && c.at > T - 20); };
   assert.equal(run(['dive']).length, 0, 'only when it is their turn');
-  const bells = run(['chimes']), last = bells.at(-1);
-  assert.equal(bells.length, 17);
-  assert.ok(Math.abs(last.at - T) < 1e-6 && last.m % 12 === song.chordAt(256).root);
-  bells.slice(0, -1).forEach((b, i) => { assert.ok(song.chordAt(255).scale.includes(b.m % 12)); if (i) assert.ok(b.m > bells[i - 1].m); });
-  assert.ok(Math.abs(bells[0].at - (T - 4 * 60 / 90)) < 1e-6);
+  const bells = run(['chimes']), step = c => Math.round(c.at < T - 1e-6 ? 256 + (c.at - T) / (15 / 90) : 256 + (c.at - T) / (15 / 140));
+  for (const b of bells) assert.ok(song.chordAt(step(b)).scale.includes(b.m % 12), `${b.m} at step ${step(b)}`);
+  const land = bells.findIndex(b => Math.abs(b.at - T) < 1e-6);
+  assert.equal(bells[land].m % 12, song.chordAt(256).root);
+  const inBar = k => bells.filter(b => Math.floor((step(b) - 256) / 16) === k).length;
+  const before = [-4, -3, -2, -1].map(inBar), after = [0, 1, 2, 3].map(inBar);
+  before.reduce((a, b) => { assert.ok(b >= a, `${before}`); return b; });
+  after.reduce((a, b) => { assert.ok(b <= a, `${after}`); return b; });
+  assert.ok(before[3] > 2 * before[0] && inBar(4) === 0 && inBar(-5) === 0);
 });
 
 // ---- the lead: one note at a time, sung on zones

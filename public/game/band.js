@@ -217,13 +217,27 @@ export function createBand({ engine, clock, rng = Math.random, song = createCond
     }
     return bag.pop() ?? 'breeze';
   }
-  /** A run of bells over the last bar, up the scale of the chord that leads home, and the new song's root where it lands. */
+  /**
+   * Bells over the last four bars, quicker and higher: quarters, eighths, eighths from further up, then sixteenths, in the scale of
+   * each chord. They land on the new song's root, and drift back down through its first bars, slower and softer.
+   */
   function chimes(n, t, at) {
     if (turn?.kind !== 'chimes') return;
-    const k = n - turn.start + STEPS_PER_BAR, chord = song.chordAt(n);
-    if (k < 0 || k > STEPS_PER_BAR) return;
-    const top = k === STEPS_PER_BAR, m = top ? notesIn([chord.root], 79, 90)[0] : scaleNote(chord, 55, k), x = 0.15 + 0.7 * k / STEPS_PER_BAR;
-    if (at != null) engine.bell(m, at, { vel: top ? 0.75 : 0.22 + 0.028 * k, pan: (x - 0.5) * 1.4 });
+    const k = n - turn.start, chord = song.chordAt(n), s = ((k % STEPS_PER_BAR) + STEPS_PER_BAR) % STEPS_PER_BAR;
+    let m, vel;
+    if (k < 0) {
+      const bar = 4 + Math.floor(k / STEPS_PER_BAR), every = [4, 2, 2, 1][bar];
+      if (bar < 0 || s % every) return;
+      m = scaleNote(chord, 55, [0, 1, 4, 1][bar] + s / every);
+      vel = 0.2 + 0.4 * (64 + k) / 64;
+    } else {
+      const bar = Math.floor(k / STEPS_PER_BAR), every = [4, 8, 8, 16][bar];
+      if (bar > 3 || s % every) return;
+      m = k ? scaleNote(chord, 55, 13 - [0, 4, 6, 8][bar] - s / every) : notesIn([chord.root], 79, 90)[0];
+      vel = k ? 0.5 - 0.1 * bar : 0.75;
+    }
+    const x = 0.5 + 0.36 * Math.sin(k / 9);
+    if (at != null) engine.bell(m, at, { vel, pan: (x - 0.5) * 1.4 });
     onVisual({ kind: 'note', inst: 'bells', pid: null, pitch: pitch01('bells', m), at: t, x });
   }
 
