@@ -167,6 +167,9 @@ Changes from the original:
   sounds until it is let go, and slides back to an earlier pad still held (`game/controller.html` says when). A Chord | Scale switch on the phone
   lays the same five notes out from the chord's root, or as the bells do, so that pads hardly move, with the chord's root lit.
   The mix also has a little more treble and less low end in the reverb.
+- The garden's own music. The original picked each note by chance. Now (`game/ambience.js`) each song has a short tune: said, repeated over
+  the next chord, answered by another voice, then a rest. While people play it leaves the tune to them.
+  Bells, pluck and arp are quieter with more reverb, and so is the noise between songs.
 - Wind and note light. Every half minute or so a slow swell of air crosses the meadow, leaning grass and plants
   a little and carrying pollen (`?wind=<0 to 2>`, read in `game/main.js`), and a note's colour lights the ground and
   grass where it lands. `game/garden.js` says when; `game/world/` draws it.

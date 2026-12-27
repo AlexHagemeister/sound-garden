@@ -10,6 +10,7 @@ import {
   scaleNote, bassNote, voicing, chordNotes,
 } from './music.js';
 import { createConductor, FIXED } from './song.js';
+import { createAmbience } from './ambience.js';
 
 const LOOKAHEAD = 0.2;          // seconds of music scheduled ahead
 const HOLD_TIMEOUT = 2.6;       // a held surface with no word from the phone for this long is let go
@@ -44,8 +45,8 @@ export function createBand({ engine, clock, rng = Math.random, song = createCond
   let running = false;
   let lastPlayerNote = -Infinity;
   let bed = null;
-  let walk = 5;                   // ambient melody's position in the bells scale
   let stopped = false;
+  const ambience = createAmbience(rng);
 
   /** Bars until the drum loops come back, counting the one step n is in; 0 when they aren't resting. */
   const restAt = n => {
@@ -231,41 +232,14 @@ export function createBand({ engine, clock, rng = Math.random, song = createCond
     }
   }
 
-  // Gentle generative music, so the garden is lovely with nobody playing.
+  // The garden's own music (ambience.js), so it is lovely with nobody playing.
   function ambient(n, t, at, chord) {
-    const density = quiet() ? 1 : 0.3;
-    const bar = Math.floor(n / STEPS_PER_BAR);
-    const inBar = n % STEPS_PER_BAR;
-    const phraseOn = (bar * 7 + 3) % 5 !== 0 && (bar * 7 + 3) % 5 !== 3;     // rests between phrases
-    // melody on eighths, a gentle random walk through the scale
-    if (n % 2 === 0 && phraseOn && rng() < 0.36 * density) {
-      walk = Math.max(0, Math.min(11, walk + [-2, -1, -1, 1, 1, 2, 0][Math.floor(rng() * 7)]));
-      const useBells = bar % 4 < 2;
-      const m = useBells ? scaleNote(chord, 64, walk) : scaleNote(chord, 60, walk);
-      const pan = (rng() - 0.5) * 1.2;
-      if (at != null) (useBells ? engine.bell : engine.pluck)(m, at, { vel: 0.5 + rng() * 0.25, pan });
-      onVisual({ kind: 'note', inst: useBells ? 'bells' : 'pluck', pid: null, pitch: pitch01(useBells ? 'bells' : 'pluck', m), at: t, x: 0.5 + pan * 0.6 });
-    }
-    // a low pluck on the downbeat
-    if (inBar === 0 && rng() < 0.6 * density) {
-      const m = scaleNote(chord, 50, Math.floor(rng() * 3));
-      if (at != null) engine.pluck(m, at, { vel: 0.55, pan: (rng() - 0.5) * 0.5 });
-      onVisual({ kind: 'note', inst: 'pluck', pid: null, pitch: pitch01('pluck', m), at: t });
-    }
-    // now and then a choir swell on a chord change
-    if (n % STEPS_PER_CHORD === 0 && n > 0 && rng() < 0.4 * density) {
-      const tones = chordNotes(chord, 62, 78);
-      const m = tones[Math.floor(rng() * tones.length)];
-      const h = chordNotes(chord, m - 9, m - 3).pop() ?? m - 12;
+    for (const { inst, m, under, vel, pan, x } of ambience.notesAt(n, song.loopAt(n), chord, quiet())) {
       if (at != null) {
-        const v = engine.choirVoice(m, h, at, { vowel: 0.1 + rng() * 0.3, level: 0.5, attack: 0.7, pan: (rng() - 0.5) * 0.8 });
-        v.release(at + sixteenth() * 20, 0.9);
+        if (inst === 'choir') engine.choirVoice(m, under, at, { vowel: 0.2, level: vel, attack: 0.7, pan }).release(at + sixteenth() * 20, 0.9);
+        else (inst === 'bells' ? engine.bell : engine.pluck)(m, at, { vel, pan });
       }
-      onVisual({ kind: 'note', inst: 'choir', pid: null, pitch: pitch01('choir', m), at: t });
-    }
-    // a soft shaker shimmer when the room is quiet
-    if (density === 1 && n % 2 === 1 && bar % 8 >= 4 && rng() < 0.5) {
-      if (at != null) engine.drum('shaker', at, { vel: 0.25 + rng() * 0.15, pan: 0.3 });
+      onVisual({ kind: 'note', inst, pid: null, pitch: pitch01(inst, m), at: t, x });
     }
   }
 
