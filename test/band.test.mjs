@@ -39,13 +39,12 @@ function fakeEngine() {
   return { engine, calls };
 }
 
-function setup({ start = 0, song, restBars, riseBars, riseLevel, changes, kits } = {}) {
+function setup({ start = 0, seed = 42, song, restBars, riseBars, riseLevel, changes, kits } = {}) {
   let now = start;
   const clock = { now: () => now, toAudio: t => t };
   const { engine, calls } = fakeEngine();
   const beats = [];
   // seeded rng so ambient runs are the same every time
-  let seed = 42;
   const rng = () => ((seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31);
   const songs = [], seen = [];
   const band = createBand({ onVisual: v => seen.push(v), engine, clock, rng, song, restBars, riseBars, riseLevel, changes, kits, onBeat: b => beats.push(b), onSong: x => songs.push(x) });
@@ -716,6 +715,33 @@ test('with no sampled kits the drums are the garden\'s, and kits that load late 
   assert.equal(kits().at(-1), 'a');
 });
 
+test('kits that are in within a song\'s first bars play in it, and in a song without end whenever they are in', () => {
+  for (const [url, from] of [['clear=0', 0.5], ['clear=180', 0.5], ['clear=0', 60]]) {
+    const all = ['garden', 'a', 'b'];
+    let now = 0;
+    const { band, calls, set } = setup({ song: createConductor(readSong(new URLSearchParams(url))), kits: () => (now >= from ? all : []) });
+    for (; now < 80; now += 0.05) { set(now); band.tick(); if (Math.round(now * 20) % 10 === 0) band.tap('p1', 'drums', 8); }
+    const kits = calls.filter(c => c.fn === 'drum' && c.at > from + 0.5).map(c => c.kit);
+    assert.equal(new Set(kits).size, 1);
+    assert.ok(all.includes(kits[0]));
+    all.shift();                                     // and with no garden among them, as with ?kit=a
+    now = 0;
+    const held = setup({ song: createConductor(readSong(new URLSearchParams(url))), kits: () => (now >= from ? all : []) });
+    for (; now < 80; now += 0.05) { held.set(now); held.band.tick(); if (Math.round(now * 20) % 10 === 0) held.band.tap('p1', 'drums', 8); }
+    assert.notEqual(held.calls.filter(c => c.fn === 'drum').at(-1).kit, 'garden', `${url}, in after ${from} s`);
+  }
+});
+
+test('a song left on the garden\'s drums is not followed by another on them', () => {
+  for (let n = 0; n < 30; n++) {
+    const { song, T } = tempoChange();
+    let now = 0;
+    const { band, calls, set } = setup({ song, kits: () => (now > 20 ? ['garden', 'a', 'b'] : []), start: 0, seed: n * 977 + 1 });
+    for (; now < T + 1; now += 0.05) { set(now); band.tick(); if (Math.round(now * 20) % 20 === 0) band.tap('p1', 'drums', 8); }
+    assert.notEqual(calls.filter(c => c.fn === 'drum').at(-1).kit, 'garden');
+  }
+});
+
 test('the quiet garden plays the song\'s kit too', () => {
   const { band, calls, set } = setup({ kits: () => ['a'] });
   for (let t = 0; t < 60; t += 0.05) { set(t); band.tick(); }
@@ -723,7 +749,7 @@ test('the quiet garden plays the song\'s kit too', () => {
   assert.ok(hits.length > 10 && hits.every(c => c.kit === 'a'));
 });
 
-test('a repeated run makes the same song changes, whoever drums and whenever the kits are in', () => {
+test('a repeated run makes the same song changes, whenever the kits are in', () => {
   const run = (from, drumming) => {
     const { band, calls, set } = setup({ song: createConductor(readSong(new URLSearchParams('clear=1&progressions=lament&tempos=140'))), riseBars: 4, changes: CHANGES, kits: () => (now >= from ? ['a', 'b', 'c'] : []) });
     let now = 0;

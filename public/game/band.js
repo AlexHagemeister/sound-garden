@@ -212,24 +212,29 @@ export function createBand({ engine, clock, rng = Math.random, song = createCond
   const NOISE = { breeze: 1, dive: 0.25, lift: 0.85, wash: 0.4, chimes: 0.45 };
   let turn = null;                                 // { kind, start } of the one under way
   const nextChange = shuffled(() => changes), nextKit = shuffled(kits, seeded(rng() * 2 ** 31));   // (the kits' own luck: when they load and who drums must not change the rest of a ?seed run)
-  /** Draws from a list: each once before any again, and never the same twice in a row. */
+  /** Draws from a list: each once before any again, and never the same twice in a row (nor `last`, if something else came between). */
   function shuffled(list, rng_ = rng) {
-    let bag = [], last;
-    return () => {
+    let bag = [], drawn;
+    return (last = drawn) => {
       if (!bag.length) {
         bag = [...list()];
         for (let i = bag.length - 1; i > 0; i--) { const j = Math.floor(rng_() * (i + 1)); [bag[i], bag[j]] = [bag[j], bag[i]]; }
         if (bag.length > 1 && bag.at(-1) === last) bag.unshift(bag.pop());   // (taken from the end)
       }
-      return last = bag.pop();
+      return drawn = bag.pop();
     };
   }
   const songKits = new Map();                      // song → its kit: the one sounding and the next, which overlap by the time scheduled ahead
-  /** The drum kit of the song step n is in. One that begins on the garden's drums, before the kits are in, stays on them. */
+  /**
+   * The drum kit of the song step n is in. Until the kits are in it is the garden's. If they come in a song's first bars it takes one
+   * then; later it stays as it is, so that the drums don't change in the middle, unless it is a song without end.
+   */
   function kitAt(n) {
-    const { song: k } = song.loopAt(n);
+    const { song: k, start, newSong } = song.loopAt(n);
     if (!songKits.has(k)) {
-      songKits.set(k, nextKit() ?? 'garden');
+      const early = (newSong || start === 0) && n - start < 4 * STEPS_PER_BAR;
+      if (!kits().length && (early || !song.settings.seconds)) return 'garden';
+      songKits.set(k, nextKit(songKits.get(k - 1)) ?? 'garden');
       if (songKits.size > 2) songKits.delete(songKits.keys().next().value);
     }
     return songKits.get(k);
