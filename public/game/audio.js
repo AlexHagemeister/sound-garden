@@ -267,9 +267,9 @@ export function createEngine(ac, { bpm = 90 } = {}) {
   const hum = gain(1);
   hum.connect(S.bed);
   function bass(midi, t, { vel = 1, len = beat * 0.95, owner = 'house' } = {}) {
-    if (full()) return null;
-    const prev = lastBass.get(owner);
-    if (prev && prev.until > t) prev.end(t, 0.008);
+    const prev = lastBass.get(owner), swap = prev?.until > t;
+    if (swap) prev.end(t, 0.008);                  // before anything can refuse this note: nobody else will end that one
+    else if (full()) return null;
     const f = mtof(midi);
     const subOf = f => (f > 82 ? f / 2 : f);
     // the sub: a very short fall in pitch and a loud first tenth of a second give it punch
@@ -312,6 +312,7 @@ export function createEngine(ac, { bpm = 90 } = {}) {
       },
     };
     lastBass.set(owner, v);
+    s1.onended = () => { if (lastBass.get(owner) === v) lastBass.delete(owner); };
     // the bed hums the same root, and two sines that close beat against each other: it steps back while the bass plays
     hum.gain.cancelScheduledValues(t);
     hum.gain.setTargetAtTime(0.12, t, 0.03);
@@ -324,13 +325,18 @@ export function createEngine(ac, { bpm = 90 } = {}) {
     if (len != null) release(t + len);
     return {
       release,
+      /** Go to another note at `at`, instead of anything planned from then on. */
       setNote(m, at, glide = 0.03) {
         const to = mtof(m);
+        this.stay(at);
         for (const [o, f] of [[sub, subOf(to)], [s1, to], [oct, to * 2], [s2, to]]) o.frequency.setTargetAtTime(f, at, glide);
         lp.frequency.setTargetAtTime(to * 6 + 300, at, glide);
       },
-      /** Forget any setNote from `at` on. */
-      stay(at) { for (const p of [lp, ...sources]) p.frequency.cancelScheduledValues(at); },
+      /**
+       * Forget any setNote from `at` on. The same grid step comes out up to a fraction of a millisecond apart each time it is
+       * worked out, because the audio clock is followed, not read; so a little before `at` counts as `at`.
+       */
+      stay(at) { for (const n of [lp, ...sources]) n.frequency.cancelScheduledValues(at - 0.01); },
     };
   }
 

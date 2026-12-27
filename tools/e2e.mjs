@@ -91,7 +91,17 @@ for (const [i, ph] of phones.entries()) {
   if (two.join() !== '0,5,0,3,3,') errs.push(`two fingers on the bass sounded pads ${JSON.stringify(two)}, not 0, 5, back to 0, 3, still 3, none`);
   if (during !== 4 || then !== null) errs.push(`a held bass note: pad ${during} while held, ${then} after`);
   if (!lit || plain || !scale) errs.push(`the bass's scale: pads lit ${lit}, before switching ${plain}, the screen heard ${scale}`);
-  await switchTo('Chord');
+  // while one finger holds a note, another can still work the switch and pick an instrument
+  const press = async sel => { const b = await (await pf.$(sel)).boundingBox(); const at = { x: b.x + b.width / 2, y: b.y + b.height / 2, id: 9 }; await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [await spot(1), at] }); await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [at] }); await ph.waitForTimeout(300); };
+  await touch('touchStart', 1);
+  await press('.modes button:has-text("Chord")');
+  const busy = [await pf.textContent('.modes .on'), await held()];
+  await press('.inst[data-id="bells"]');
+  busy.push(await pf.evaluate(() => document.querySelector('.inst.on').dataset.id), await held());
+  await touch('touchEnd', 1);
+  console.log('with a note held, a second finger:', JSON.stringify(busy));
+  if (busy.join() !== 'Chord,1,bells,') errs.push(`a second finger while holding a bass note: ${JSON.stringify(busy)}`);
+  await pf.click('.inst[data-id="bass"]');
   if (await glow()) errs.push('bass pads still lit after switching back');
   await pf.click('.inst[data-id="bells"]');
 }

@@ -40,11 +40,11 @@ function setup({ start = 0, song, restBars, riseBars, riseLevel } = {}) {
   // seeded rng so ambient runs are the same every time
   let seed = 42;
   const rng = () => ((seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31);
-  const songs = [];
-  const band = createBand({ engine, clock, rng, song, restBars, riseBars, riseLevel, onBeat: b => beats.push(b), onSong: x => songs.push(x) });
+  const songs = [], seen = [];
+  const band = createBand({ onVisual: v => seen.push(v), engine, clock, rng, song, restBars, riseBars, riseLevel, onBeat: b => beats.push(b), onSong: x => songs.push(x) });
   band.start(start);
   band.addPlayer({ id: 'p1', color: '#fff', index: 0 }, 'bells');
-  return { band, calls, beats, songs, set: t => { now = t; } };
+  return { band, engine, calls, beats, songs, seen, set: t => { now = t; } };
 }
 
 const stepOf = at => Math.round(at / S);
@@ -143,6 +143,53 @@ test('sliding back just before a chord change still lands in the new chord', () 
   assert.ok(Math.abs(end.at - change) < 1e-9);
 });
 
+test('a held bass note is let go when the synth has no room for the next one, or the sound stops', () => {
+  const { band, calls, set, engine } = setup();
+  set(1); band.tick();
+  band.tap('p1', 'bass', 0, { hold: true });
+  const first = calls.find(c => c.fn === 'bass');
+  engine.bass = () => null;
+  set(1.5); band.tick();
+  band.tap('p1', 'bass', 3, { hold: true });
+  assert.notEqual(first.end, null);
+});
+
+test('one phone cannot flood the bass, however many held taps or slides back it sends', () => {
+  const { band, calls, set, seen } = setup();
+  set(1); band.tick();
+  seen.length = 0;
+  for (let i = 0; i < 200; i++) { band.tap('p1', 'bass', i % 8, { hold: true }); if (i % 3 === 0) band.bassBack('p1', (i + 1) % 8); }
+  assert.ok(calls.filter(c => c.fn === 'bass').length <= 3, 'voices');
+  assert.ok(seen.filter(v => v.pid === 'p1').length <= 5, 'plants');
+  const furthest = Math.max(...calls.filter(c => c.fn.startsWith('bass')).map(c => c.at));
+  assert.ok(furthest < 1 + 0.03 + 3 * S, `a note was put off to ${furthest}`);
+});
+
+test('a stall that skips a chord change leaves a held bass note in the new chord', () => {
+  const { band, calls, set } = setup();
+  const change = STEPS_PER_CHORD * S;
+  set(change - 0.5); band.tick();
+  band.tap('p1', 'bass', 0, { hold: true });
+  set(change + 0.9); band.bassStill('p1', 0); band.tick();
+  assert.equal(pc(calls.filter(c => c.fn === 'bass.setNote').at(-1).m), chordAt(STEPS_PER_CHORD).root);
+});
+
+test('two bass fingers lifted together just before a chord change: the last note still follows the chord', () => {
+  const { band, calls, set } = setup();
+  const change = STEPS_PER_CHORD * S;
+  set(change - 1); band.tick();
+  band.tap('p1', 'bass', 0, { hold: true });
+  set(change - 0.8); band.tick();
+  band.tap('p1', 'bass', 3, { hold: true });
+  set(change - 0.19); band.tick();                 // the new chord is scheduled already
+  const planned = calls.filter(c => c.fn === 'bass.setNote').at(-1);
+  band.bassBack('p1', 0);
+  band.bassUp('p1', 0);
+  const end = calls.filter(c => c.fn.startsWith('bass.')).at(-1);
+  assert.deepEqual([end.fn, end.m], ['bass.setNote', planned.m]);
+  assert.ok(Math.abs(end.at - change) < 1e-9);
+});
+
 test('a held bass note never hangs: it ends if the phone goes quiet, leaves, or picks something else', () => {
   const ways = {
     quiet: ({ band, set }) => { for (let t = 1; t < 5; t += 0.1) { set(t); band.tick(); } },
@@ -179,7 +226,7 @@ test('every bass pad fits the chord, laid out from its root or on a scale whose 
       set(n * S - 0.05); band.tick();
       calls.length = 0;
       const row = [];
-      for (let p = 0; p < 8; p++) { band.tap('p1', 'bass', p, { hold: true, scale }); row.push(calls.filter(c => c.fn === 'bass').at(-1).m); }
+      for (let p = 0; p < 8; p++) { band.addPlayer({ id: `q${p}`, color: '#fff', index: p }, 'bass'); band.tap(`q${p}`, 'bass', p, { hold: true, scale }); row.push(calls.filter(c => c.fn === 'bass').at(-1).m); }
       got.push(row);
       for (let i = 1; i < 8; i++) assert.ok(row[i] > row[i - 1], 'pads rise');
       const root = CHORDS[k].root, lit = row.filter((m, i) => band.bassRoots(n) >> i & 1);

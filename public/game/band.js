@@ -89,6 +89,7 @@ export function createBand({ engine, clock, rng = Math.random, song = createCond
       nextStep = gridStep(now);
       const bpm = song.loopAt(nextStep).bpm;   // skipped over a tempo change: catch up
       if (bpm !== seg.bpm) changeTempo(nextStep, bpm);   // (the loop below announces a skipped song)
+      for (const pl of players.values()) if (pl.bass) retuneBass(pl, nextStep, audioAt(stepTime(nextStep)));   // and a skipped chord
     }
     while (stepTime(nextStep) < now + LOOKAHEAD) {
       const loop = song.loopAt(nextStep);
@@ -332,9 +333,9 @@ export function createBand({ engine, clock, rng = Math.random, song = createCond
   }
 
   /** A held bass note follows its pad when the chord or key moves it. */
-  function retuneBass(pl, n, at, always = false) {
+  function retuneBass(pl, n, at) {
     const b = pl.bass, m = bassPad(n, b.pad, b.scale);
-    if (m === b.m && !always) return;
+    if (m === b.m) return;
     b.m = m;
     if (at != null) b.voice?.setNote(m, at);
   }
@@ -359,20 +360,26 @@ export function createBand({ engine, clock, rng = Math.random, song = createCond
     const now = clock.now();
     if (running) tempoUpTo(now);
     lastPlayerNote = now;
-    const n = Math.max(gridStep(now + 0.03), b.step + 1), at = audioAt(stepTime(n)), m = bassPad(n, pad, scale);
-    pl.bass = { pad, scale, m, step: n, voice: b.voice, last: now, least: 0, from: b };
+    const waiting = b.from && stepTime(b.step) > now + 0.03;   // a slide back that hasn't sounded yet: this one takes its place
+    const n = waiting ? b.step : Math.max(gridStep(now + 0.03), b.step + 1), at = audioAt(stepTime(n)), m = bassPad(n, pad, scale);
+    pl.bass = { pad, scale, m, step: n, voice: b.voice, last: now, least: 0, from: waiting ? b.from : { ...b, from: null } };
     if (at != null) b.voice?.setNote(m, at, 0.035);
-    // a chord change already scheduled after this was for the pad just left, so it is said again for this one
+    // that dropped a chord change already scheduled for the pad just left, so say it again for this one
     const nextChange = Math.ceil((n + 1) / STEPS_PER_CHORD) * STEPS_PER_CHORD;
-    if (nextChange < nextStep) retuneBass(pl, nextChange, audioAt(stepTime(nextChange)), true);
-    onVisual({ kind: 'note', inst: 'bass', pid: id, color: pl.color, pitch: pitch01('bass', m), at: stepTime(n) });
+    if (nextChange < nextStep) retuneBass(pl, nextChange, audioAt(stepTime(nextChange)));
+    if (!waiting) onVisual({ kind: 'note', inst: 'bass', pid: id, color: pl.color, pitch: pitch01('bass', m), at: stepTime(n) });
   }
   function letGoBass(pl, now) {
     let b = pl.bass;
     if (!b) return;
     pl.bass = null;
     // both fingers lifted almost together: it never slid back, so the last note ends as itself
-    while (b.from && now < stepTime(b.step)) { b.voice?.stay(audioAt(stepTime(b.step)) ?? 0); b = b.from; }
+    if (b.from && now < stepTime(b.step)) {
+      b.voice?.stay(audioAt(stepTime(b.step)) ?? 0);
+      const change = Math.ceil(b.step / STEPS_PER_CHORD) * STEPS_PER_CHORD, at = audioAt(stepTime(change));
+      b = b.from;
+      if (change < nextStep && at != null) b.voice?.setNote(bassPad(change, b.pad, b.scale), at);   // that dropped a chord change already scheduled
+    }
     // however short the touch, it sounds for about a beat
     b.voice?.release(clock.toAudio(Math.max(now, stepTime(b.step) + b.least)) ?? engine.ac.currentTime);
   }
@@ -396,7 +403,20 @@ export function createBand({ engine, clock, rng = Math.random, song = createCond
     if (pl.lastNote.get(key) === n && !hold) return;
     let count = 0;
     for (const v of pl.lastNote.values()) if (v === n) count++;
-    if (count >= MAX_PER_STEP && !hold) return;   // a held note takes the last one's place, so there is only ever one, and it has to be the finger's
+    if (hold) {
+      // however many pads a finger crosses in one step, the last has to be the one that sounds: past the cap, the note
+      // already there moves to it, so no phone can start a flood of them
+      pl.pressed = { n, count: pl.pressed?.n === n ? pl.pressed.count + 1 : 1 };
+      if (pl.pressed.count > MAX_PER_STEP) {
+        const b = pl.bass;
+        if (!b) return;
+        b.m = bassPad(b.step, pad, scale);
+        Object.assign(b, { pad, scale, last: now });
+        const at = audioAt(stepTime(b.step));
+        if (at != null) b.voice?.setNote(b.m, at, 0.003);
+        return;
+      }
+    } else if (count >= MAX_PER_STEP) return;
     pl.lastNote.set(key, n);
     if (pl.lastNote.size > 40) pl.lastNote.clear();
 
@@ -415,6 +435,7 @@ export function createBand({ engine, clock, rng = Math.random, song = createCond
       m = bassPad(n, pad, scale);
       const beat = segFor(n).six * STEPS_PER_BEAT;
       const voice = at != null ? engine.bass(m, at, { owner: id, len: hold ? null : beat * 0.95 }) : null;   // it cuts this player's last one short
+      if (!voice) pl.bass?.voice?.release(engine.ac.currentTime);   // no room for the new one, or no sound: the old one still has to stop
       pl.bass = hold ? { pad, scale, m, step: n, voice, last: now, least: beat * 0.95 } : null;
       // if a chord change was already scheduled after this start, catch up with it
       const nextChange = Math.ceil((n + 1) / STEPS_PER_CHORD) * STEPS_PER_CHORD;

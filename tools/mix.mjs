@@ -5,13 +5,18 @@
 //   URL=http://localhost:8390 ...    (measures the version that server is running, to compare two)
 //   SOLO=mix,bass,-bass CROWD=3 SECONDS=40 BPM=100 KEY=2 PROGRESSION=drift TUNE=busy npm run mix
 // A part is `mix`, an instrument alone, or -instrument: everything but it. KEY is a pitch class (C = 0): the bass's root is
-// lowest in 8 (52 Hz) and highest in 7 (98 Hz). TUNE=busy gives the bass sixteenths, fast repeats and all.
+// lowest in 4 (41 Hz) and highest in 3 (78 Hz). TUNE=busy gives the bass sixteenths, fast repeats and all.
 // loud: K-weighted loudness (as LUFS, without gating). peak: dBFS. swing: how far loudness moves, second to second.
 // small: loudness of what is above 150 Hz, about what a laptop or TV plays. The rest is the level in each range, in dB.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
 import { startServer } from './test-server.mjs';
+
+const ALL = ['mix', 'bass', 'drums', 'bells', 'pluck', 'arp', 'pads', 'choir', 'bed'];
+const parts = process.env.SOLO?.split(',') ?? ALL;
+const odd = parts.filter(p => p === '-mix' || !ALL.includes(p.replace(/^-/, '')));
+if (odd.length) { console.error(`SOLO: no part called ${odd.join(', ')}. There are ${ALL.join(', ')}, and -bass and so on for all but one.`); process.exit(1); }
 
 const own = process.env.URL ? null : await startServer();
 const browser = await chromium.launch({ channel: 'chrome', headless: true });
@@ -23,7 +28,6 @@ const opts = {
   key: Number(process.env.KEY ?? 2), tune: process.env.TUNE ?? 'plain',
   progression: process.env.PROGRESSION ?? 'drift', out: !!process.env.OUT,
 };
-const parts = process.env.SOLO?.split(',') ?? ['mix', 'bass', 'drums', 'bells', 'pluck', 'arp', 'pads', 'choir', 'bed'];
 if (process.env.OUT) mkdirSync(process.env.OUT, { recursive: true });
 
 const row = cells => console.log(cells.map((c, i) => String(c)[i ? 'padStart' : 'padEnd'](i ? 8 : 7)).join(''));

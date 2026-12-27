@@ -337,7 +337,7 @@ for (const inst of INSTRUMENTS) {
   b.className = 'inst';
   b.dataset.id = inst.id;
   b.innerHTML = `<svg viewBox="0 0 32 32" aria-hidden="true">${ICONS[inst.id] ?? ''}</svg><span>${inst.name}</span>`;
-  b.addEventListener('click', () => {
+  onTap(b, () => {
     picked = true;
     try { sessionStorage.setItem(memo, inst.id); } catch { /* storage blocked: just forget */ }
     select(inst.id);
@@ -405,6 +405,15 @@ function sayBriefly(text) {
   clearTimeout(sayTimer);
   sayTimer = setTimeout(() => tipText(INST[current], $('#tip .txt')), 1800);
 }
+// A button that also works with a second finger while the first holds a note: the browser makes no click of that one.
+function onTap(b, fn) {
+  b.addEventListener('touchend', e => {
+    e.preventDefault();                            // no click as well
+    const t = e.changedTouches[0];
+    if (b.contains(document.elementFromPoint(t.clientX, t.clientY))) fn();
+  });
+  b.addEventListener('click', fn);
+}
 // two ways to play an instrument, at the end of the hint's line
 function modeSwitch(choices, now, pick) {
   const modes = document.createElement('span');
@@ -413,7 +422,8 @@ function modeSwitch(choices, now, pick) {
     const b = document.createElement('button');
     b.textContent = label;
     b.classList.toggle('on', to === now);
-    b.addEventListener('click', () => { if (to !== now) pick(to); });
+    b.setAttribute('aria-pressed', to === now);
+    onTap(b, () => { if (to !== now) pick(to); });
     modes.append(b);
   }
   return modes;
@@ -440,7 +450,7 @@ function showTip(inst) {
       try { sessionStorage.setItem(scaleMemo, on ? 'scale' : 'chord'); } catch { /* fine */ }
       showTip(inst);
       lightRoots();
-      sayBriefly(on ? 'the glow is the root' : 'every pad fits');
+      sayBriefly(on ? 'pads stay put · glow is the root' : 'pads follow the chord');
     }));
   }
   $('#tip').replaceChildren(...parts);
