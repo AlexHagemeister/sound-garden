@@ -10,7 +10,7 @@
 // The picture is world/view.js, handed in as `view`: each frame it is given the garden as it
 // stands, and sparks and pollen as they are thrown.
 //
-// Places are fractions: x across the picture, z from 0 (far) to 1 (near).
+// Places are fractions: x across the picture, z from 0 (far) to 1 (near), and a little past it for the few that come right up close.
 // Players' plants live a short while once grown, then fold away, so new notes always
 // show. The ambient meadow's plants stay (`old` once settled), and gather through a song, up to MAX_OLD.
 // Every few minutes the garden fades out and starts again from its first meadow.
@@ -96,7 +96,7 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, wind = 1,
     // someone's first plant, or the first after a pause, carries their name for a moment
     const pl = pid != null ? players.get(pid) : null;
     if (pl && (type === 'bell' || type === 'daisy' || type === 'lily')) {     // a tall one now and then with smaller ones round it, so a bed has a shape and isn't a heap
-      if (z > 1) { if (p.hT) p.hT *= p.scale = 1.8; else p.h = Math.max(p.h, 0.24) * 1.35; if (p.size) p.size = 1.3; }      // right up close, only a tall one reaches into the picture
+      if (z > 1) { if (p.hT) p.hT *= p.scale = 1.15; else p.h = Math.max(p.h, 0.24) * 1.35; if (p.size) p.size = 1.3; }      // right up close, only a tall one reaches into the picture
       else if (now - (pl.tallAt ?? -99) > TALL_EVERY) { pl.tallAt = now; if (p.hT) p.hT *= p.scale = 1.15; else p.h = Math.max(p.h, 0.20) * 1.35; if (p.size) p.size = Math.max(p.size, 0.9) * 1.5; }
       else { const k = 0.45 + 0.35 * rng(); if (p.hT) p.hT *= p.scale = k; else p.h *= k; if (p.size) p.size *= 0.65 + 0.35 * k; }
     }
@@ -363,7 +363,7 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, wind = 1,
     for (const { pl, vine, lily } of held) {
       pl.vine = pl.lily = pl.fern = pl.shroom = pl.tag = null;
       if (vine) { const v = pl.vine = addPlant('vine', { ...spot(pl.id, 0.35, 0.95), pid: pl.id, at: now }); v.tx = v.x + vine.lean; v.speed = vine.speed; }
-      if (lily) Object.assign(pl.lily = addPlant('lily', { ...spot(pl.id), pid: pl.id, pitch: (lily.hT - 0.15) / 0.3, at: now }), lily, { held: true });
+      if (lily) Object.assign(pl.lily = addPlant('lily', { ...spot(pl.id, undefined, undefined, 'choir'), pid: pl.id, pitch: (lily.hT - 0.15) / 0.3, at: now }), lily, { held: true });
     }
     notes = 0;
     since = now;

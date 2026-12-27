@@ -396,3 +396,24 @@ test('now and then a flower comes up close, never more than a few at once, and n
   run(4);
   while (g.now < at + 7) { play(); assert.equal(close(), 0); }
 });
+
+test('a flower up close is tall enough to be seen there, and a lily held high still has its bloom in the picture', () => {
+  let plants = [];
+  const view = { burst() {}, seed() {}, blown() {}, draw(s) { plants = s.plants; } };
+  const garden = createGarden({ ctx: fakeCtx(), width: 1920, height: 1080, dpr: 1, canvas: fakeCanvas() }, { rng: seeded(), clearEvery: 0, view });
+  garden.addPlayer({ id: 'p1', name: 'Ada', color: '#ff8899', index: 0 }, 'choir');
+  let now = 0, blooms = 0, lilies = 0;
+  const run = s => { for (const end = now + s; now < end;) { now += 0.05; garden.update(now, 0.05); } garden.draw(now); };
+  for (let i = 0; i < 150; i++) {
+    garden.event({ kind: 'note', pid: 'p1', inst: i % 2 ? 'bells' : 'pluck', pitch: 0, at: now });
+    garden.event({ kind: 'hold', pid: 'p1', inst: 'choir', ph: 's', x: 0.5, y: 0.5, at: now });
+    garden.event({ kind: 'hold', pid: 'p1', inst: 'choir', ph: 'm', x: 0.5, y: 1, at: now });
+    run(1);
+    for (const p of plants.filter(p => p.pid && p.z > 1)) {
+      if (p.type === 'lily') { lilies++; assert.ok(p.hT < 0.54, `a lily ${p.hT.toFixed(2)} tall, its bloom above the picture`); }
+      else { blooms++; assert.ok(p.h > 0.3, `a ${p.type} ${p.h.toFixed(2)} tall, below it`); }
+    }
+    garden.event({ kind: 'hold', pid: 'p1', inst: 'choir', ph: 'e', at: now });
+  }
+  assert.ok(blooms > 10 && lilies > 10, `${blooms} and ${lilies} seen up close`);
+});
