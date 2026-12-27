@@ -263,11 +263,11 @@ await screen.screenshot({ path: `${OUT}/sg-screen.png` });
     console.log(`song change: phone said "${tip}", dimmed ${rested} ms; longest gap between kicks ${gap.toFixed(2)} s (${hits.length} kicks)`);
     if (!/drums back in \d/.test(tip)) errs.push('the phone did not count down the rest');
     if (Math.abs(gap - (16 + 1) * (60 / 140)) > 0.1) errs.push(`the drum loop should rest 4 bars (a 7.29 s gap), not ${gap.toFixed(2)} s`);
-    // the noise rises for 4 bars, peaks on the new song's first beat (one beat after the last kick) and washes out over the rest
+    // the noise rises for 2 bars, peaks on the new song's first beat (one beat after the last kick) and washes out over the rest
     const sw = sweeps[0];
     const last = hits.filter(h => h < (sw?.peak ?? 0) - 0.1).pop();
     console.log('noise', JSON.stringify(sw), 'peaks', sw ? (sw.peak - last).toFixed(2) : '-', 's after the last kick');
-    if (!sw || Math.abs(sw.rise - 6.86) > 0.1 || Math.abs(sw.wash - 6.86) > 0.1 || Math.abs(sw.peak - last - 60 / 140) > 0.1) errs.push('the noise between songs is missing or mistimed');
+    if (!sw || Math.abs(sw.rise - 3.43) > 0.1 || Math.abs(sw.wash - 6.86) > 0.1 || Math.abs(sw.peak - last - 60 / 140) > 0.1) errs.push('the noise between songs is missing or mistimed');
   } catch (e) { errs.push('song change: ' + e.message.split('\n')[0]); }
 }
 await phones[0].screenshot({ path: `${OUT}/sg-phone.png` });

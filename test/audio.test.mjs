@@ -140,3 +140,15 @@ test('on Fuzz the vibrato comes in gradually on every note, dragged to or not, a
   for (let t = 10.02; t < 10.95; t += 0.05) assert.equal(shake.goal(t), 0, `at ${t}`);
   assert.ok(shake.goal(11.1) >= 50);
 });
+
+test('the noise between songs is heard climbing before the change, and has mostly let go half a second after it', () => {
+  const { ac } = fakeContext(), gains = [], made = ac.createGain;
+  ac.createGain = () => { const g = made(); gains.push(g.gain); return g; };
+  const engine = createEngine(ac), from = gains.length;
+  engine.sweep(10, 15, 10, { level: 1 });
+  const { plan } = gains[from], top = Math.max(...plan.map(e => e.v));
+  assert.equal(plan.find(e => e.v === top).at, 15, 'loudest on the change');
+  assert.ok(plan.some(e => e.at < 12 && e.v > 0), 'climbing well before it');
+  assert.ok(gains[from].goal(15.5) < top / 3, 'and letting go at once');
+  assert.equal(gains[from].goal(17), 0);
+});
