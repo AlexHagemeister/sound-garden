@@ -21,6 +21,7 @@ function fakeEngine() {
     ac: { currentTime: 0 },
     strips: { bed: {} },
     padVoice: voice('padVoice'),
+    richPad: voice('richPad'),
     choirVoice: (m, h, at) => { calls.push({ fn: 'choirVoice', m: [m, h], at }); return { setNotes(n, t) { calls.push({ fn: 'choirVoice.setNotes', m: n, at: t }); }, setVowel() {}, release() {} }; },
   };
   for (const fn of ['bell', 'pluck', 'bass', 'lead', 'drone', 'drum']) engine[fn] = (m, at, o) => calls.push({ fn, m, at, kit: o?.kit });
@@ -360,7 +361,7 @@ test('a whole progression of ambient music and held instruments stays in key', (
     if (c.fn === 'drum') continue;
     const chord = chordAt(stepOf(c.at));
     const notes = Array.isArray(c.m) ? c.m : [c.m];
-    const allowed = c.fn === 'padVoice' || c.fn.startsWith('choirVoice') || c.fn.endsWith('setNotes') || c.fn === 'lead' ? chord.tones : chord.scale;
+    const allowed = c.fn === 'padVoice' || c.fn === 'richPad' || c.fn.startsWith('choirVoice') || c.fn.endsWith('setNotes') || c.fn === 'lead' ? chord.tones : chord.scale;
     for (const m of notes) assert.ok(allowed.includes(pc(m)), `${c.fn} ${m} at step ${stepOf(c.at)} not in ${chord.name}`);
   }
   // one beat per quarter, counting 0..3
@@ -399,7 +400,7 @@ test('through key, progression and tempo changes, every note is in key and on th
     if (c.fn === 'drum') continue;
     const chord = band.chordAt(Math.floor(stepOfAt(c.at)));
     const notes = Array.isArray(c.m) ? c.m : [c.m];
-    const allowed = c.fn === 'padVoice' || c.fn.startsWith('choirVoice') || c.fn.endsWith('setNotes') || c.fn === 'lead' ? chord.tones : chord.scale;
+    const allowed = c.fn === 'padVoice' || c.fn === 'richPad' || c.fn.startsWith('choirVoice') || c.fn.endsWith('setNotes') || c.fn === 'lead' ? chord.tones : chord.scale;
     for (const m of notes) assert.ok(allowed.includes(pc(m)), `${c.fn} ${m} at ${c.at.toFixed(3)} s not in ${chord.name}`);
     melodic++;
   }

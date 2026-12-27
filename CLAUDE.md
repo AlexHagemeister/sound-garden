@@ -95,6 +95,8 @@ npm run frame-timing # does drawing ever make the music late? run it alone, abou
   played, with the chord's root glowing. Tried and turned down (Alex, 2026-12-26): the key's seven notes, fixed ("easy to hit some sour
   notes") or counted from each chord's root. A held bass pad sounds until the finger lifts;
   a second finger takes over, and lifting it slides back to the first, with no new attack (Alex's choice: more flavour).
+- The kick ducks what hangs in the air (pads and choir almost to nothing, reverb and echoes, arp, lead) and nothing that is struck. Alex chose the
+  deeper of the amounts he tried (2026-12-27). The numbers are `ducks` in `audio.js`.
 - The lead (2026-12-26) sings one note at a time. Its XY surface is cut into zones the phone draws, laid out as the bells' pads are with the
   chord's root glowing, so a tune can be played (Alex's word): ten zones of the notes that fit the chord, or with its All notes switch ten of the
   whole seven-note scale (fifteen were too small to hit), from the key's minor root with the major root two zones up, both named, so a tune can be in either (Alex's
