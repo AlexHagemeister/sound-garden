@@ -158,7 +158,13 @@ test('whatever a song change does to the band, all of it is put back as it was',
     const { ac } = fakeContext(), params = [];
     for (const k of kinds) { const made = ac[`create${k}`]; ac[`create${k}`] = () => { const n = made(); for (const p of ['gain', 'frequency', 'Q']) params.push(n[p]); return n; }; }
     const engine = createEngine(ac), was = params.map(p => p.value);
-    engine.change(kind, 10, 15, 8);
+    engine.change(kind, 10, 15, 23, 0.25);
+    if (kind === 'lift') {
+      // the low end is out from the new song's first beat until the drums are back, and not a moment longer
+      const thin = params.find((p, i) => was[i] === 16);
+      for (const t of [15.1, 19, 22.9]) assert.ok(thin.goal(t) > 100, `at ${t}`);
+      assert.equal(thin.goal(23), 16);
+    }
     const moved = params.filter(p => new Set(p.plan.map(e => e.v)).size > 1).length;
     assert.equal(moved > 0, ['dive', 'lift', 'wash'].includes(kind), kind);
     params.forEach((p, i) => { if (p.plan.length) assert.equal(p.goal(24), was[i], `${kind}: ${p.goal(24)}, not ${was[i]}`); });

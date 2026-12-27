@@ -35,7 +35,7 @@ export const SONG = {
 //           and washes out while the drums rest. `riseLevel` is how loud it is.
 //   changes: what else happens over those bars. They are shuffled, never the same twice in a row.
 //     breeze: only the noise. dive: the music sinks under water and comes up in the new song. lift: its low end falls away, and
-//     is back on the first beat. wash: the band dissolves into reverb and echo. chimes: a run of bells climbs into the new song.
+//     lands again when the drums do. wash: the band dissolves into reverb and echo. chimes: a run of bells climbs into the new song.
 export const CHANGES = ['breeze', 'dive', 'lift', 'wash', 'chimes'];
 export const TRANSITION = { type: 'breath', bars: 4, rise: 8, riseLevel: 0.3, changes: CHANGES };
 

@@ -238,7 +238,7 @@ await screen.screenshot({ path: `${OUT}/sg-screen.png` });
 {
   const ph = phones[1];
   const pf = ph.frames().find(f => f.url().includes('controller.html'));
-  await screen.goto(B + garden + '?clear=15&progressions=lament&tempos=140');
+  await screen.goto(B + garden + '?clear=15&progressions=lament&tempos=140&change=breeze');
   const fr = screen.frames().find(f => f.url().includes('/game/index.html'));
   await fr.waitForFunction(() => window.__sg);
   await screen.mouse.click(800, 450);

@@ -249,8 +249,9 @@ export function createBand({ engine, clock, rng = Math.random, song = createCond
     turn = { kind: nextChange(), start: next.start };
     if (at == null) return;
     const peak = audioAt(stepTime(next.start));
-    engine.sweep(at, peak, wash, { level: riseLevel * (NOISE[turn.kind] ?? 1) });
-    engine.change?.(turn.kind, at, peak, wash);
+    const drop = peak + restIn(next) * STEPS_PER_BAR * sixOf(next.bpm);   // when the drums are back: what lands, lands there
+    engine.sweep(at, turn.kind === 'lift' ? drop : peak, wash, { level: riseLevel * (NOISE[turn.kind] ?? 1) });
+    engine.change?.(turn.kind, at, peak, drop, sixOf(next.bpm) * STEPS_PER_BEAT / 2);
   }
 
   function changeChord(n, t, at, chord) {

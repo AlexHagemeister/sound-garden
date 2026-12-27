@@ -34,7 +34,7 @@ function fakeEngine() {
     calls.push(c);
     return { release: t => { c.end = t; }, setNote: (m, at, carried) => calls.push({ fn: 'sing.setNote', m, at, carried }), setTone: x => { c.tone = x; } };
   };
-  engine.change = (kind, at, peak) => calls.push({ fn: 'change', m: kind, at, peak });
+  engine.change = (kind, at, peak, drop) => calls.push({ fn: 'change', m: kind, at, peak, drop });
   engine.sweep = (at, peak, wash, o) => calls.push({ fn: 'sweep', at, peak, wash, level: o.level });
   return { engine, calls };
 }
@@ -650,7 +650,12 @@ test('song changes are shuffled: every kind comes round, never the same twice in
   for (let i = 0; i + 5 <= kinds.length; i += 5) assert.equal(new Set(kinds.slice(i, i + 5)).size, 5, 'each once before any again');
   for (let i = 1; i < kinds.length; i++) assert.notEqual(kinds[i], kinds[i - 1]);
   assert.ok(new Set([0, 5, 10, 15, 20].map(i => kinds.slice(i, i + 5).join())).size > 1, 'in a new order');
-  made.forEach((c, i) => assert.ok(Math.abs(c.peak - songs[i].at) < 1e-6));
+  made.forEach((c, i) => {
+    assert.ok(Math.abs(c.peak - songs[i].at) < 1e-6);
+    assert.ok(Math.abs(c.drop - songs[i].at - songs[i].rest) < 1e-6, 'what drops, drops with the drums');
+    const noise = calls.filter(x => x.fn === 'sweep')[i];
+    assert.ok(Math.abs(noise.peak - (c.m === 'lift' ? c.drop : c.peak)) < 1e-6);
+  });
 });
 
 test('the chimes quicken towards the new song, land on its root, and thin out after it, in key all the way', () => {
