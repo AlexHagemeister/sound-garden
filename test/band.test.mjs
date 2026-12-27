@@ -190,6 +190,28 @@ test('two bass fingers lifted together just before a chord change: the last note
   assert.ok(Math.abs(end.at - change) < 1e-9);
 });
 
+test('a fast swipe across the bass just before a chord change still follows it', () => {
+  const { band, calls, set } = setup();
+  const change = STEPS_PER_CHORD * S;
+  set(change - 0.198); band.tick();                // the new chord is scheduled already, and one step is left before it
+  for (let p = 0; p < 6; p++) band.tap('p1', 'bass', p, { hold: true });
+  const last = calls.filter(c => c.fn === 'bass.setNote').at(-1);
+  assert.ok(Math.abs(last.at - change) < 1e-9, `the last thing it was told is for ${last.at}`);
+  assert.ok(chordAt(STEPS_PER_CHORD).scale.includes(pc(last.m)));
+});
+
+test('a bass note tapped onto a chord change during a stall is in the new chord', () => {
+  const { band, calls, set } = setup();
+  const change = STEPS_PER_CHORD * S;
+  set(change - 3); band.tick();
+  set(change - 0.18);                              // no tick for a while; the tap lands on the change
+  band.tap('p1', 'bass', 0, { hold: true });
+  set(change - 0.17); band.tick();
+  set(change + 0.5); band.bassStill('p1', 0); band.tick();
+  const heard = calls.filter(c => c.fn === 'bass' || c.fn === 'bass.setNote').at(-1);
+  assert.equal(pc(heard.m), chordAt(STEPS_PER_CHORD).root);
+});
+
 test('a held bass note never hangs: it ends if the phone goes quiet, leaves, or picks something else', () => {
   const ways = {
     quiet: ({ band, set }) => { for (let t = 1; t < 5; t += 0.1) { set(t); band.tick(); } },

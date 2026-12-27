@@ -9,7 +9,7 @@ function param(value = 0) {
   const add = kind => (v, at) => { plan.push({ kind, v, at }); plan.sort((a, b) => a.at - b.at); };   // a stable sort: at one moment, the last said wins
   return {
     value, plan, setValueAtTime: add('set'), setTargetAtTime: add('target'), linearRampToValueAtTime: add('ramp'), exponentialRampToValueAtTime: add('ramp'),
-    cancelScheduledValues(at) { for (let i = plan.length - 1; i >= 0; i--) if (plan[i].at >= at) plan.splice(i, 1); },
+    cancelScheduledValues(at) { if (!(at >= 0 && at < Infinity)) throw new RangeError(`Time must be a finite non-negative number: ${at}`); for (let i = plan.length - 1; i >= 0; i--) if (plan[i].at >= at) plan.splice(i, 1); },
     /** Where it is heading at time t. */
     goal: t => plan.filter(e => e.at <= t).at(-1)?.v ?? value,
   };
@@ -60,4 +60,13 @@ test('a slide the bass is told to forget is forgotten, though the clock now puts
   v.setNote(45, 3);
   v.stay(3 + 0.0002);
   assert.ok(!near(body, 45, 4), 'it still slid');
+});
+
+test('a held bass can be told to forget its slide, and to stop, while the sound is suspended and there is no time to go by', () => {
+  const { ac, oscs } = fakeContext(), engine = createEngine(ac);
+  const from = oscs.length;
+  const v = engine.bass(38, 1, { len: null, owner: 'p' });
+  v.stay(0);
+  v.release(0);
+  assert.ok(oscs.slice(from).every(o => o.until < 1));
 });

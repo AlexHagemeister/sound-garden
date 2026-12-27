@@ -336,7 +336,7 @@ export function createEngine(ac, { bpm = 90 } = {}) {
        * Forget any setNote from `at` on. The same grid step comes out up to a fraction of a millisecond apart each time it is
        * worked out, because the audio clock is followed, not read; so a little before `at` counts as `at`.
        */
-      stay(at) { for (const n of [lp, ...sources]) n.frequency.cancelScheduledValues(at - 0.01); },
+      stay(at) { for (const n of [lp, ...sources]) n.frequency.cancelScheduledValues(Math.max(0, at - 0.01)); },
     };
   }
 
