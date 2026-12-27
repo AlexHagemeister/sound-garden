@@ -357,7 +357,7 @@ export function createBand({ engine, clock, rng = Math.random, song = createCond
     const b = pl.bass;
     if (!b) return;
     pl.bass = null;
-    // however short the touch, an eighth note sounds
+    // however short the touch, it sounds for about a beat
     b.voice?.release(clock.toAudio(Math.max(now, stepTime(b.step) + b.least)) ?? engine.ac.currentTime);
   }
 
@@ -399,7 +399,7 @@ export function createBand({ engine, clock, rng = Math.random, song = createCond
       m = bassPad(n, pad, scale);
       const beat = segFor(n).six * STEPS_PER_BEAT;
       const voice = at != null ? engine.bass(m, at, { owner: id, len: hold ? null : beat * 0.95 }) : null;   // it cuts this player's last one short
-      pl.bass = hold ? { pad, scale, m, step: n, voice, last: now, least: beat * 0.45 } : null;
+      pl.bass = hold ? { pad, scale, m, step: n, voice, last: now, least: beat * 0.95 } : null;
       // if a chord change was already scheduled after this start, catch up with it
       const nextChange = Math.ceil((n + 1) / STEPS_PER_CHORD) * STEPS_PER_CHORD;
       if (hold && nextChange < nextStep) retuneBass(pl, nextChange, audioAt(stepTime(nextChange)));

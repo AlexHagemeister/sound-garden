@@ -74,7 +74,7 @@ test('bass plays sixteenths: a tap lands on the first step at least 30 ms ahead'
   }
 });
 
-test('a held bass note sounds until the finger lifts, and at least an eighth note', () => {
+test('a held bass note sounds until the finger lifts, and for about a beat however short the touch', () => {
   const { band, calls, set } = setup();
   const run = (from, to, still) => { for (let t = from; t < to; t += 0.1) { set(t); band.tick(); if (still) band.bassStill('p1', 2); } };
   set(1); band.tick();
@@ -90,7 +90,7 @@ test('a held bass note sounds until the finger lifts, and at least an eighth not
   band.tap('p1', 'bass', 0, { hold: true });
   band.bassUp('p1', 0);
   const quick = calls.filter(c => c.fn === 'bass').at(-1);
-  assert.ok(quick.end - quick.at > S * 1.5 && quick.end - quick.at < S * 2.1, `lasted ${quick.end - quick.at} s`);
+  assert.ok(quick.end - quick.at > S * 3.5 && quick.end - quick.at < S * 4.1, `lasted ${quick.end - quick.at} s`);
 });
 
 test('a held bass note never hangs: it ends if the phone goes quiet, leaves, or picks something else', () => {
