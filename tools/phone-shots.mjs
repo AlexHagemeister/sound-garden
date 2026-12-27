@@ -37,6 +37,7 @@ async function shot(name, size, color, inst, touch, o = {}) {
   await page.waitForTimeout(500);
   await pf.click(`.inst[data-id="${inst}"]`);
   if (o.seq) { await pf.click('.modes button:has-text("Loop")'); await tell(page, { t: 'msg', d: { k: 'pat', p: PAT } }); }
+  if (o.mode) { await pf.click(`.modes button:has-text("${o.mode}")`); await page.waitForTimeout(o.wait ?? 160); }
   await beat(page, o.beat);
   await page.waitForTimeout(2300);
   if (o.tap) await pf.click(o.tap);
@@ -66,6 +67,8 @@ await shot('seq-rest', 'small', 'pink', 'drums', null, { seq: true, beat: { rest
 await shot('pluck', 'p', 'yellow', 'pluck');
 await shot('pluck-touch', 'small', 'white', 'pluck', two);
 await shot('bass', 'p', 'cyan', 'bass');
+await shot('bass-scale', 'tiny', 'lime', 'bass', null, { mode: 'Scale', beat: { roots: 129 } });
+await shot('bass-scale-land', 'landsmall', 'lime', 'bass', null, { mode: 'Scale', wait: 2200, beat: { roots: 129 } });
 await shot('bass-touch', 'big', 'orange', 'bass', two);
 await shot('choir', 'p', 'orange', 'choir');
 await shot('choir-touch', 'safari', 'pink', 'choir', [[0.6, 0.55]], { drag: true });

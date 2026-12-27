@@ -23,6 +23,11 @@ function fakeEngine() {
     choirVoice: (m, h, at) => { calls.push({ fn: 'choirVoice', m: [m, h], at }); return { setNotes(n, t) { calls.push({ fn: 'choirVoice.setNotes', m: n, at: t }); }, setVowel() {}, release() {} }; },
   };
   for (const fn of ['bell', 'pluck', 'bass', 'lead', 'drone', 'drum']) engine[fn] = (m, at) => calls.push({ fn, m, at });
+  engine.bass = (m, at, o) => {
+    const c = { fn: 'bass', m, at, len: o.len, end: null };
+    calls.push(c);
+    return { release: t => { c.end = t; }, setNote: (m, at) => calls.push({ fn: 'bass.setNote', m, at }), stay: at => calls.push({ fn: 'bass.stay', at }) };
+  };
   engine.sweep = (at, peak, wash, o) => calls.push({ fn: 'sweep', at, peak, wash, level: o.level });
   return { engine, calls };
 }
@@ -35,11 +40,11 @@ function setup({ start = 0, song, restBars, riseBars, riseLevel } = {}) {
   // seeded rng so ambient runs are the same every time
   let seed = 42;
   const rng = () => ((seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31);
-  const songs = [];
-  const band = createBand({ engine, clock, rng, song, restBars, riseBars, riseLevel, onBeat: b => beats.push(b), onSong: x => songs.push(x) });
+  const songs = [], seen = [];
+  const band = createBand({ onVisual: v => seen.push(v), engine, clock, rng, song, restBars, riseBars, riseLevel, onBeat: b => beats.push(b), onSong: x => songs.push(x) });
   band.start(start);
   band.addPlayer({ id: 'p1', color: '#fff', index: 0 }, 'bells');
-  return { band, calls, beats, songs, set: t => { now = t; } };
+  return { band, engine, calls, beats, songs, seen, set: t => { now = t; } };
 }
 
 const stepOf = at => Math.round(at / S);
@@ -57,13 +62,222 @@ test('a tap sounds on the first sixteenth at least 30 ms ahead', () => {
   }
 });
 
-test('bass snaps to eighths', () => {
+test('bass plays sixteenths: a tap lands on the first step at least 30 ms ahead', () => {
   for (const offset of [0, 0.05, 0.12, 0.2, 0.3]) {
     const { band, calls, set } = setup();
     set(11 * S + offset);
     band.tap('p1', 'bass', 0);
     const { at } = calls.find(c => c.fn === 'bass');
-    assert.equal(stepOf(at) % 2, 0, `offset ${offset}: step ${stepOf(at)} is not an eighth`);
+    const wait = at - (11 * S + offset);
+    assert.ok(Math.abs(at / S - stepOf(at)) < 1e-9, 'not on the grid');
+    assert.ok(wait >= 0.03 - 1e-9 && wait < 0.03 + S + 1e-9, `offset ${offset}: waited ${wait} s`);
+  }
+});
+
+test('a held bass note sounds until the finger lifts, and for about a beat however short the touch', () => {
+  const { band, calls, set } = setup();
+  const run = (from, to, still) => { for (let t = from; t < to; t += 0.1) { set(t); band.tick(); if (still) band.bassStill('p1', 2); } };
+  set(1); band.tick();
+  band.tap('p1', 'bass', 2, { hold: true });
+  const note = calls.find(c => c.fn === 'bass');
+  run(1, 9, true);
+  assert.equal(note.end, null, 'still held after 8 s');
+  band.bassUp('p1', 5);
+  assert.equal(note.end, null, 'another pad lifting is not this one');
+  set(9); band.bassUp('p1', 2);
+  assert.equal(note.end, 9);
+  // a quick touch
+  band.tap('p1', 'bass', 0, { hold: true });
+  band.bassUp('p1', 0);
+  const quick = calls.filter(c => c.fn === 'bass').at(-1);
+  assert.ok(quick.end - quick.at > S * 3.5 && quick.end - quick.at < S * 4.1, `lasted ${quick.end - quick.at} s`);
+});
+
+test('lifting the newer of two bass pads slides back to the one still held, on the grid, with no new attack', () => {
+  const { band, calls, set } = setup();
+  const last = fn => calls.filter(c => c.fn === fn).at(-1);
+  set(1); band.tick();
+  band.tap('p1', 'bass', 0, { hold: true });
+  const low = last('bass').m;
+  set(1.6); band.tick();
+  band.tap('p1', 'bass', 3, { hold: true });
+  const top = last('bass'), attacks = calls.filter(c => c.fn === 'bass').length;
+  set(2.05); band.tick();
+  band.bassBack('p1', 0);
+  const back = last('bass.setNote');
+  assert.equal(back.m, low);
+  assert.ok(back.at >= 2.08 - 1e-9 && back.at < 2.08 + S + 1e-9 && Math.abs(back.at / S - stepOf(back.at)) < 1e-9, `slid back at ${back.at}`);
+  set(3); band.tick();
+  assert.equal(calls.filter(c => c.fn === 'bass').length, attacks, 'no new attack');
+  assert.equal(top.end, null);
+  band.bassUp('p1', 0);
+  assert.equal(top.end, 3);
+});
+
+test('two bass fingers lifted together: the last note ends as itself, with no blip of the other', () => {
+  const { band, calls, set } = setup();
+  set(1); band.tick();
+  band.tap('p1', 'bass', 0, { hold: true });
+  set(1.5); band.tick();
+  band.tap('p1', 'bass', 3, { hold: true });
+  const top = calls.filter(c => c.fn === 'bass').at(-1);
+  set(1.6); band.bassBack('p1', 0);
+  const back = calls.filter(c => c.fn === 'bass.setNote').at(-1);
+  set(1.61); band.bassUp('p1', 0);
+  assert.equal(calls.find(c => c.fn === 'bass.stay')?.at, back.at);
+  assert.ok(top.end - top.at > S * 3.5, 'and rings for its beat');
+});
+
+test('sliding back just before a chord change still lands in the new chord', () => {
+  const { band, calls, set } = setup();
+  const change = STEPS_PER_CHORD * S;
+  set(change - 1); band.tick();
+  band.tap('p1', 'bass', 0, { hold: true });
+  set(change - 0.8); band.tick();
+  band.tap('p1', 'bass', 3, { hold: true });
+  set(change - 0.19); band.tick();                 // the new chord is scheduled already
+  band.bassBack('p1', 0);
+  set(change + 0.1); band.tick();
+  const end = calls.filter(c => c.fn === 'bass.setNote').at(-1);
+  assert.equal(pc(end.m), chordAt(STEPS_PER_CHORD).root);
+  assert.ok(Math.abs(end.at - change) < 1e-9);
+});
+
+test('a held bass note is let go when the synth has no room for the next one, or the sound stops', () => {
+  const { band, calls, set, engine } = setup();
+  set(1); band.tick();
+  band.tap('p1', 'bass', 0, { hold: true });
+  const first = calls.find(c => c.fn === 'bass');
+  engine.bass = () => null;
+  set(1.5); band.tick();
+  band.tap('p1', 'bass', 3, { hold: true });
+  assert.notEqual(first.end, null);
+});
+
+test('one phone cannot flood the bass, however many held taps or slides back it sends', () => {
+  const { band, calls, set, seen } = setup();
+  set(1); band.tick();
+  seen.length = 0;
+  for (let i = 0; i < 200; i++) { band.tap('p1', 'bass', i % 8, { hold: true }); if (i % 3 === 0) band.bassBack('p1', (i + 1) % 8); }
+  assert.ok(calls.filter(c => c.fn === 'bass').length <= 3, 'voices');
+  assert.ok(seen.filter(v => v.pid === 'p1').length <= 5, 'plants');
+  const furthest = Math.max(...calls.filter(c => c.fn.startsWith('bass')).map(c => c.at));
+  assert.ok(furthest < 1 + 0.03 + 3 * S, `a note was put off to ${furthest}`);
+});
+
+test('a stall that skips a chord change leaves a held bass note in the new chord', () => {
+  const { band, calls, set } = setup();
+  const change = STEPS_PER_CHORD * S;
+  set(change - 0.5); band.tick();
+  band.tap('p1', 'bass', 0, { hold: true });
+  set(change + 0.9); band.bassStill('p1', 0); band.tick();
+  assert.equal(pc(calls.filter(c => c.fn === 'bass.setNote').at(-1).m), chordAt(STEPS_PER_CHORD).root);
+});
+
+test('two bass fingers lifted together just before a chord change: the last note still follows the chord', () => {
+  const { band, calls, set } = setup();
+  const change = STEPS_PER_CHORD * S;
+  set(change - 1); band.tick();
+  band.tap('p1', 'bass', 0, { hold: true });
+  set(change - 0.8); band.tick();
+  band.tap('p1', 'bass', 3, { hold: true });
+  set(change - 0.19); band.tick();                 // the new chord is scheduled already
+  const planned = calls.filter(c => c.fn === 'bass.setNote').at(-1);
+  band.bassBack('p1', 0);
+  band.bassUp('p1', 0);
+  const end = calls.filter(c => c.fn.startsWith('bass.')).at(-1);
+  assert.deepEqual([end.fn, end.m], ['bass.setNote', planned.m]);
+  assert.ok(Math.abs(end.at - change) < 1e-9);
+});
+
+test('a fast swipe across the bass just before a chord change still follows it', () => {
+  const { band, calls, set } = setup();
+  const change = STEPS_PER_CHORD * S;
+  set(change - 0.198); band.tick();                // the new chord is scheduled already, and one step is left before it
+  for (let p = 0; p < 6; p++) band.tap('p1', 'bass', p, { hold: true });
+  const last = calls.filter(c => c.fn === 'bass.setNote').at(-1);
+  assert.ok(Math.abs(last.at - change) < 1e-9, `the last thing it was told is for ${last.at}`);
+  assert.ok(chordAt(STEPS_PER_CHORD).scale.includes(pc(last.m)));
+});
+
+test('a bass note tapped onto a chord change during a stall is in the new chord', () => {
+  const { band, calls, set } = setup();
+  const change = STEPS_PER_CHORD * S;
+  set(change - 3); band.tick();
+  set(change - 0.18);                              // no tick for a while; the tap lands on the change
+  band.tap('p1', 'bass', 0, { hold: true });
+  set(change - 0.17); band.tick();
+  set(change + 0.5); band.bassStill('p1', 0); band.tick();
+  const heard = calls.filter(c => c.fn === 'bass' || c.fn === 'bass.setNote').at(-1);
+  assert.equal(pc(heard.m), chordAt(STEPS_PER_CHORD).root);
+});
+
+test('a held bass note never hangs: it ends if the phone goes quiet, leaves, or picks something else', () => {
+  const ways = {
+    quiet: ({ band, set }) => { for (let t = 1; t < 5; t += 0.1) { set(t); band.tick(); } },
+    leaves: ({ band }) => band.removePlayer('p1'),
+    changes: ({ band }) => band.setInstrument('p1', 'bells'),
+    ends: ({ band }) => band.stop(),
+  };
+  for (const [way, go] of Object.entries(ways)) {
+    const s = setup();
+    s.set(1); s.band.tick();
+    s.band.tap('p1', 'bass', 0, { hold: true });
+    go(s);
+    assert.notEqual(s.calls.find(c => c.fn === 'bass').end, null, way);
+  }
+});
+
+test('sliding across the bass, however fast, leaves the last pad sounding', () => {
+  const { band, calls, set } = setup();
+  set(1); band.tick();
+  for (let p = 0; p < 6; p++) band.tap('p1', 'bass', p, { hold: true });
+  band.bassUp('p1', 4);
+  const last = calls.filter(c => c.fn === 'bass').at(-1);
+  assert.equal(last.end, null);
+  band.bassUp('p1', 5);
+  assert.notEqual(last.end, null);
+});
+
+test('every bass pad fits the chord, laid out from its root or on a scale whose pads hardly move', () => {
+  for (const scale of [true, false]) {
+    const { band, calls, set } = setup();
+    const got = [];
+    for (let k = 0; k < CHORDS.length; k++) {
+      const n = k * STEPS_PER_CHORD + 8;
+      set(n * S - 0.05); band.tick();
+      calls.length = 0;
+      const row = [];
+      for (let p = 0; p < 8; p++) { band.addPlayer({ id: `q${p}`, color: '#fff', index: p }, 'bass'); band.tap(`q${p}`, 'bass', p, { hold: true, scale }); row.push(calls.filter(c => c.fn === 'bass').at(-1).m); }
+      got.push(row);
+      for (let i = 1; i < 8; i++) assert.ok(row[i] > row[i - 1], 'pads rise');
+      const root = CHORDS[k].root, lit = row.filter((m, i) => band.bassRoots(n) >> i & 1);
+      if (scale) assert.ok(lit.length && lit.every(m => pc(m) === root), 'the lit pads are the root');
+      else assert.equal(pc(row[0]), root);
+      for (const m of row) assert.ok(CHORDS[k].scale.includes(pc(m)), `${m} does not fit`);
+    }
+    const moves = Math.max(...got.slice(1).flatMap((r, k) => r.map((m, i) => Math.abs(m - got[k][i]))));
+    assert.ok(scale ? moves <= 4 : moves >= 5, `a pad moved ${moves} semitones at a chord change`);
+  }
+});
+
+test('a held bass note stays in key through every song, either way', () => {
+  for (const scale of [true, false]) {
+    const song = createConductor(readSong(new URLSearchParams('clear=10')), () => 0.5);
+    const { band, calls, set } = setup({ song });
+    set(1); band.tick();
+    band.tap('p1', 'bass', 2, { hold: true, scale });
+    let moves = 0;
+    for (let t = 1; t < 200; t += 0.1) {
+      const seen = calls.length;
+      set(t); band.tick(); band.bassStill('p1', 2);
+      for (const c of calls.slice(seen).filter(c => c.fn === 'bass.setNote')) {
+        const n = Math.round(band.stepAt(c.at)), pcs = song.chordAt(n).scale;
+        assert.ok(pcs.includes(pc(c.m)), `${c.m} at ${c.at.toFixed(2)} s is not in the key`);
+        moves++;
+      }
+    }
+    assert.ok(moves > 3, `${scale ? 'scale' : 'chord'}: it moved ${moves} times`);
   }
 });
 
@@ -172,13 +386,13 @@ test('through key, progression and tempo changes, every note is in key and on th
     melodic++;
   }
   assert.ok(melodic > 500, `only ${melodic} notes`);
-  // taps: on the grid, at least 30 ms ahead, and no more than one step (two for bass) late
+  // taps: on the grid, at least 30 ms ahead, and no more than one step late
   for (const { t, from, to } of taps) {
     for (const c of calls.slice(from, to)) {
       assert.ok(onGrid(c.at), `tap at ${t.toFixed(3)} s sounded off the grid at ${c.at}`);
       assert.ok(c.at >= t + 0.03 - 1e-9, `tap at ${t.toFixed(3)} s sounded under 30 ms later`);
       const wait = c.at - t;
-      assert.ok(wait < 0.03 + 2 * (60 / 80 / 4) + 1e-9, `tap at ${t.toFixed(3)} s waited ${wait} s`);
+      assert.ok(wait < 0.03 + 60 / 80 / 4 + 1e-9, `tap at ${t.toFixed(3)} s waited ${wait} s`);
     }
   }
   // beats: one per quarter at the tempo sounding, counting 0..3, never two at once

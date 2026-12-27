@@ -75,6 +75,8 @@ body {position:relative;padding:calc(var(--t) + 44px) var(--r) 0 var(--l);text-s
 .pad .lit, .pad .pool {will-change:opacity,transform}
 .pad .lit {opacity:0;--hi:var(--me)}  /* in full light, the lines are drawn in the player's own colour */
 .pad b {z-index:6;left:0;right:0;bottom:5%;text-align:center;font-size:14px;font-weight:650;color:#fff;text-shadow:var(--edge)}
+.pad.root .pool {opacity:.8}
+.pad.root .lit {opacity:.5}  /* the bass: where the chord is at home */
 .pad:is(.hit,.held) :is(.pool,.lit) {opacity:1;transition:none}
 .pad:is(.hit,.held) svg {transform:translate(var(--x),var(--y)) rotate(calc(var(--turn) + var(--swing))) scale(calc(var(--flip) * 1.18), calc(var(--size) * 1.18));transition:none}
 
@@ -335,7 +337,7 @@ for (const inst of INSTRUMENTS) {
   b.className = 'inst';
   b.dataset.id = inst.id;
   b.innerHTML = `<svg viewBox="0 0 32 32" aria-hidden="true">${ICONS[inst.id] ?? ''}</svg><span>${inst.name}</span>`;
-  b.addEventListener('click', () => {
+  onTap(b, () => {
     picked = true;
     try { sessionStorage.setItem(memo, inst.id); } catch { /* storage blocked: just forget */ }
     select(inst.id);
@@ -403,30 +405,65 @@ function sayBriefly(text) {
   clearTimeout(sayTimer);
   sayTimer = setTimeout(() => tipText(INST[current], $('#tip .txt')), 1800);
 }
+// A button that also works with a second finger while the first holds a note: the browser makes no click of that one.
+function onTap(b, fn) {
+  b.addEventListener('touchend', e => {
+    e.preventDefault();                            // no click as well
+    const t = e.changedTouches[0];
+    if (b.contains(document.elementFromPoint(t.clientX, t.clientY))) fn();
+  });
+  b.addEventListener('click', fn);
+}
+// two ways to play an instrument, at the end of the hint's line
+function modeSwitch(choices, now, pick) {
+  const modes = document.createElement('span');
+  modes.className = 'modes';
+  for (const [label, to] of choices) {
+    const b = document.createElement('button');
+    b.textContent = label;
+    b.classList.toggle('on', to === now);
+    b.setAttribute('aria-pressed', to === now);
+    onTap(b, () => { if (to !== now) pick(to); });
+    modes.append(b);
+  }
+  return modes;
+}
 function showTip(inst) {
   const txt = document.createElement('span');
   txt.className = 'txt';
   tipText(inst, txt);
   const parts = [txt];
   if (inst.id === 'drums') {
-    const modes = document.createElement('span');
-    modes.className = 'modes';
-    const btn = (label, on, fn) => { const b = document.createElement('button'); b.textContent = label; b.classList.toggle('on', on); b.addEventListener('click', fn); modes.append(b); };
     const setMode = m => {
-      if (m === drumMode) return;
       drumMode = m;
       try { sessionStorage.setItem(modeMemo, m); } catch { /* fine */ }
       teardown();
       showTip(inst);
       teardown = m === 'seq' ? buildSeq(inst) : buildGrid(inst);
     };
-    btn('Tap', drumMode === 'pads', () => setMode('pads'));
-    btn('Loop', drumMode === 'seq', () => setMode('seq'));
     if (drumMode === 'seq') parts.unshift(clearButton());
-    parts.push(modes);
+    parts.push(modeSwitch([['Tap', 'pads'], ['Loop', 'seq']], drumMode, setMode));
+  }
+  if (inst.id === 'bass') {
+    parts.push(modeSwitch([['Chord', false], ['Scale', true]], bassScale, on => {
+      bassScale = on;
+      try { sessionStorage.setItem(scaleMemo, on ? 'scale' : 'chord'); } catch { /* fine */ }
+      showTip(inst);
+      lightRoots();
+      sayBriefly(on ? 'pads stay put · glow is the root' : 'pads follow the chord');
+    }));
   }
   $('#tip').replaceChildren(...parts);
   learn();
+}
+// The bass's pads start from the chord's root; or, for whoever wants to play a tune, they are laid out like the bells', and hardly
+// move when the chord changes. There the pads that are the chord's root glow (the screen says which). Any pad fits either way.
+const scaleMemo = 'sound-garden-bass-scale';
+let bassScale = (() => { try { return sessionStorage.getItem(scaleMemo) === 'scale'; } catch { return false; } })();
+let roots = 0;
+function lightRoots() {
+  if (current !== 'bass') return;
+  for (const p of document.querySelectorAll('.pad')) p.classList.toggle('root', bassScale && !!(roots >> p.dataset.idx & 1));
 }
 // Clear empties the loop, and for the next 5 s the same button puts it back.
 function clearButton() {
@@ -581,6 +618,8 @@ function buildGrid(inst) {
   }
   setStage(grid, 0.6);
   const fingers = new Map();
+  const sustains = inst.id === 'bass';
+  let sounding = null, keep = null;                // the pad whose note is held, and the timer that says it still is
   // Which pad is under a finger comes from sums, not from asking the page: that would make it finish the last tap's drawing first.
   let area = null;
   new ResizeObserver(() => { area = null; }).observe(grid);
@@ -589,19 +628,40 @@ function buildGrid(inst) {
     const col = Math.floor((x - area.x) / area.w), row = Math.floor((y - area.y) / area.h);
     return col >= 0 && col < inst.cols && row >= 0 && row < inst.rows ? grid.children[row * inst.cols + col] : null;
   };
+  const sound = p => {
+    sounding = p;
+    clearInterval(keep);
+    keep = setInterval(() => vnc.send({ k: 'on', i: inst.id, p }), 700);
+  };
   const hit = (pad, x, y) => {
-    vnc.send({ k: 'n', i: inst.id, p: Number(pad.dataset.idx) });
+    const p = Number(pad.dataset.idx);
+    vnc.send({ k: 'n', i: inst.id, p, ...(sustains && { h: 1, sc: bassScale ? 1 : 0 }) });
+    if (sustains) sound(p);
     vnc.vibrate(8);
     pad.classList.add('hit');
     clearTimeout(pad._t);
     pad._t = setTimeout(() => pad.classList.remove('hit'), 110);
     fx.tap(x, y);
   };
-  // a pad stays lit while any finger is on it
+  const quiet = () => {
+    if (sounding == null) return;
+    clearInterval(keep);
+    vnc.send({ k: 'up', i: inst.id, p: sounding });
+    sounding = null;
+  };
+  // a pad stays lit while any finger is on it, and a bass note sounds as long
   const over = (id, pad) => {
     const old = fingers.get(id);
-    if (pad === undefined) fingers.delete(id); else fingers.set(id, pad);
+    fingers.delete(id);
+    if (pad !== undefined) fingers.set(id, pad);     // the newest touch goes last
     for (const p of [old, pad]) p?.classList.toggle('held', [...fingers.values()].includes(p));
+    if (old && Number(old.dataset.idx) === sounding && !old.classList.contains('held')) {
+      // the bass goes back to the newest pad still held, if there is one
+      const still = [...fingers.values()].filter(Boolean).at(-1);
+      if (!still) return quiet();
+      sound(Number(still.dataset.idx));
+      vnc.send({ k: 'back', i: inst.id, p: sounding, sc: bassScale ? 1 : 0 });
+    }
   };
   touchable(grid, e => {
     const pad = padAt(e.clientX, e.clientY);
@@ -615,7 +675,8 @@ function buildGrid(inst) {
     if (pad && pad !== fingers.get(e.pointerId)) { hit(pad, e.clientX, e.clientY); over(e.pointerId, pad); }
     fx.move(e.pointerId, e.clientX, e.clientY);
   }, e => { over(e.pointerId); fx.up(e.pointerId); });
-  return () => fx.clear();
+  lightRoots();
+  return () => { quiet(); fx.clear(); };
 }
 
 // ---- XY surface: hold to sound, move to shape
@@ -747,6 +808,8 @@ vnc.onMessage(d => {
     // which progression is playing
     write($('#prog'), String(d.prog ?? '').slice(0, 16));
     setRest(Number.isInteger(d.rest) ? d.rest : 0);
+    if (Number.isInteger(d.roots)) roots = d.roots;
+    lightRoots();
     // the sequencer's playhead: two pattern steps per beat, the second half a beat later
     if (Number.isInteger(d.bar) && Number.isInteger(d.b)) {
       const s = (d.bar % 2) * 8 + d.b * 2;

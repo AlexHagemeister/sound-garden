@@ -21,7 +21,7 @@ const SEQ_DIV = 2;              // grid steps (sixteenths) per pattern step
 const MAX_PER_STEP = 3;         // notes one player can start on one step, tapped or sequenced
 const bitCount = b => { let c = 0; for (; b; b &= b - 1) c++; return c; };
 const RANGES = {                // MIDI range per instrument, for pitch → plant height
-  bells: [64, 100], pluck: [55, 88], bass: [32, 60], pads: [50, 76], choir: [55, 84], arp: [48, 88],
+  bells: [64, 100], pluck: [55, 88], bass: [28, 58], pads: [50, 76], choir: [55, 84], arp: [48, 88],
 };
 
 // song: the conductor (song.js) that says which chord, key and tempo each step has. The
@@ -89,6 +89,7 @@ export function createBand({ engine, clock, rng = Math.random, song = createCond
       nextStep = gridStep(now);
       const bpm = song.loopAt(nextStep).bpm;   // skipped over a tempo change: catch up
       if (bpm !== seg.bpm) changeTempo(nextStep, bpm);   // (the loop below announces a skipped song)
+      for (const pl of players.values()) if (pl.bass && pl.bass.step < nextStep) retuneBass(pl, nextStep, audioAt(stepTime(nextStep)));   // and a skipped chord
     }
     while (stepTime(nextStep) < now + LOOKAHEAD) {
       const loop = song.loopAt(nextStep);
@@ -99,6 +100,7 @@ export function createBand({ engine, clock, rng = Math.random, song = createCond
     }
     for (const pl of players.values()) {
       if (pl.held && now - pl.held.lastMove > HOLD_TIMEOUT) letGo(pl, now);
+      if (pl.bass && now - pl.bass.last > HOLD_TIMEOUT) letGoBass(pl, now);
     }
     // audio came up mid-chord (e.g. after the first click when opened standalone): start the bed now
     if (!bed && !stopped) {
@@ -152,9 +154,16 @@ export function createBand({ engine, clock, rng = Math.random, song = createCond
     const chord = song.chordAt(n);
     if (n % STEPS_PER_CHORD === 0) changeChord(n, t, at, chord);
     if (n % STEPS_PER_BEAT === 0) {
-      onBeat({ at: t, beat: (n / STEPS_PER_BEAT) % 4, bar: Math.floor(n / STEPS_PER_BAR), chord: chord.name, next: song.nextChordAt(n).name, progression: song.title(song.loopAt(n)), bpm: segFor(n).bpm, rest: restAt(n) });
+      onBeat({ at: t, beat: (n / STEPS_PER_BEAT) % 4, bar: Math.floor(n / STEPS_PER_BAR), chord: chord.name, next: song.nextChordAt(n).name, progression: song.title(song.loopAt(n)), bpm: segFor(n).bpm, rest: restAt(n), roots: bassRoots(n) });
     }
     if (riseBars && at != null) rise(n, at);
+    // a bass note still held shows it, once a beat
+    if (n % STEPS_PER_BEAT === 0) {
+      for (const pl of players.values()) {
+        const b = pl.bass;
+        if (b && n > b.step) onVisual({ kind: 'note', inst: 'bass', pid: pl.id, color: pl.color, pitch: pitch01('bass', b.m), at: t });
+      }
+    }
     // arpeggiators
     for (const pl of players.values()) {
       const h = pl.held;
@@ -211,12 +220,14 @@ export function createBand({ engine, clock, rng = Math.random, song = createCond
       const old = bed;
       bed = engine.padVoice(voicing(chord, 60, 4), at, { dest: engine.strips.bed, bright: 0.32, level: 0.85, attack: n === 0 ? 2.4 : 1.4, pan: 0 });
       old?.release(at + 0.2, 0.9);
-      engine.drone(bassNote(chord, 0), at, STEPS_PER_CHORD * sixteenth());
+      const root = bassNote(chord, 0);
+      engine.drone(root < 32 ? root + 12 : root, at, STEPS_PER_CHORD * sixteenth());   // the hum sits a little above the lowest bass
     }
     // held pads and choir follow the chord
     for (const pl of players.values()) {
       const h = pl.held;
       if (h?.voice && h.startStep <= n) retune(pl, n, at);
+      if (pl.bass && pl.bass.step < n) retuneBass(pl, n, at);
     }
   }
 
@@ -295,6 +306,7 @@ export function createBand({ engine, clock, rng = Math.random, song = createCond
     const pl = players.get(id);
     if (!pl) return;
     letGo(pl, clock.now());
+    letGoBass(pl, clock.now());
     players.delete(id);
   }
 
@@ -302,11 +314,86 @@ export function createBand({ engine, clock, rng = Math.random, song = createCond
     const pl = players.get(id);
     if (!pl || !INST[inst]) return;
     if (pl.held && pl.held.inst !== inst) letGo(pl, clock.now());
+    if (inst !== 'bass') letGoBass(pl, clock.now());
     pl.inst = inst;
   }
 
-  /** A grid pad tap: quantised to the next sixteenth (eighth for bass). */
-  function tap(id, inst, pad) {
+  /**
+   * The note bass pad `pad` plays at step n, always one of the five that fit the chord. Each player chooses: counted from the
+   * chord's root, so pad 0 is always home, or with `scale` from the bottom of the bass up, as the bells do: then a pad hardly
+   * moves when the chord changes, which is what a tune needs.
+   */
+  const bassPad = (n, pad, scale) => (scale ? scaleNote(song.chordAt(n), 28, pad) : bassNote(song.chordAt(n), pad));
+  /** With `scale`, which pads are the chord's root at step n, as bits: the phone lights them. */
+  function bassRoots(n) {
+    const { root } = song.chordAt(n);
+    let bits = 0;
+    for (let i = 0; i < padCount(INST.bass); i++) if (bassPad(n, i, true) % 12 === root) bits |= 1 << i;
+    return bits;
+  }
+
+  /** A held bass note follows its pad when the chord or key moves it. */
+  function retuneBass(pl, n, at) {
+    const b = pl.bass, m = bassPad(n, b.pad, b.scale);
+    if (m === b.m) return;
+    b.m = m;
+    if (at != null) b.voice?.setNote(m, at);
+  }
+  /** Bass note `b` was just sent somewhere: if a chord change at step n or later is scheduled already, send it on from there. */
+  function thenChange(b, n) {
+    const change = Math.ceil(n / STEPS_PER_CHORD) * STEPS_PER_CHORD;
+    if (change >= nextStep) return;                // still to come: changeChord will do it
+    b.m = bassPad(change, b.pad, b.scale);
+    const at = audioAt(stepTime(change));
+    if (at != null) b.voice?.setNote(b.m, at);
+  }
+  /** The finger is still on bass pad `pad`. */
+  function bassStill(id, pad) {
+    const pl = players.get(id);
+    if (pl?.bass?.pad !== pad) return;
+    pl.bass.last = lastPlayerNote = clock.now();
+  }
+  /** The finger has left bass pad `pad`. */
+  function bassUp(id, pad) {
+    const pl = players.get(id);
+    if (pl?.bass?.pad === pad) letGoBass(pl, clock.now());
+  }
+  /**
+   * The finger on the sounding pad has lifted, but an earlier one is still down on `pad`: the note slides back there on the
+   * next sixteenth, with no attack of its own.
+   */
+  function bassBack(id, pad, scale = false) {
+    const pl = players.get(id), b = pl?.bass;
+    if (!b || !(pad >= 0 && pad < padCount(INST.bass))) return;
+    const now = clock.now();
+    if (running) tempoUpTo(now);
+    lastPlayerNote = now;
+    const waiting = b.from && stepTime(b.step) > now + 0.03;   // a slide back that hasn't sounded yet: this one takes its place
+    const n = waiting ? b.step : Math.max(gridStep(now + 0.03), b.step + 1), at = audioAt(stepTime(n)), m = bassPad(n, pad, scale);
+    pl.bass = { pad, scale, m, step: n, voice: b.voice, last: now, least: 0, from: waiting ? b.from : { ...b, from: null } };
+    if (at != null) b.voice?.setNote(m, at, 0.035);
+    thenChange(pl.bass, n + 1);
+    if (!waiting) onVisual({ kind: 'note', inst: 'bass', pid: id, color: pl.color, pitch: pitch01('bass', m), at: stepTime(n) });
+  }
+  function letGoBass(pl, now) {
+    let b = pl.bass;
+    if (!b) return;
+    pl.bass = null;
+    // both fingers lifted almost together: it never slid back, so the last note ends as itself
+    if (b.from && now < stepTime(b.step)) {
+      b.voice?.stay(audioAt(stepTime(b.step)) ?? 0);
+      thenChange(b.from, b.step);
+      b = b.from;
+    }
+    // however short the touch, it sounds for about a beat
+    b.voice?.release(clock.toAudio(Math.max(now, stepTime(b.step) + b.least)) ?? engine.ac.currentTime);
+  }
+
+  /**
+   * A grid pad tap: quantised to the next sixteenth. hold (bass): it sounds until bassUp, and bassStill has to say now and
+   * then that the finger is still there. scale (bass): see bassPad.
+   */
+  function tap(id, inst, pad, { hold = false, scale = false } = {}) {
     const pl = players.get(id);
     const def = INST[inst];
     if (!pl || !def || def.mode !== 'grid' || !(pad >= 0 && pad < padCount(def))) return;
@@ -314,13 +401,28 @@ export function createBand({ engine, clock, rng = Math.random, song = createCond
     const now = clock.now();
     if (running) tempoUpTo(now);
     lastPlayerNote = now;
-    let n = gridStep(now + 0.03, inst === 'bass' ? 2 : 1);
+    let n = gridStep(now + 0.03);
     // no machine-gunning: the same pad once per step, at most three notes per step
     const key = `${inst}:${pad}`;
-    if (pl.lastNote.get(key) === n) return;
+    hold &&= inst === 'bass';
+    if (pl.lastNote.get(key) === n && !hold) return;
     let count = 0;
     for (const v of pl.lastNote.values()) if (v === n) count++;
-    if (count >= MAX_PER_STEP) return;
+    if (hold) {
+      // however many pads a finger crosses in one step, the last has to be the one that sounds: past the cap, the note
+      // already there moves to it, so no phone can start a flood of them
+      pl.pressed = { n, count: pl.pressed?.n === n ? pl.pressed.count + 1 : 1 };
+      if (pl.pressed.count > MAX_PER_STEP) {
+        const b = pl.bass;
+        if (!b) return;
+        b.m = bassPad(b.step, pad, scale);
+        Object.assign(b, { pad, scale, last: now });
+        const at = audioAt(stepTime(b.step));
+        if (at != null) b.voice?.setNote(b.m, at, 0.003);
+        thenChange(b, b.step + 1);
+        return;
+      }
+    } else if (count >= MAX_PER_STEP) return;
     pl.lastNote.set(key, n);
     if (pl.lastNote.size > 40) pl.lastNote.clear();
 
@@ -335,7 +437,14 @@ export function createBand({ engine, clock, rng = Math.random, song = createCond
     }
     if (inst === 'bells') { m = scaleNote(chord, 64, pad); if (at != null) engine.bell(m, at, { pan: pl.pan }); }
     else if (inst === 'pluck') { m = scaleNote(chord, 55, pad); if (at != null) engine.pluck(m, at, { pan: pl.pan }); }
-    else if (inst === 'bass') { m = bassNote(chord, pad); if (at != null) engine.bass(m, at, { owner: id, len: segFor(n).six * STEPS_PER_BEAT * 0.95 }); }
+    else if (inst === 'bass') {
+      m = bassPad(n, pad, scale);
+      const beat = segFor(n).six * STEPS_PER_BEAT;
+      const voice = at != null ? engine.bass(m, at, { owner: id, len: hold ? null : beat * 0.95 }) : null;   // it cuts this player's last one short
+      if (!voice) pl.bass?.voice?.release(engine.ac.currentTime);   // no room for the new one, or no sound: the old one still has to stop
+      pl.bass = hold ? { pad, scale, m, step: n, voice, last: now, least: beat * 0.95 } : null;
+      if (hold) thenChange(pl.bass, n + 1);
+    }
     onVisual({ kind: 'note', inst, pid: id, color: pl.color, pitch: pitch01(inst, m), at: t });
   }
 
@@ -418,7 +527,7 @@ export function createBand({ engine, clock, rng = Math.random, song = createCond
   /** The piece is ending: no new notes, let held voices go (the engine fades the rest). */
   function stop() {
     const now = clock.now();
-    for (const pl of players.values()) letGo(pl, now);
+    for (const pl of players.values()) { letGo(pl, now); letGoBass(pl, now); }
     const at = clock.toAudio(now);
     if (bed && at != null) bed.release(at, 0.8);
     stopped = true;
@@ -426,7 +535,7 @@ export function createBand({ engine, clock, rng = Math.random, song = createCond
   }
 
   return {
-    start, tick, stop, addPlayer, removePlayer, setInstrument, tap, xy, seqSet, seqClear, pattern,
+    start, tick, stop, addPlayer, removePlayer, setInstrument, tap, bassStill, bassUp, bassBack, bassRoots, xy, seqSet, seqClear, pattern,
     get players() { return players; },
     get step() { return Math.max(0, Math.floor(stepAt(clock.now()))); },
     get bpm() { return seg.bpm; },

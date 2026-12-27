@@ -61,7 +61,7 @@ const band = createBand({
     // scheduled ahead, so phones can wait and light it on time instead of early.
     const at = Math.round(performance.timeOrigin + b.at * 1000 + (ac.outputLatency || ac.baseLatency || 0) * 1000);
     // live: the sound is on, so phones pulse with it (before the first click, beats tick in silence)
-    if (vn.players.length) vn.toPhone('*', { k: 'beat', b: b.beat, chord: b.chord, next: b.next, prog: b.progression, bpm: b.bpm, bar: b.bar, rest: b.rest, at, live: ac.state === 'running' });
+    if (vn.players.length) vn.toPhone('*', { k: 'beat', b: b.beat, chord: b.chord, next: b.next, prog: b.progression, bpm: b.bpm, bar: b.bar, rest: b.rest, roots: b.roots, at, live: ac.state === 'running' });
   },
 });
 
@@ -97,7 +97,10 @@ vn.onInput((p, input) => {
     const d = input.data;
     if (!d || typeof d !== 'object' || typeof d.i !== 'string' || !INST[d.i]) return;
     if (d.k === 'inst') { band.setInstrument(p.id, d.i); garden.setInstrument(p.id, d.i); }
-    else if (d.k === 'n') band.tap(p.id, d.i, Math.floor(Number(d.p)));
+    else if (d.k === 'n') band.tap(p.id, d.i, Math.floor(Number(d.p)), { hold: d.h === 1, scale: d.sc === 1 });
+    else if (d.k === 'on' && d.i === 'bass') band.bassStill(p.id, d.p);
+    else if (d.k === 'back' && d.i === 'bass') band.bassBack(p.id, Math.floor(Number(d.p)), d.sc === 1);
+    else if (d.k === 'up' && d.i === 'bass') band.bassUp(p.id, d.p);
     else if (d.k === 'xy' && (d.ph === 's' || d.ph === 'm' || d.ph === 'e')) band.xy(p.id, d.i, d.ph, Number(d.x), Number(d.y));
     else if (d.k === 'seq' && d.i === 'drums') {
       // the drum sequencer: set a step, clear, or just ask; the phone always gets the pattern back

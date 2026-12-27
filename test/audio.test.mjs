@@ -1,0 +1,72 @@
+// The synth, on a pretend AudioContext that keeps each parameter's plan, so a test can ask what would be sounding.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createEngine } from '../public/game/audio.js';
+import { mtof } from '../public/game/music.js';
+
+function param(value = 0) {
+  const plan = [];
+  const add = kind => (v, at) => { plan.push({ kind, v, at }); plan.sort((a, b) => a.at - b.at); };   // a stable sort: at one moment, the last said wins
+  return {
+    value, plan, setValueAtTime: add('set'), setTargetAtTime: add('target'), linearRampToValueAtTime: add('ramp'), exponentialRampToValueAtTime: add('ramp'),
+    cancelScheduledValues(at) { if (!(at >= 0 && at < Infinity)) throw new RangeError(`Time must be a finite non-negative number: ${at}`); for (let i = plan.length - 1; i >= 0; i--) if (plan[i].at >= at) plan.splice(i, 1); },
+    /** Where it is heading at time t. */
+    goal: t => plan.filter(e => e.at <= t).at(-1)?.v ?? value,
+  };
+}
+function fakeContext() {
+  const oscs = [];
+  const node = () => {
+    const n = { connect: to => to, disconnect() {}, start(t) { n.from = t; }, stop(t) { n.until = t; }, port: null };
+    for (const p of ['gain', 'frequency', 'detune', 'Q', 'pan', 'delayTime', 'threshold', 'knee', 'ratio', 'attack', 'release']) n[p] = param();
+    return n;
+  };
+  const ac = { sampleRate: 800, currentTime: 0, destination: node(), createBuffer: (ch, len) => { const d = Array.from({ length: ch }, () => new Float32Array(len)); return { getChannelData: c => d[c] }; } };
+  for (const k of ['Gain', 'BiquadFilter', 'StereoPanner', 'DynamicsCompressor', 'WaveShaper', 'Analyser', 'Convolver', 'Delay', 'ChannelMerger', 'BufferSource']) ac[`create${k}`] = node;
+  ac.createOscillator = () => { const o = node(); oscs.push(o); return o; };
+  return { ac, oscs };
+}
+const near = (o, midi, t) => Math.abs(o.frequency.goal(t) - mtof(midi)) < 0.01;
+
+test('a bass note takes the place of the same player\'s last one even when there is no room for another sound', () => {
+  const { ac, oscs } = fakeContext(), engine = createEngine(ac);
+  const from = oscs.length;
+  engine.bass(38, 1, { len: null, owner: 'p' });
+  const first = oscs.slice(from);
+  while (engine.live < 110) engine.bell(70, 1);
+  engine.bell(70, 1);
+  assert.equal(engine.live, 110, 'the room is full');
+  const before = oscs.length;
+  assert.ok(engine.bass(45, 2, { len: null, owner: 'p' }), 'the new note sounds');
+  assert.ok(first.every(o => o.until > 2 && o.until < 2.2), 'the old one stops');
+  assert.equal(engine.bass(45, 2, { len: null, owner: 'someone else' }), null);
+  assert.equal(oscs.length, before + 4);
+});
+
+test('of two notes a held bass is sent to at the same step, the last said wins, though the clock puts it a hair earlier', () => {
+  const { ac, oscs } = fakeContext(), engine = createEngine(ac);
+  const from = oscs.length;
+  const v = engine.bass(38, 1, { len: null, owner: 'p' }), body = oscs[from + 1];
+  v.setNote(45, 3);
+  v.setNote(41, 3 - 0.0002);
+  assert.ok(near(body, 41, 4), `heading for ${body.frequency.goal(4)} Hz`);
+  assert.ok(near(body, 38, 2.9) || body.frequency.goal(2.9) === 0, 'and not before its time');
+});
+
+test('a slide the bass is told to forget is forgotten, though the clock now puts it a hair later', () => {
+  const { ac, oscs } = fakeContext(), engine = createEngine(ac);
+  const from = oscs.length;
+  const v = engine.bass(38, 1, { len: null, owner: 'p' }), body = oscs[from + 1];
+  v.setNote(45, 3);
+  v.stay(3 + 0.0002);
+  assert.ok(!near(body, 45, 4), 'it still slid');
+});
+
+test('a held bass can be told to forget its slide, and to stop, while the sound is suspended and there is no time to go by', () => {
+  const { ac, oscs } = fakeContext(), engine = createEngine(ac);
+  const from = oscs.length;
+  const v = engine.bass(38, 1, { len: null, owner: 'p' });
+  v.stay(0);
+  v.release(0);
+  assert.ok(oscs.slice(from).every(o => o.until < 1));
+});

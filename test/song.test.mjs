@@ -36,7 +36,7 @@ test('every chord of every progression, in every key, keeps taps and held notes 
         for (const base of [50, 55, 60, 64]) for (let i = 0; i < 12; i++) assert.ok(c.scale.includes(pc(scaleNote(c, base, i))), `${c.name} pad ${i}`);
         for (let i = 0; i < 8; i++) assert.ok(c.scale.includes(pc(bassNote(c, i))), `${c.name} bass pad ${i}`);
         const root = bassNote(c, 0);
-        assert.ok(root >= 32 && root <= 43, `${c.name}: bass root ${root} stays low in every key`);
+        assert.ok(root >= 28 && root <= 39, `${c.name}: bass root ${root} stays low in every key`);
         for (const m of voicing(c, 60, 4)) assert.ok(c.tones.includes(pc(m)), `${c.name} voicing`);
         for (const m of chordNotes(c, 48, 84)) assert.ok(c.tones.includes(pc(m)), `${c.name} chord notes`);
       }

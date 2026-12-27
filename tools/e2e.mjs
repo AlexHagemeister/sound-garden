@@ -65,6 +65,48 @@ for (const [i, ph] of phones.entries()) {
     await ph.mouse.move(x, y); await ph.mouse.down(); await ph.waitForTimeout(120); await ph.mouse.move(x + 20, y - 40); await ph.mouse.up();
   }
 }
+// hold a bass pad: the note has to last as long as the finger, and go when it does
+{
+  const ph = phones[0], pf = ph.frames().find(f => f.url().includes('controller.html'));
+  await pf.click('.inst[data-id="bass"]');
+  const box = await (await pf.$('.pad[data-idx="4"]')).boundingBox();
+  const switchTo = label => pf.click(`.modes button:has-text("${label}")`), glow = () => pf.evaluate(() => [...document.querySelectorAll('.pad.root')].map(p => p.dataset.idx).join());
+  const plain = await glow();
+  await switchTo('Scale');
+  const held = () => frame.evaluate(id => window.__sg.band.players.get(id).bass?.pad ?? null, ids[0]);
+  const onScale = () => frame.evaluate(id => window.__sg.band.players.get(id).bass?.scale, ids[0]);
+  await ph.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await ph.mouse.down();
+  await ph.waitForTimeout(3500);                   // longer than the screen waits for a phone that has gone quiet
+  const during = await held(), lit = await glow(), scale = await onScale();
+  // A screen with no graphics card can take a while to hear the phone, so wait for the pad that should sound; but less than the
+  // 1.9 s after which it would let go of a silent phone's note by itself, so a lift that never arrives still fails.
+  const soon = async want => { const by = Date.now() + 1500; await ph.waitForTimeout(300); let pad = await held(); while (pad !== want && Date.now() < by) { await ph.waitForTimeout(50); pad = await held(); } return pad; };
+  await ph.mouse.up();
+  const then = await soon(null);
+  console.log('bass held for 3.5 s: pad', during, 'and after letting go:', then, '· root pads lit:', lit);
+  // two fingers: the newer pad takes over, and lifting it goes back to the one still held
+  const cdp = await ph.context().newCDPSession(ph), spot = async i => { const b = await (await pf.$(`.pad[data-idx="${i}"]`)).boundingBox(); return { x: b.x + b.width / 2, y: b.y + b.height / 2, id: i }; };
+  const touch = async (want, type, ...pads) => { await cdp.send('Input.dispatchTouchEvent', { type, touchPoints: await Promise.all(pads.map(spot)) }); return soon(want); };
+  const two = [await touch(0, 'touchStart', 0), await touch(5, 'touchStart', 0, 5), await touch(0, 'touchEnd', 5), await touch(3, 'touchStart', 0, 3), await touch(3, 'touchEnd', 0), await touch(null, 'touchEnd', 3)];   // touchEnd names the finger that lifts
+  console.log('bass, two fingers:', JSON.stringify(two));
+  if (two.join() !== '0,5,0,3,3,') errs.push(`two fingers on the bass sounded pads ${JSON.stringify(two)}, not 0, 5, back to 0, 3, still 3, none`);
+  if (during !== 4 || then !== null) errs.push(`a held bass note: pad ${during} while held, ${then} after`);
+  if (!lit || plain || !scale) errs.push(`the bass's scale: pads lit ${lit}, before switching ${plain}, the screen heard ${scale}`);
+  // while one finger holds a note, another can still work the switch and pick an instrument
+  const press = async sel => { const b = await (await pf.$(sel)).boundingBox(); const at = { x: b.x + b.width / 2, y: b.y + b.height / 2, id: 9 }; await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [await spot(1), at] }); await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [at] }); };
+  await touch(1, 'touchStart', 1);
+  await press('.modes button:has-text("Chord")');
+  const busy = [await pf.textContent('.modes .on'), await soon(1)];
+  await press('.inst[data-id="bells"]');
+  busy.push(await pf.evaluate(() => document.querySelector('.inst.on').dataset.id), await soon(null));
+  await touch(null, 'touchEnd', 1);
+  console.log('with a note held, a second finger:', JSON.stringify(busy));
+  if (busy.join() !== 'Chord,1,bells,') errs.push(`a second finger while holding a bass note: ${JSON.stringify(busy)}`);
+  await pf.click('.inst[data-id="bass"]');
+  if (await glow()) errs.push('bass pads still lit after switching back');
+  await pf.click('.inst[data-id="bells"]');
+}
 await screen.waitForTimeout(1500);
 const after = await frame.evaluate(() => ({ players: [...window.__sg.band.players.keys()].length, stats: window.__sg.garden.stats }));
 console.log('after', JSON.stringify(after));
