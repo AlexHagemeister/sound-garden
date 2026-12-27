@@ -86,22 +86,11 @@ export function transpose(c, key) {
   return t;
 }
 
-// The seven notes of each mode, home on D. Every chord also knows the seven notes that go with it (`seven`): its mode's, except
-// that a note of the chord's own from outside the mode takes the place of its neighbour. `minor` is where those seven are home as a
-// minor scale; three semitones up they are home as a major one.
+// The seven notes of each mode, home on D, which every chord of it carries as `seven`. `minor` is where those seven are home as
+// a minor scale; three semitones up they are home as a major one.
 const MODES = { minor: [2, 4, 5, 7, 9, 10, 0], Dorian: [2, 4, 5, 7, 9, 11, 0], Lydian: [2, 4, 6, 8, 9, 11, 1] };
-for (const p of Object.values(PROGRESSIONS)) {
-  const minor = p.mode === 'Lydian' ? 11 : 2;
-  p.chords = p.chords.map(c => {                   // a copy: one chord can be in progressions of different modes
-    const mine = [...new Set([...c.tones, ...c.scale])], seven = new Set(MODES[p.mode]);
-    for (const pc of mine) {
-      if (seven.has(pc)) continue;
-      const next = [(pc + 1) % 12, (pc + 11) % 12].find(n => seven.has(n) && !mine.includes(n));
-      seven.delete(next);
-      seven.add(pc);
-    }
-    return { ...c, seven: [...seven], minor };
-  });
+for (const p of Object.values(PROGRESSIONS)) {     // copies: one chord can be in progressions of different modes
+  p.chords = p.chords.map(c => ({ ...c, seven: MODES[p.mode], minor: p.mode === 'Lydian' ? 11 : 2 }));
 }
 
 // The original fixed loop, still used by anything that doesn't need the song cycle.

@@ -734,36 +734,45 @@ test('the lead has the sound that was chosen, and the first one when asked for n
 
 test('with all notes the lead has the seven of the scale, from the minor root with the major one two zones up, and says which fit the chord', () => {
   for (const progression of Object.keys(PROGRESSIONS)) {
-    const song = createConductor(readSong(new URLSearchParams(`progressions=${progression}&keyClock=loop`))), n = INST.lead.allZones;
-    for (let c = 0; c < 16; c++) {
-      const step = c * STEPS_PER_CHORD, chord = song.chordAt(step), { band, calls, beats, set } = setup({ song });
-      assert.equal(new Set(chord.seven).size, 7, `${progression} ${chord.name}: ${chord.seven}`);
-      for (const pc of [...chord.tones, ...chord.scale]) assert.ok(chord.seven.includes(pc), `${progression} ${chord.name} has ${pc}`);
-      if (c) continue;
-      const got = [];
-      for (let k = 0; k < n; k++) { band.xy('p1', 'lead', 's', 0.5, (k + 0.5) / n, { all: true }); got.push(calls.filter(c => c.fn === 'sing').at(-1).m); band.xy('p1', 'lead', 'e', 0, 0); }
-      set(0.1); band.tick();
-      assert.deepEqual(new Set(got.map(pc)), new Set(chord.seven));
-      // the shapes of a minor scale's first three notes, and of a major one's from two zones up (Lydian and Dorian differ only further along)
-      assert.deepEqual([1, 2, 7, 14].map(k => got[k] - got[0]), [2, 3, 12, 24]);
-      assert.deepEqual([3, 4].map(k => got[k] - got[2]), [2, 4]);
-      got.forEach((m, k) => {
-        if (k) assert.ok(m - got[k - 1] >= 1 && m - got[k - 1] <= 3, 'one step at a time');
-        assert.equal(!!(beats[0].fits >> k & 1), chord.scale.includes(pc(m)));
-        assert.equal(!!(beats[0].minors >> k & 1), k % 7 === 0);
-        assert.equal(!!(beats[0].majors >> k & 1), k % 7 === 2);
-      });
-    }
+    const song = createConductor(readSong(new URLSearchParams(`progressions=${progression}`))), n = INST.lead.zones, chord = song.chordAt(0);
+    const { band, calls, beats, set } = setup({ song }), got = [];
+    for (let k = 0; k < n; k++) { band.xy('p1', 'lead', 's', 0.5, (k + 0.5) / n, { all: true }); got.push(calls.filter(c => c.fn === 'sing').at(-1).m); band.xy('p1', 'lead', 'e', 0, 0); }
+    set(0.1); band.tick();
+    assert.equal(new Set(got.map(pc)).size, 7);
+    for (const p of [...chord.tones, ...chord.scale]) assert.ok(got.map(pc).includes(p), `${progression}: ${p}`);
+    // the first three notes of a minor scale, and of a major one from two zones up (Lydian and Dorian differ only further along)
+    assert.deepEqual([1, 2, 7].map(k => got[k] - got[0]), [2, 3, 12]);
+    assert.deepEqual([3, 4].map(k => got[k] - got[2]), [2, 4]);
+    got.forEach((m, k) => {
+      assert.equal(!!(beats[0].fits >> k & 1), chord.scale.includes(pc(m)));
+      assert.equal(!!(beats[0].minors >> k & 1), k % 7 === 0);
+      assert.equal(!!(beats[0].majors >> k & 1), k % 7 === 2);
+    });
   }
 });
 
-test('a lead on all notes keeps its place in the scale through every chord of a loop, so the roots never move under a finger', () => {
-  const C = STEPS_PER_CHORD, n = INST.lead.allZones;
-  for (const k of [0, 2, 4, 7, 9, 14]) {
-    const { band, calls, set } = setup();
-    set(0.01); band.xy('p1', 'lead', 's', 0.5, (k + 0.5) / n, { all: true });
-    const first = calls.find(c => c.fn === 'sing').m;
-    for (let t = 0.02; t < 8 * C * S; t += 0.05) { set(t); band.xy('p1', 'lead', 'm', 0.5, (k + 0.5) / n); band.tick(); }
-    for (let c = 1; c < 8; c++) assert.equal(sung(calls.filter(x => x.at <= c * C * S + 0.02), c * C * S + 0.02), first, `zone ${k}, chord ${c}`);
+test('with all notes no zone changes its note, or its name, until the next song', () => {
+  for (const progression of Object.keys(PROGRESSIONS)) {
+    // songs of a few loops, each in a new key: the last chord of each is already on its way there
+    const song = createConductor(readSong(new URLSearchParams(`progressions=${progression}&clear=60`))), z = INST.lead.zones;
+    const { band, calls, beats, set } = setup({ song }), zones = new Map(), seen = new Map();
+    let now = 0;
+    for (let i = 0; now < 200; i++) {
+      now = i * 0.05; set(now); band.tick();
+      const k = i % z, had = calls.length;
+      band.xy('p1', 'lead', 's', 0.5, (k + 0.5) / z, { all: true });
+      const c = calls.slice(had).find(c => c.fn === 'sing'), on = song.loopAt(Math.round(band.stepAt(c.at))).song;
+      band.xy('p1', 'lead', 'e', 0, 0);
+      const key = `${on}:${k}`;
+      assert.equal(c.m, zones.get(key) ?? c.m, `${progression}, song ${on}, zone ${k}`);
+      zones.set(key, c.m);
+    }
+    for (const b of beats) {
+      const on = song.loopAt(b.bar * 16 + b.beat * 4).song, said = `${b.minors},${b.majors}`;
+      assert.equal(said, seen.get(on) ?? said);
+      seen.set(on, said);
+    }
+    assert.ok(seen.size >= 3, 'through a few key changes');
+    assert.ok(new Set([...zones].filter(([k]) => k.endsWith(':0')).map(([, m]) => m)).size > 1, 'and each song has its own');
   }
 });

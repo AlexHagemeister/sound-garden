@@ -448,7 +448,7 @@ function showTip(inst) {
       sayBriefly(on ? 'pads stay put · glow is the root' : 'pads follow the chord');
     }));
   }
-  if (inst.allZones) {
+  if (inst.sounds) {
     const b = modeSwitch([['All notes', true]], null, () => {
       allNotes = !allNotes;
       try { sessionStorage.setItem(allMemo, allNotes ? '1' : ''); } catch { /* fine */ }
@@ -467,6 +467,7 @@ function showTip(inst) {
       leadSound = id;
       try { sessionStorage.setItem(soundMemo, id); } catch { /* fine */ }
       showTip(inst);
+      nameEnds();
     }));
   }
   $('#tip').replaceChildren(...parts);
@@ -725,13 +726,18 @@ function motes(id) {
   return `<svg class="motes" fill="var(--hi)">${out}</svg>`;
 }
 const lily = o => `<svg viewBox="-20 -34 40 40" class="lily"><path d="M0 0V6"/><path d="M0 0C${-9 - o * 6}-7${-7 - o * 9}-22${-2 - o * 14}${-31 + o * 9}M0 0C${9 + o * 6}-7 ${7 + o * 9}-22 ${2 + o * 14}${-31 + o * 9}M0 0C-5-9-5-22 0-32 5-22 5-9 0 0z" fill="var(--me)" fill-opacity=".3"/></svg>`;
+// what left and right do to the lead's sound
+function nameEnds() {
+  const ends = INST.lead.sounds.find(s => s.id === leadSound).ends;
+  if (current === 'lead') document.querySelectorAll('.lbl .end').forEach((e, i) => write(e, ends[i]));
+}
 function buildXY(inst) {
   const box = document.createElement('div');
   box.className = 'xy';
-  const L = LABELS[inst.id], count = allNotes && inst.allZones || inst.zones;
+  const L = LABELS[inst.id], count = inst.zones;
   const label = (html, css) => `<div class="lbl" style="${css}">${html}</div>`;
   box.innerHTML = (inst.zones ? `<div class="zones">${'<div class="zone"><b></b></div>'.repeat(count)}</div>` : motes(inst.id)) + label(arrow('up') + 'higher', 'top:12px;bottom:auto;width:100%')
-    + (L.vowels ? L.vowels.map((v, i) => label(lily(i / 4) + v, `left:${i * 20}%`)).join('') : label(L.left, count === inst.allZones && count ? 'left:20%' : 'left:0') + label(L.right + arrow('right'), 'right:0'))
+    + (L.vowels ? L.vowels.map((v, i) => label(lily(i / 4) + v, `left:${i * 20}%`)).join('') : label(`<span class="end">${L.left}</span>`, inst.sounds && allNotes ? 'left:20%' : 'left:0') + label(`<span class="end">${L.right}</span>` + arrow('right'), 'right:0'))
     + `<div class="hint"><i></i><span>${L.hint}</span></div>`;
   const hint = box.lastChild;
   setStage(box, 0.3);
@@ -798,6 +804,7 @@ function buildXY(inst) {
     hint.style.opacity = 1;
   });
   lightRoots();
+  nameEnds();
   return () => {
     if (fingers.size) send('e', newest());
     fingers.clear();

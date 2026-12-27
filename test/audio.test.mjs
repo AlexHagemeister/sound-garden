@@ -98,3 +98,15 @@ test('in a crowd each lead has fewer layers, so thirty of them do not cost thirt
   for (let i = 0; i < 30; i++) { const was = oscs.length; engine.sing(60, 1, { owner: i, sound: 'synth' }); cost.push(oscs.length - was); }
   assert.ok(cost[29] < cost[0] / 2, `${cost[0]} oscillators alone, ${cost[29]} in a crowd`);
 });
+
+test('on Fuzz, left is a steady note and right is a strong vibrato; its drive stays put', () => {
+  const { ac } = fakeContext(), gains = [], made = ac.createGain;
+  ac.createGain = () => { const g = made(); gains.push(g.gain); return g; };
+  const engine = createEngine(ac), from = gains.length, v = engine.sing(60, 0, { sound: 'fuzz', tone: 0, owner: 'p' });
+  const at = t => gains.slice(from).map(g => g.goal(t));
+  const left = at(5);
+  v.setTone(1, 6);
+  const right = at(9), moved = right.map((g, i) => g - left[i]).filter(Boolean);
+  assert.equal(moved.length, 1, 'one thing moves');
+  assert.ok(moved[0] >= 50, `${moved[0]} cents`);
+});

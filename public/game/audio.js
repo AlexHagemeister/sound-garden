@@ -578,8 +578,8 @@ export function createEngine(ac, { bpm = 90 } = {}) {
   // of its own for each sound. Nothing in it stands still: a slow tide pulls the layers apart and together, another breathes with
   // the filters, and the vibrato comes in once a note has been held a little. A halo an octave up goes only to the reverb, so it
   // hangs behind the note instead of on it.
-  //   vib: vibrato in cents from left to right, rates: of each hand that shakes it. drift, motion: how far the tides go, in cents.
-  //   build(v): makes the sound, into v.out, and returns { shape, pulse }.
+  //   vib: vibrato in cents from left to right, rates: of each hand that shakes it, `faster` to the right. drift, motion: how far the tides go, in cents.
+  //   build(v): makes the sound, into v.out, and returns { shape, pulse }, either of which it can do without.
   //     shape(x): [param, value, how long into the note it may begin] for each thing x moves
   //     pulse(at): what happens at the start of every note, sliding or not
   const LEADS = {
@@ -606,11 +606,12 @@ export function createEngine(ac, { bpm = 90 } = {}) {
         };
       },
     },
-    // An overdriven string that will not stop: x is how hard it is driven. Held, it starts to feed back, an octave and a twelfth up.
+    // An overdriven string that will not stop: x is how hard the hand shakes it, from not at all. Held, it starts to feed back, an octave and a
+    // twelfth up.
     fuzz: {
-      vib: [16, 34], rates: [5.4], drift: 3, motion: 500, halo: 0.012, attack: 0.012, glide: 0.055, fade: 0.14, level: 0.033,
+      vib: [0, 75], rates: [5], faster: 0.25, drift: 3, motion: 500, halo: 0.012, attack: 0.012, glide: 0.055, fade: 0.14, level: 0.033,
       build(v) {
-        const push = v.gain(1), sh = v.keep(ac.createWaveShaper()), back = v.gain(1), pre = v.gain(1);
+        const push = v.gain(5), sh = v.keep(ac.createWaveShaper()), back = v.gain(0.9), pre = v.gain(1);
         sh.curve = fuzzCurve; sh.oversample = '2x';
         const voice = v.keep(filter('peaking', 900, 1.2)), bite = v.keep(filter('peaking', 2500, 1.4)), cabs = [v.keep(filter('lowpass', 4000, 0.6)), v.keep(filter('lowpass', 4800, 0.6))];
         voice.gain.value = 8; bite.gain.value = 5;
@@ -621,14 +622,13 @@ export function createEngine(ac, { bpm = 90 } = {}) {
         n.loop = true;
         n.connect(pick).connect(pre);
         v.start(n);
-        const howl = v.gain(0), more = v.gain(1);
+        const howl = v.gain(0);
         v.osc('sine', 2, 0, 0.5, -0.3, howl); v.osc('sine', 3, 0, 0.32, 0.3, howl);
-        howl.connect(more).connect(v.out);
+        howl.connect(v.out);
         return {
-          shape: x => [[push.gain, 0.7 * 26 ** x, 0], [back.gain, 1.5 * 0.42 ** x, 0], [cabs[0].frequency, 2200 + 3000 * x, 0], [more.gain, 0.35 + 0.9 * x, 0]],
           pulse(at) {
             pick.gain.cancelScheduledValues(at); pick.gain.setTargetAtTime(0.35, at, 0.001); pick.gain.setTargetAtTime(0, at + 0.004, 0.014);
-            howl.gain.cancelScheduledValues(at); howl.gain.setTargetAtTime(0.06, at, 0.03); howl.gain.setTargetAtTime(0.62, at + 0.5, 0.7);
+            howl.gain.cancelScheduledValues(at); howl.gain.setTargetAtTime(0.06, at, 0.03); howl.gain.setTargetAtTime(0.55, at + 0.5, 0.7);
           },
         };
       },
@@ -660,7 +660,7 @@ export function createEngine(ac, { bpm = 90 } = {}) {
     live++;
     const out = own(1), amp = own(0), p = keep(panner(pan * 0.5));
     [out, amp, p, S.sing].reduce((x, y) => x.connect(y));
-    const vibs = L.rates.map(rate => { const g = own(0); start(osc('sine', rate + Math.random() * 0.2)).connect(g); return g; });
+    const hands = L.rates.map(rate => start(osc('sine', rate + Math.random() * 0.2))), vibs = hands.map(o => { const g = own(0); o.connect(g); return g; });
     const tide = start(osc('sine', 0.23 + Math.random() * 0.12)), breathing = own(L.motion);
     start(osc('sine', 0.13 + Math.random() * 0.08)).connect(breathing);
     let count = 0;
@@ -679,7 +679,7 @@ export function createEngine(ac, { bpm = 90 } = {}) {
     halo.connect(S.singHalo);
     halo.gain.setValueAtTime(0, t);
     halo.gain.setTargetAtTime(L.halo, t + 0.1, 0.5);
-    const all = x => [...shape(x), ...vibs.map(g => [g.gain, L.vib[0] + (L.vib[1] - L.vib[0]) * x, 0.3])];
+    const all = x => [...(shape?.(x) ?? []), ...(L.faster ? hands.map((o, i) => [o.frequency, L.rates[i] * (1 + L.faster * x), 0]) : []), ...vibs.map(g => [g.gain, L.vib[0] + (L.vib[1] - L.vib[0]) * x, 0.3])];
     for (const [prm, v, wait] of all(tone)) if (wait) prm.setTargetAtTime(v, t + wait, 0.25); else prm.value = v;
     amp.gain.setValueAtTime(0, t);
     amp.gain.setTargetAtTime(L.level, t, L.attack);

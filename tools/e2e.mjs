@@ -136,14 +136,14 @@ for (const [i, ph] of phones.entries()) {
   const homes = await pf.evaluate(() => document.querySelectorAll('.zone.root').length);
   // every note of the scale: more zones, and the screen hears the same one the phone lights
   await pf.click('.modes button:has-text("All notes")');
-  await ph.mouse.move(...await zone(11));
+  await ph.mouse.move(...await zone(8));
   await ph.mouse.down();
-  const all = [await agree(11), await frame.evaluate(id => window.__sg.band.players.get(id).held?.all, ids[0]), await pf.evaluate(() => [document.querySelectorAll('.zone').length, document.querySelectorAll('.zone.pass').length])];
+  const all = [await agree(8), await frame.evaluate(id => window.__sg.band.players.get(id).held?.all, ids[0]), await pf.evaluate(() => [document.querySelectorAll('.zone').length, document.querySelectorAll('.zone.pass').length])];
   await ph.mouse.up();
   await agree(-1);
   await pf.click('.modes button:has-text("All notes")');
   console.log('lead, all notes:', JSON.stringify(all));
-  if (all.flat(2).slice(0, 4).join() !== '11,11,true,15' || !(all[2][1] > 0)) errs.push(`the lead on all notes: ${JSON.stringify(all)}`);
+  if (all.flat(2).slice(0, 4).join() !== '8,8,true,10' || !(all[2][1] > 0)) errs.push(`the lead on all notes: ${JSON.stringify(all)}`);
   console.log('lead, zone lit and heard:', JSON.stringify(sung), '· root zones:', homes);
   if (sung.join() !== '2,2,7,7,-1,-1' || !homes) errs.push(`the lead: zones ${JSON.stringify(sung)}, ${homes} of them the root`);
   await pf.click('.inst[data-id="bells"]');

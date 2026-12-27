@@ -35,10 +35,11 @@ export const INSTRUMENTS = [
   { id: 'bass', name: 'Bass', emoji: '🍄', mode: 'grid', cols: 2, rows: 4, plant: 'mushrooms', tip: 'tap or hold' },
   { id: 'choir', name: 'Choir', emoji: '🌙', mode: 'xy', plant: 'lantern lilies', tip: 'hold and move' },
   { id: 'arp', name: 'Arp', emoji: '✨', mode: 'xy', plant: 'ferns', tip: 'hold and move' },
-  // zones: its surface is cut into this many notes, bottom to top, which the phone draws; allZones: with the whole seven-note
-  // scale, two octaves from the key's minor root, so the major one is two zones up. sounds: what it can sound like.
-  { id: 'lead', name: 'Lead', emoji: '🎶', mode: 'xy', zones: 10, allZones: 15, plant: 'lantern lilies', tip: 'slide to play a tune',
-    sounds: [{ id: 'synth', name: 'Synth' }, { id: 'glass', name: 'Glass' }, { id: 'fuzz', name: 'Fuzz' }] },
+  // zones: its surface is cut into this many notes, bottom to top, which the phone draws. Its All notes switch gives them
+  // the whole seven-note scale, from the key's minor root, so the major one is two zones up. sounds: what it can sound like, and what
+  // left and right do to it.
+  { id: 'lead', name: 'Lead', emoji: '🎶', mode: 'xy', zones: 10, plant: 'lantern lilies', tip: 'slide to play a tune',
+    sounds: [{ id: 'synth', name: 'Synth', ends: ['soft', 'bright'] }, { id: 'glass', name: 'Glass', ends: ['soft', 'bright'] }, { id: 'fuzz', name: 'Fuzz', ends: ['steady', 'vibrato'] }] },
 ];
 
 export const INST = Object.fromEntries(INSTRUMENTS.map(i => [i.id, i]));
