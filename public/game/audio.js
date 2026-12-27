@@ -760,7 +760,7 @@ export function createEngine(ac, { bpm = 90 } = {}) {
     run([a, o1, o2, g2], [o1, o2], t, t + len + 4);
   }
 
-  // Between songs: noise that swells and brightens from t to `peak`, then lets go and washes
+  // Between songs: noise that swells and brightens from t to `peak`, then darkens and washes
   // out over `wash` seconds. Its own long stereo loop, so it's wide and the repeat is hard to hear.
   let sweepBuf = null;
   function sweep(t, peak, wash, { level = 1 } = {}) {
@@ -784,16 +784,14 @@ export function createEngine(ac, { bpm = 90 } = {}) {
     // It climbs out of the way of the music, which would hide it: heard only once the old song stops, it would seem to start there.
     hp.frequency.setValueAtTime(200, t);
     hp.frequency.exponentialRampToValueAtTime(1500, peak);
-    hp.frequency.setTargetAtTime(200, peak, 0.5);
+    hp.frequency.setTargetAtTime(200, peak, tau * 0.5);
     lp.frequency.setValueAtTime(500, t);
     lp.frequency.exponentialRampToValueAtTime(11000, peak);
-    lp.frequency.setTargetAtTime(350, peak, tau * 0.6);
+    lp.frequency.setTargetAtTime(350, peak, tau);
     a.gain.setValueAtTime(0, t);
     a.gain.linearRampToValueAtTime(top * 0.3, t + (peak - t) * 0.15);
     a.gain.exponentialRampToValueAtTime(top, peak);
-    // on the change it lets go at once, most of the way, so the new song comes in clear; the rest washes out
-    a.gain.setTargetAtTime(top * 0.22, peak, 0.22);
-    a.gain.setTargetAtTime(0, peak + 0.9, tau);
+    a.gain.setTargetAtTime(0, peak, tau);              // one long fade into the new song (a quick drop sounded cut short to Alex)
     run([n, hp, lp, a], [n], t, peak + wash * 1.4);
   }
 
