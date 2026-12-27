@@ -15,14 +15,19 @@ const L = 'Linn LinnDrum/', R8 = 'Roland TR-808/', R9 = 'Roland TR-909/', O = 'O
 // Alex's picks, 2026-12-27, in the order of MIX.
 const KITS = {
   'TR-808': [`${R8}Bassdrum-05`, `${R8}Snaredrum`, `${R8}Clap`, `${R8}Hat Closed`, `${R8}Hat Open`, `${R8}Cabasa`, `${R8}Tom L`, `${R8}Tom H`, `${R8}Claves`],
-  'TR-909': [`${R9}Bassdrum-04`, `${R9}naredrum`, `${R9}Clap`, `${R9}Hat Closed`, `${R9}Hat Open`, `${R8}Cabasa`, `${R9}Tom L`, `${R9}Tom H`, `${R9}Rimhot`],
+  'TR-909': [`${R9}Bassdrum-02`, `${R9}naredrum`, `${R9}Clap`, `${R9}Hat Closed`, `${R9}Hat Open`, `${R8}Cabasa`, `${R9}Tom L`, `${R9}Tom H`, `${R9}Rimhot`],
   LinnDrum: [`${L}Bassdrums/Bassdrum`, `${L}Snaredrums/Snarderum-03`, `${L}Percussion/Clap`, `${L}Cymbals/Hat Closed-03`, `${L}Cymbals/Hat Open`, shaker, `${L}Percussion/Tom L-01`, `${L}Percussion/Tom H-01`, `${L}Snaredrums/Sidestick-01`],
   DMX: [`${O}Bassdrum-01`, `${O}Snaredrum-02`, `${O}Clap`, `${O}Hat Closed`, `${O}Hat Open`, `${O}Cabasa`, `${O}Tom L`, `${O}Tom H`, `${O}Rim Shot`],
-  'SP-12': [`${S}BASSDRUM/Bassdrum-01`, `${S}SNARES/Snaredrum-04`, `${S}Percussion/Clap`, `${S}Cymbals/Hat Closed-01`, `${S}Cymbals/Hhopen1`, shaker, `${S}Toms/Tom L-02`, `${S}Toms/Tom H-02`, `${S}SNARES/Rim Shot-01`],
+  'SP-12': [`${S}BASSDRUM/Bassdrum-08`, `${S}SNARES/Snaredrum-04`, `${S}Percussion/Clap`, `${S}Cymbals/Hat Closed-01`, `${S}Cymbals/Hhopen1`, shaker, `${S}Toms/Tom L-02`, `${S}Toms/Tom H-02`, `${S}SNARES/Rim Shot-01`],
   'MPC-60': [`${M}Bassdrum`, `${M}Snare 2`, `${M}Clap`, `${M}Closed Hat`, `${M}Open Hat`, shaker, `${M}Tom L`, `${M}Tom H`, `${M}Rim Gated`],
 };
 // what is left to even out once they play a beat in the band (npm run mix with KIT=), in dB: a whole kit, or one of its drums
 const EVEN = { 'TR-909': { all: -0.7 }, LinnDrum: { all: 1 }, DMX: { all: 0.7 }, 'SP-12': { all: -1.2, hat: -1.5 }, 'MPC-60': { all: 0.7 } };
+
+// What a sample needs before it sits in the mix. Alex, 2026-12-27: the 909's kick was "big" and "woofy", the SP-12's first pick "too aggressive".
+// The kicks he likes (LinnDrum, DMX, MPC-60) are gone in 50 ms, with little at 130 to 300 Hz and a click on top.
+// fade: seconds it falls away over, from `hold` on. eq: [kind, Hz, dB].
+const SHAPE = { 'TR-909': { kick: { hold: 0.038, fade: 0.022, eq: [['peak', 200, -12], ['peak', 62, 8], ['shelf', 3000, 12]] } } };
 
 /** A 16-bit WAV: its samples (channels interleaved) and shape. */
 function read(file) {
@@ -52,6 +57,20 @@ function trim({ channels, rate, data, ...rest }) {
   const peak = data.reduce((m, x) => Math.max(m, Math.abs(x)), 0), first = Math.floor(data.findIndex(x => Math.abs(x) > peak * 0.02) / channels);
   return { channels, rate, ...rest, data: data.slice(Math.max(0, first - Math.round(rate * 0.001)) * channels) };
 }
+function shape(wav, { hold, fade, eq }) {
+  const { channels: ch, rate, data } = wav, x = Float64Array.from(data, (v, i) => v * Math.exp(-Math.max(0, Math.floor(i / ch) / rate - hold) / fade));
+  for (const [kind, hz, dB] of eq) {               // the Audio EQ Cookbook's peak (an octave and a half wide) and high shelf
+    const A = 10 ** (dB / 40), w = (2 * Math.PI * hz) / rate, cos = Math.cos(w), al = Math.sin(w) / (kind === 'peak' ? 2 : Math.SQRT2), r = 2 * Math.sqrt(A) * al;
+    const [b0, b1, b2, a0, a1, a2] = kind === 'peak' ? [1 + al * A, -2 * cos, 1 - al * A, 1 + al / A, -2 * cos, 1 - al / A]
+      : [A * (A + 1 + (A - 1) * cos + r), -2 * A * (A - 1 + (A + 1) * cos), A * (A + 1 + (A - 1) * cos - r), A + 1 - (A - 1) * cos + r, 2 * (A - 1 - (A + 1) * cos), A + 1 - (A - 1) * cos - r];
+    for (let c = 0; c < ch; c++) {
+      let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+      for (let i = c; i < x.length; i += ch) { const y = (b0 * x[i] + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2) / a0; x2 = x1; x1 = x[i]; y2 = y1; y1 = y; x[i] = y; }
+    }
+  }
+  const peak = x.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
+  return { ...wav, data: Int16Array.from(x, v => Math.round((v / peak) * 32000)) };
+}
 // K-weighting (ITU-R BS.1770), its two filters worked out for 44.1 kHz
 const HEAD = [1.5308412300, -2.6509799952, 1.1690790799, -1.6636551133, 0.7125954280], LOW = [1, -2, 1, -1.9891696736, 0.9891990357];
 /** How loud it is at its loudest moment, in dB, and its peak. */
@@ -79,7 +98,8 @@ console.log(['', ...DRUMS].map(x => x.padEnd(9)).join(''), ' gain/peak, dB');
 for (const [name, picks] of Object.entries(KITS)) {
   const drums = {}, row = [];
   picks.forEach((pick, i) => {
-    const wav = trim(read(path.join(FROM, `${pick}.wav`))), { loud, peak } = measure(wav), drum = DRUMS[i], b = write(wav);
+    const drum = DRUMS[i], how = SHAPE[name]?.[drum], raw = trim(read(path.join(FROM, `${pick}.wav`))), wav = how ? shape(raw, how) : raw;
+    const { loud, peak } = measure(wav), b = write(wav);
     const up = MIX[drum] - loud + (EVEN[name]?.all ?? 0) + (EVEN[name]?.[drum] ?? 0);
     sounds.push(b);
     drums[drum] = { at, size: b.length, gain: +(10 ** (up / 20)).toFixed(3) };
