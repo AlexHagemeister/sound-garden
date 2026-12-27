@@ -267,36 +267,11 @@ const fx = (() => {
     stamp('glow', hx, hy, 24 * big, fade * .8);
     stamp('head', hx, hy, 8 * big, fade);
   }
-  // a leaf or petal from (x, y), at angle b, l long and w wide
-  const blade = (x, y, b, l, w, r0 = 0) => {
-    const c = Math.cos(b), s = Math.sin(b), mx = x + c * l * .6, my = y + s * l * .6;
-    g.beginPath(); g.moveTo(x + c * r0, y + s * r0); g.quadraticCurveTo(mx - s * w, my + c * w, x + c * l, y + s * l); g.quadraticCurveTo(mx + s * w, my - c * w, x + c * r0, y + s * r0); g.fill();
-  };
-  // what a held finger grows, as on the big screen: a vine with an open flower, a lily's lantern, or a fern with a glowing tip
-  function growing(h, now) {
-    const age = (now - h.t0) / 1000, gone = h.end ? (now - h.end) / 1100 : 0, a = Math.max(0, 1 - gone), up = Math.min(1, age / .28), k = 1 - (1 - up) ** 3;
-    const sway = CALM ? 0 : Math.sin(age * 1.7) * 10, bx = h.x0 + (h.x - h.x0) * .25, by = H + 8, cx = bx + (h.x - bx) * .15 + sway, cy = h.y + (by - h.y) * .45;
-    const at = u => [(1 - u) ** 2 * bx + 2 * u * (1 - u) * cx + u * u * h.x, (1 - u) ** 2 * by + 2 * u * (1 - u) * cy + u * u * h.y];
-    const arp = h.kind === 'arp', pads = h.kind === 'pads', wavy = u => (pads ? Math.sin(u * 13 + age * .8) * 9 * (1 - u) : 0);
-    g.beginPath(); g.moveTo(bx, by);
-    for (let i = 1; i <= 18; i++) { const u = (i / 18) * k, [x, y] = at(u); g.lineTo(x + wavy(u), y); }
-    g.strokeStyle = `rgb(${rgb})`; g.globalAlpha = .2 * a; g.lineWidth = 11; g.stroke();
-    g.strokeStyle = `rgb(${hi})`; g.globalAlpha = .85 * a; g.lineWidth = 2.2; g.stroke();
-    const n = arp ? 26 : pads ? 9 : 4;
-    g.fillStyle = `rgb(${rgb})`; g.globalAlpha = .62 * a;
-    for (let i = 1; i < n && i / n < k; i++) {
-      const u = i / n, [x, y] = at(u), [x2, y2] = at(u + .02), l = (arp ? 37 - u * 25 : pads ? 21 : 38) * Math.min(1, (k - u) * 4);
-      for (const side of arp ? [-1, 1] : [i % 2 ? 1 : -1]) blade(x + wavy(u), y, Math.atan2(y2 - y, x2 - x) + side * (arp || pads ? 1.05 : .5), l, l * (pads ? .42 : .15));
-    }
-  // across changes the flower (a lily opens from oo to ee), up makes it smaller
-    const beat = arp && !CALM ? Math.abs(Math.sin(age * (1.8 + h.u * 4.4))) : .5 + .5 * Math.sin(age * 3);
-    const r = (74 - h.v * 26) * k * (1 + gone * .5), wide = pads ? .8 : .62, petals = arp ? 0 : 5;
-    stamp('glow', h.x, h.y, (arp ? .75 : 1) * r * (1.7 + beat * .25 + (pads ? h.u * .8 : 0)), a * (.55 + .45 * h.u));
-    for (let i = 0; i < petals; i++) {
-      g.globalAlpha = a * (.42 + .3 * h.u);
-      blade(h.x, h.y, pads ? (CALM ? 0 : age * .22) + (i * Math.PI * 2) / petals : -Math.PI / 2 + (i / 2 - 1) * (.22 + h.u * .6 + beat * .05), r * (1 + beat * .08), ((r * 2.6) / petals) * wide, r * .06);
-      g.globalAlpha = a * .75; g.lineWidth = 1.2; g.stroke();
-    }
+  // light held under a finger on an open surface: it breathes, with the arp's run on the arp, and is brighter to the right
+  function held(h, now) {
+    const age = (now - h.t0) / 1000, a = (h.end ? Math.max(0, 1 - (now - h.end) / 500) : 1) * Math.min(1, age / .12);
+    const beat = CALM ? .5 : h.kind === 'arp' ? Math.abs(Math.sin(age * (1.8 + h.u * 4.4))) : .5 + .5 * Math.sin(age * 3);
+    stamp('glow', h.x, h.y, 84 + beat * 12, a * (.6 + .4 * h.u));
     stamp('head', h.x, h.y, 20, a);
   }
   function frame(now) {
@@ -308,7 +283,7 @@ const fx = (() => {
     for (const p of trail) { const k = 1 - (now - p.t) / 700; stamp('glow', p.x, p.y, 10 + 30 * k, .4 * k * k); }
     for (const [id, h] of holds) {
       if (h.end && now - h.end > 1100) { holds.delete(id); continue; }
-      if (h.kind) growing(h, now);
+      if (h.kind) held(h, now);
       else if (h.end) holds.delete(id);
       else stamp('glow', h.x, h.y, 74 + (CALM ? 0 : Math.sin((now - h.t0) / 190) * 7), Math.min(1, (now - h.t0) / 120) * .8);
       const every = h.kind === 'arp' ? 620 - h.u * 320 : 760; // a hold keeps sending seeds up
@@ -335,8 +310,8 @@ const fx = (() => {
   return {
     tint,
     tap(x, y, o = {}) { if (taps.length > 28) taps.shift(); taps.push({ x, y, t0: performance.now(), lean: (x / W - .5) * -1.4, big: 1, flat: .42, dim: 1, ...o }); wake(); },
-    down(id, x, y, kind = '', u = 0, v = 0) { const t = performance.now(); holds.set(id, { x, y, x0: x, u, v, kind, t0: t, fed: t, end: 0 }); wake(); },
-    move(id, x, y, u = 0, v = 0) { const h = holds.get(id); if (!h || h.end) return; if (h.kind) trail.push({ x, y, t: performance.now() }); h.x = x; h.y = y; h.u = u; h.v = v; },
+    down(id, x, y, kind = '', u = 0) { const t = performance.now(); holds.set(id, { x, y, u, kind, t0: t, fed: t, end: 0 }); wake(); },
+    move(id, x, y, u = 0) { const h = holds.get(id); if (!h || h.end) return; if (h.kind) trail.push({ x, y, t: performance.now() }); h.x = x; h.y = y; h.u = u; },
     up(id) { const h = holds.get(id); if (h) h.end = performance.now(); },
     clear() { for (const h of holds.values()) h.end ||= performance.now(); },
   };
@@ -732,61 +707,71 @@ function buildXY(inst) {
   const hint = box.lastChild;
   setStage(box, 0.3);
 
-  let finger = null;  // { id, x, y }
+  // The newest finger sounds. On the lead the earlier ones wait: another finger takes the note along with it, with no new
+  // attack, and lifting it lets the note slide back. The others take one finger; a second leaves only a faint ring.
+  const fingers = new Map();                       // id → { x, y, zone }, oldest first
+  const newest = () => [...fingers.values()].at(-1);
   let lastSend = 0, keep = null, late = null;
   const zones = box.querySelector('.zones');
-  let zone = -1;
-  // Which zone a finger is in. A little past the edge still counts as the one it was in, so a finger resting on a line
+  const lightZones = () => { const on = new Set([...fingers.values()].map(f => f.zone)); [...(zones?.children ?? [])].forEach((z, i) => z.classList.toggle('on', on.has(i))); };
+  // Where a finger is. A little past a zone's edge still counts as the zone it was in, so a finger resting on a line
   // doesn't flutter. The screen is told the middle of the zone: what is lit is what sounds.
-  const settle = y => {
-    if (!zones) return y;
-    const z = y * inst.zones;
-    if (zone < 0 || z < zone - 0.15 || z > zone + 1.15) light(Math.min(inst.zones - 1, Math.floor(z)));
-    return (zone + 0.5) / inst.zones;
-  };
-  const light = z => { zones?.children[zone]?.classList.remove('on'); zone = z; zones?.children[zone]?.classList.add('on'); };
-  const pos = e => {
+  const place = (f, e) => {
     const r = (zones ?? box).getBoundingClientRect();
-    return [Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), Math.min(1, Math.max(0, 1 - (e.clientY - r.top) / r.height))];
+    f.x = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
+    f.y = Math.min(1, Math.max(0, 1 - (e.clientY - r.top) / r.height));
+    if (!zones) return f;
+    const z = f.y * inst.zones;
+    if (f.zone == null || z < f.zone - 0.15 || z > f.zone + 1.15) f.zone = Math.min(inst.zones - 1, Math.floor(z));
+    f.y = (f.zone + 0.5) / inst.zones;
+    return f;
   };
-  const send = (ph, x, y) => {
+  const send = (ph, { x, y }) => {
     clearTimeout(late);
     late = null;
     lastSend = performance.now();
     vnc.send({ k: 'xy', i: inst.id, ph, x: +x.toFixed(3), y: +y.toFixed(3), ...(ph === 's' && inst.sounds && { v: leadSound }) });
   };
   touchable(box, e => {
-    if (finger) return fx.tap(e.clientX, e.clientY, { flat: 1, rise: false, dim: .3 });  // one finger sounds; another leaves only a faint ring
+    if (fingers.size && !zones) return fx.tap(e.clientX, e.clientY, { flat: 1, rise: false, dim: .3 });
     box.setPointerCapture?.(e.pointerId);
-    const [x, up] = pos(e), y = settle(up);
-    finger = { id: e.pointerId, x, y };
-    send('s', x, y);
+    const f = place({}, e);
+    send(fingers.size ? 'm' : 's', f);
+    fingers.set(e.pointerId, f);
+    lightZones();
     vnc.vibrate(15);
     fx.tap(e.clientX, e.clientY, { flat: 1 });
-    fx.down(e.pointerId, e.clientX, e.clientY, inst.id, x, y);
+    fx.down(e.pointerId, e.clientX, e.clientY, inst.id, f.x);
     hint.style.opacity = 0;
     clearInterval(keep);
-    keep = setInterval(() => { if (finger && performance.now() - lastSend > 700) send('m', finger.x, finger.y); }, 250);
+    keep = setInterval(() => { if (fingers.size && performance.now() - lastSend > 700) send('m', newest()); }, 250);
   }, e => {
-    if (!finger || e.pointerId !== finger.id) return;
-    const was = zone, [x, up] = pos(e), wait = 50 - (performance.now() - lastSend);
-    finger.x = x; finger.y = settle(up);
-    if (wait < 0 || zone !== was) send('m', finger.x, finger.y);       // a new note goes at once
-    else late ??= setTimeout(() => { if (finger) send('m', finger.x, finger.y); }, wait);   // and where a finger stops is never lost
-    fx.move(e.pointerId, e.clientX, e.clientY, finger.x, finger.y);
+    const f = fingers.get(e.pointerId);
+    if (!f) return;
+    const was = f.zone;
+    place(f, e);
+    if (f.zone !== was) lightZones();
+    fx.move(e.pointerId, e.clientX, e.clientY, f.x);
+    if (f !== newest()) return;
+    const wait = 50 - (performance.now() - lastSend);
+    if (wait < 0 || f.zone !== was) send('m', f);  // a new note goes at once
+    else late ??= setTimeout(() => { if (fingers.size) send('m', newest()); }, wait);   // and where a finger stops is never lost
   }, e => {
-    if (!finger || e.pointerId !== finger.id) return;
-    send('e', finger.x, finger.y);
-    finger = null;
-    light(-1);
-    clearInterval(keep);
+    const f = fingers.get(e.pointerId);
+    if (!f) return;
+    const sounding = f === newest();
+    fingers.delete(e.pointerId);
+    lightZones();
     fx.up(e.pointerId);
+    if (fingers.size) { if (sounding) send('m', newest()); return; }
+    send('e', f);
+    clearInterval(keep);
     hint.style.opacity = 1;
   });
   lightRoots();
   return () => {
-    if (finger) send('e', finger.x, finger.y);
-    finger = null;
+    if (fingers.size) send('e', newest());
+    fingers.clear();
     clearTimeout(late);
     clearInterval(keep);
     fx.clear();

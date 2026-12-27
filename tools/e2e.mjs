@@ -123,6 +123,16 @@ for (const [i, ph] of phones.entries()) {
   sung.push(await agree(7));
   await ph.mouse.up();
   sung.push(await agree(-1));
+  // legato: a second finger takes the same note along, and lifting it lets the note back
+  const cdp = await ph.context().newCDPSession(ph), at = async k => { const [x, y] = await zone(k); return { x, y, id: k }; };
+  const touch = async (want, type, ...ks) => { await cdp.send('Input.dispatchTouchEvent', { type, touchPoints: await Promise.all(ks.map(at)) }); return (await agree(want))[1]; };
+  const began = () => frame.evaluate(id => window.__sg.band.players.get(id).held?.startStep, ids[0]);
+  const legato = [await touch(1, 'touchStart', 1)], first = await began();
+  legato.push(await touch(6, 'touchStart', 1, 6), await touch(1, 'touchEnd', 6), await touch(8, 'touchStart', 1, 8), await touch(8, 'touchEnd', 1));
+  const same = first === await began();
+  legato.push(await touch(-1, 'touchEnd', 8));
+  console.log('lead, legato:', JSON.stringify(legato), '· one note throughout:', same);
+  if (legato.join() !== '1,6,1,8,8,-1' || !same) errs.push(`two fingers on the lead: ${JSON.stringify(legato)}, one note throughout: ${same}`);
   const homes = await pf.evaluate(() => document.querySelectorAll('.zone.root').length);
   console.log('lead, zone lit and heard:', JSON.stringify(sung), '· root zones:', homes);
   if (sung.join() !== '2,2,7,7,-1,-1' || !homes) errs.push(`the lead: zones ${JSON.stringify(sung)}, ${homes} of them the root`);

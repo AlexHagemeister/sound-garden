@@ -542,11 +542,13 @@ export function createEngine(ac, { bpm = 90 } = {}) {
   }
 
   // The lead: one sustained voice for each player, gliding from note to note. x (`tone`) takes it from soft and plain to bright,
-  // with a vibrato that comes in once a note has been held a little. oscs: [type, times the note, cents, level].
+  // with a vibrato that comes in once a note has been held a little. oscs: [type, times the note, cents, level, side].
   const LEADS = {
     flute: { oscs: [['sine', 1, 0, 0.8], ['triangle', 1, 3, 0.35], ['sine', 2, -2, 0.16], ['sine', 3, 0, 0.05]], breath: 0.16, cut: [900, 5200], q: 0.5, vib: [7, 26], rate: 5, attack: 0.045, glide: 0.03, fade: 0.11, level: 0.112 },
     bow: { oscs: [['sawtooth', 1, -5, 0.5], ['sawtooth', 1, 6, 0.5]], breath: 0.03, cut: [900, 6500], q: 0.6, body: [[480, 5], [1150, 4], [2600, 3]], vib: [9, 30], rate: 5.6, attack: 0.07, glide: 0.045, fade: 0.13, level: 0.115 },
-    synth: { oscs: [['sawtooth', 1, -8, 0.45], ['square', 1, 7, 0.3], ['triangle', 0.5, 0, 0.35]], breath: 0, cut: [600, 7500], q: 2.4, vib: [0, 22], rate: 5.3, attack: 0.012, glide: 0.04, fade: 0.1, level: 0.155 },
+    // a supersaw: seven saws, a little apart in pitch and across the room. x is its filter and nothing else
+    synth: { oscs: [[0, 0, 0.3], [-4, 0.35, 0.21], [4, -0.35, 0.21], [-12, -0.65, 0.19], [12, 0.65, 0.19], [-21, 0.9, 0.16], [21, -0.9, 0.16]].map(([cents, side, level]) => ['sawtooth', 1, cents, level, side]),
+      breath: 0, cut: [260, 11000], q: 3, vib: [5, 5], swell: [1, 1], rate: 5.3, attack: 0.012, glide: 0.04, fade: 0.12, level: 0.142 },
   };
   const lastSung = new Map();
   function sing(midi, t, { sound = 'flute', tone = 0.4, pan = 0, owner = 'house' } = {}) {
@@ -559,11 +561,12 @@ export function createEngine(ac, { bpm = 90 } = {}) {
     [lp, ...body, amp, swell, p, S.sing].reduce((a, b) => a.connect(b));
     const vib = osc('sine', L.rate), vibG = gain(0);
     vib.connect(vibG);
-    const oscs = L.oscs.map(([type, times, cents, level]) => {
+    const oscs = L.oscs.map(([type, times, cents, level, side]) => {
       const o = osc(type, f * times, cents), g = gain(level);
       vibG.connect(o.detune);
-      o.connect(g).connect(lp);
-      return { o, times, g };
+      const wide = side ? panner(side) : null;
+      (wide ? o.connect(g).connect(wide) : o.connect(g)).connect(lp);
+      return { o, times, nodes: wide ? [g, wide] : [g] };
     });
     const extra = [];
     let airy = null;
@@ -575,13 +578,14 @@ export function createEngine(ac, { bpm = 90 } = {}) {
       extra.push(n, airy, g);
       n.start(t);
     }
-    const cut = x => L.cut[0] * (L.cut[1] / L.cut[0]) ** x, shake = x => L.vib[0] + (L.vib[1] - L.vib[0]) * x, loud = x => 0.8 + 0.3 * x;
+    const cut = x => L.cut[0] * (L.cut[1] / L.cut[0]) ** x, shake = x => L.vib[0] + (L.vib[1] - L.vib[0]) * x, [low, high] = L.swell ?? [0.8, 1.1], loud = x => low + (high - low) * x;
     lp.frequency.value = cut(tone); swell.gain.value = loud(tone);
     vibG.gain.setTargetAtTime(shake(tone), t + 0.3, 0.25);
     amp.gain.setValueAtTime(0, t);
     amp.gain.setTargetAtTime(L.level, t, L.attack);
     const sources = [...oscs.map(x => x.o), vib];
-    for (const s of sources) s.start(t);
+    // a stack of saws let go on the same instant starts with a click, all in step: each sets off a few ms apart
+    for (const s of sources) s.start(s !== vib && L.oscs.length > 4 ? t + Math.random() * 0.006 : t);
     let until = Infinity;
     const v = {
       /** Over by `at`, unless it is over sooner already. */
@@ -611,7 +615,7 @@ export function createEngine(ac, { bpm = 90 } = {}) {
     vib.onended = () => {
       live--;
       if (lastSung.get(owner) === v) lastSung.delete(owner);
-      for (const n of [amp, swell, p, lp, vibG, ...body, ...sources, ...oscs.map(x => x.g), ...extra]) { try { n.disconnect(); } catch { /* gone */ } }
+      for (const n of [amp, swell, p, lp, vibG, ...body, ...sources, ...oscs.flatMap(x => x.nodes), ...extra]) { try { n.disconnect(); } catch { /* gone */ } }
     };
     return v;
   }
