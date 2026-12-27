@@ -585,7 +585,7 @@ export function createEngine(ac, { bpm = 90 } = {}) {
   const LEADS = {
     // Bowed crystal: pure tones, a ring that x makes glassier, high partials that twinkle each in its own time, and a ping on every note.
     glass: {
-      vib: [3, 12], rates: [4.3, 4.9], drift: 4, motion: 0, halo: 0.036, attack: 0.07, glide: 0.03, fade: 0.4, level: 0.062,
+      vib: [3, 12], rates: [4.3, 4.9], drift: 4, motion: 0, halo: 0.036, attack: 0.07, glide: 0.009, fade: 0.4, level: 0.062,
       build(v) {
         for (const [times, cents, level, side] of [[1, -3, 0.5, -0.6], [1, 3, 0.5, 0.6], [0.5, 0, 0.16, 0], [2, 2, 0.12, 0]]) v.osc('sine', times, cents, level, side);
         const depth = v.gain(0), track = v.gain(v.f), ring = v.osc('sine', 1, 0, 0.42), mod = v.osc('sine', 3, 1, 0);
@@ -609,7 +609,7 @@ export function createEngine(ac, { bpm = 90 } = {}) {
     // An overdriven string that will not stop: x is how hard the hand shakes it, from not at all. Held, it starts to feed back, an octave and a
     // twelfth up.
     fuzz: {
-      vib: [0, 75], rates: [5], faster: 0.25, drift: 3, motion: 500, halo: 0.012, attack: 0.012, glide: 0.055, fade: 0.14, level: 0.033,
+      vib: [0, 75], rates: [5], faster: 0.25, drift: 3, motion: 500, halo: 0.012, attack: 0.012, glide: 0.02, fade: 0.14, level: 0.033,
       build(v) {
         const push = v.gain(5), sh = v.keep(ac.createWaveShaper()), back = v.gain(0.9), pre = v.gain(1);
         sh.curve = fuzzCurve; sh.oversample = '2x';
@@ -635,7 +635,7 @@ export function createEngine(ac, { bpm = 90 } = {}) {
     },
     // A supersaw: seven saws, apart in pitch and across the room, with an octave under and over them. x is its filter and nothing else.
     synth: {
-      vib: [5, 5], rates: [5.2], drift: 4, motion: 320, halo: 0.024, attack: 0.014, glide: 0.045, fade: 0.18, level: 0.088,
+      vib: [5, 5], rates: [5.2], drift: 4, motion: 320, halo: 0.024, attack: 0.014, glide: 0.014, fade: 0.18, level: 0.088,
       build(v) {
         const sh = v.keep(ac.createWaveShaper()), lps = [v.keep(filter('lowpass', 1000, 2.5)), ...(v.crowd ? [] : [v.keep(filter('lowpass', 1000, 0.5))])], pre = v.gain(1);
         sh.curve = drive;
