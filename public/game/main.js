@@ -50,7 +50,7 @@ garden.seedGarden();
 
 let restoring = false;          // a loop is being given back: nobody tapped it, so nothing grows
 const band = createBand({
-  engine, clock, song,
+  engine, clock, song, rng: params.has('seed') ? seeded(params.get('seed')) : Math.random,
   restBars: transition.bars, riseBars: transition.rise, riseLevel: transition.riseLevel, changes: transition.changes,
   onVisual: ev => { if (!restoring) garden.event(ev); },
   onChord: ch => garden.event({ kind: 'chord', ...ch }),

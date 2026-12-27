@@ -7,7 +7,8 @@
 //   { k: 'n', i: 'bass', p, h: 1, sc }     the same, held: it sounds until 'up'. sc: 1 when its pads are laid out like the bells', not from the chord's root
 //   { k: 'on'|'up', i: 'bass', p }         that finger is still there (every 0.7 s) / has left
 //   { k: 'back', i: 'bass', p, sc }        the newest finger has left, but an earlier one is still on pad p: slide back to it
-//   { k: 'xy', i, ph: 's'|'m'|'e', x, y }  XY surface: start / move / end, x and y in 0..1 (y up = 1). With the lead's 's', v: the id of the sound chosen; f: 1 for the whole scale
+//   { k: 'xy', i, ph: 's'|'m'|'e', x, y }  XY surface: start / move / end, x and y in 0..1 (y up = 1). On the lead, v: the id of the sound chosen; f: 1 for the whole scale.
+//                                          Every message says them, so a note that starts again (a gap in the Wi-Fi, a reloaded screen) or a switch flipped mid-note is right
 //   { k: 'seq', i: 'drums', s, d, on }     drum sequencer: drum d (index into the drums' labels) on/off at step s (0..15)
 //   { k: 'seq', i: 'drums', clear: 1 }     clear my pattern;  { k: 'seq', i: 'drums' } just ask for it
 // piece → phone (vn.toPhone):

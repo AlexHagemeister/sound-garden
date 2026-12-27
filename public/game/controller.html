@@ -61,6 +61,7 @@ body {position:relative;padding:calc(var(--t) + 44px) var(--r) 0 var(--l);text-s
 .modes button.on {color:#fff}
 .modes.alone {margin:0 0 0 -8px}
 .modes.alone button {padding:0 8px}
+#tip .alone + .txt.rest {min-width:0}
 .modes.alone + .txt:not(.rest) {opacity:0}  /* no room for it beside two switches */
 .modes .on::after {left:11%;right:11%;bottom:8px;height:2.5px;border-radius:2px;background:var(--hi);box-shadow:0 0 8px var(--me)}
 
@@ -116,10 +117,15 @@ body {position:relative;padding:calc(var(--t) + 44px) var(--r) 0 var(--l);text-s
 .zone::before,.zone::after {content:'';position:absolute;left:0;right:0}
 .zone::before {top:50%;height:6px;margin-top:-3px;opacity:.6;background:radial-gradient(circle,var(--hi) 0 1.2px,transparent 2px) 0 0/22px 6px;-webkit-mask:linear-gradient(90deg,rgba(0,0,0,.3),#000);mask:linear-gradient(90deg,rgba(0,0,0,.3),#000)}
 .zone::after {top:0;bottom:0;opacity:0;transition:opacity .5s;background:linear-gradient(90deg,rgba(var(--rgb),.22),rgba(var(--rgb),.7) 55%,rgba(var(--hi-rgb),.95))}
-.zone.pass::before {opacity:.13}
-.zone.pass {background:rgba(2,6,20,.3)}  /* with every note there: one that only passes through this chord */
 .zone.root::before {opacity:1;background-image:radial-gradient(circle,#fff 0 1.8px,var(--me) 2.2px,transparent 3px)}
 .zone.root::after {opacity:.4}  /* where the chord is at home */
+.all {--end:20%}  /* room for the names */
+/* with every note there: no stripes, so that what is dark is what only passes through this chord, whatever its name */
+.all .zone {background:none}
+.all .zone.pass {background:rgba(2,6,20,.5)}
+.zone.pass::before {opacity:.13}
+.zone.pass::after {opacity:0}
+.zone.wait::after {opacity:.55}  /* a finger that waits: the newest one sounds */
 .zone.on::after {opacity:1;transition:none}
 .zone b {position:absolute;z-index:6;left:14px;top:50%;transform:translateY(-50%);font-size:13px;line-height:1;font-weight:650;color:#fff;text-shadow:var(--edge)}
 .xy .hint {left:0;right:0;top:50%;margin-top:-70px;text-align:center;transition:opacity .25s;color:#fff;font:400 23px/1.2 var(--serif)}
@@ -150,7 +156,11 @@ body {position:relative;padding:calc(var(--t) + 44px) var(--r) 0 var(--l);text-s
   body {grid-template-columns:74px 118px auto 1fr}
   #tip .txt:not(.rest):not(:only-child), #prog {display:none}
   #tip .txt.rest {font-size:11.5px}
+  #tip:has(.alone) {gap:3px;padding:0 12px 0 0}
+  #tip:has(.alone) .modes button {padding:0 6px;margin-left:0;font-size:13px}
+  .modes.alone {margin-left:2px}
 }
+@media (orientation: landscape) and (max-height: 520px) and (max-width: 620px) {body:has(#tip .alone) #chord span {display:none}}   /* the lead's switches leave no room for the next chord */
 @media (prefers-reduced-motion: reduce) {*, ::before, ::after {animation:none !important;transition:none !important}}
   </style>
 </head>
@@ -356,7 +366,7 @@ function select(id, tell = true) {
 // Each instrument's hint, and one for each of the drums' two surfaces, goes after a few touches of it, until the page is opened afresh.
 const FEW = 4, knownMemo = 'sound-garden-known';
 const known = new Set((() => { try { return sessionStorage.getItem(knownMemo)?.split(','); } catch { return null; } })());
-const surface = () => (current === 'drums' ? `drums ${drumMode}` : current);
+const surface = () => (current === 'drums' ? `drums ${drumMode}` : current === 'lead' && allNotes ? 'lead all' : current);
 let uncount = () => {};
 function learn() {
   uncount();
@@ -388,7 +398,7 @@ function setRest(bars) {
 // The held instruments say how to play in the middle of the sky, so up here only what they grow.
 function tipText(inst, txt) {
   const seq = inst.id === 'drums' && drumMode === 'seq';
-  txt.textContent = restLeft ? `${inst.id === 'drums' || inst.sounds ? '' : 'new song · '}drums back in ${restLeft}` : known.has(surface()) ? '' : seq ? 'tap to sow a loop' : inst.id === 'drums' ? inst.tip : `${inst.mode === 'xy' ? '' : `${inst.tip} · `}grows ${inst.plant}`;
+  txt.textContent = restLeft ? (inst.sounds ? `drums in ${restLeft}` : `${inst.id === 'drums' ? '' : 'new song · '}drums back in ${restLeft}`) : known.has(surface()) ? '' : seq ? 'tap to sow a loop' : inst.id === 'drums' ? inst.tip : `${inst.mode === 'xy' ? '' : `${inst.tip} · `}grows ${inst.plant}`;
   txt.classList.toggle('rest', restLeft > 0);
 }
 // a word in the hint's place, for a moment
@@ -452,10 +462,9 @@ function showTip(inst) {
     const b = modeSwitch([['All notes', true]], null, () => {
       allNotes = !allNotes;
       try { sessionStorage.setItem(allMemo, allNotes ? '1' : ''); } catch { /* fine */ }
-      teardown();
       showTip(inst);
-      teardown = buildXY(inst);
-      if (allNotes) sayBriefly('dim ones pass');
+      lightRoots();
+      resend();
     });
     b.classList.add('alone');
     b.firstChild.classList.toggle('on', allNotes);
@@ -468,6 +477,7 @@ function showTip(inst) {
       try { sessionStorage.setItem(soundMemo, id); } catch { /* fine */ }
       showTip(inst);
       nameEnds();
+      resend();
     }));
   }
   $('#tip').replaceChildren(...parts);
@@ -483,6 +493,10 @@ let allNotes = (() => { try { return sessionStorage.getItem(allMemo) === '1'; } 
 let leadSound = (() => { try { return sessionStorage.getItem(soundMemo); } catch { return null; } })();
 if (!INST.lead.sounds.some(s => s.id === leadSound)) leadSound = INST.lead.sounds[0].id;
 function lightRoots() {
+  if (current === 'lead') {
+    $('.xy')?.classList.toggle('all', allNotes);
+    write($('.xy .hint span'), allNotes ? 'Bright notes fit best' : LABELS.lead.hint);
+  }
   if (current === 'lead') document.querySelectorAll('.zone').forEach((z, i) => {
     const minor = allNotes && !!(minors >> i & 1), major = allNotes && !!(majors >> i & 1);
     z.classList.toggle('root', allNotes ? minor || major : !!(homes >> i & 1));
@@ -731,13 +745,14 @@ function nameEnds() {
   const ends = INST.lead.sounds.find(s => s.id === leadSound).ends;
   if (current === 'lead') document.querySelectorAll('.lbl .end').forEach((e, i) => write(e, ends[i]));
 }
+let resend = () => {};                             // a switch flipped under a held note is heard at once
 function buildXY(inst) {
   const box = document.createElement('div');
   box.className = 'xy';
   const L = LABELS[inst.id], count = inst.zones;
   const label = (html, css) => `<div class="lbl" style="${css}">${html}</div>`;
   box.innerHTML = (inst.zones ? `<div class="zones">${'<div class="zone"><b></b></div>'.repeat(count)}</div>` : motes(inst.id)) + label(arrow('up') + 'higher', 'top:12px;bottom:auto;width:100%')
-    + (L.vowels ? L.vowels.map((v, i) => label(lily(i / 4) + v, `left:${i * 20}%`)).join('') : label(`<span class="end">${L.left}</span>`, inst.sounds && allNotes ? 'left:20%' : 'left:0') + label(`<span class="end">${L.right}</span>` + arrow('right'), 'right:0'))
+    + (L.vowels ? L.vowels.map((v, i) => label(lily(i / 4) + v, `left:${i * 20}%`)).join('') : label(`<span class="end">${L.left}</span>`, 'left:var(--end, 0)') + label(`<span class="end">${L.right}</span>` + arrow('right'), 'right:0'))
     + `<div class="hint"><i></i><span>${L.hint}</span></div>`;
   const hint = box.lastChild;
   setStage(box, 0.3);
@@ -748,7 +763,10 @@ function buildXY(inst) {
   const newest = () => [...fingers.values()].at(-1);
   let lastSend = 0, keep = null, late = null;
   const zones = box.querySelector('.zones');
-  const lightZones = () => { const on = new Set([...fingers.values()].map(f => f.zone)); [...(zones?.children ?? [])].forEach((z, i) => z.classList.toggle('on', on.has(i))); };
+  const lightZones = () => {
+    const down = new Set([...fingers.values()].map(f => f.zone)), on = newest()?.zone;
+    [...(zones?.children ?? [])].forEach((z, i) => { z.classList.toggle('on', i === on); z.classList.toggle('wait', i !== on && down.has(i)); });
+  };
   // Where a finger is. A little past a zone's edge still counts as the zone it was in, so a finger resting on a line
   // doesn't flutter. The screen is told the middle of the zone: what is lit is what sounds.
   const place = (f, e) => {
@@ -765,8 +783,9 @@ function buildXY(inst) {
     clearTimeout(late);
     late = null;
     lastSend = performance.now();
-    vnc.send({ k: 'xy', i: inst.id, ph, x: +x.toFixed(3), y: +y.toFixed(3), ...(ph === 's' && inst.sounds && { v: leadSound, f: allNotes ? 1 : 0 }) });
+    vnc.send({ k: 'xy', i: inst.id, ph, x: +x.toFixed(3), y: +y.toFixed(3), ...(inst.sounds && { v: leadSound, f: allNotes ? 1 : 0 }) });
   };
+  resend = () => { if (fingers.size) send('m', newest()); };
   touchable(box, e => {
     if (fingers.size && !zones) return fx.tap(e.clientX, e.clientY, { flat: 1, rise: false, dim: .3 });
     box.setPointerCapture?.(e.pointerId);
@@ -810,6 +829,7 @@ function buildXY(inst) {
   return () => {
     if (fingers.size) send('e', newest());
     fingers.clear();
+    resend = () => {};
     clearTimeout(late);
     clearInterval(keep);
     fx.clear();

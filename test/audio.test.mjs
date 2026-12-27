@@ -152,6 +152,15 @@ test('the noise between songs is heard climbing before the change, and fades fro
   assert.deepEqual(plan.filter(e => e.at >= 15).map(e => [e.at, e.v]), [[15, top], [15, 0]], 'and from there one fade, to nothing');
 });
 
+test('on Fuzz a run too quick to hear apart still strikes every note', () => {
+  const { ac } = fakeContext(), gains = [], made = ac.createGain;
+  ac.createGain = () => { const g = made(); gains.push(g.gain); return g; };
+  const engine = createEngine(ac), from = gains.length, v = engine.sing(60, 0, { sound: 'fuzz', owner: 'p' }), runs = [0, 1, 2, 3, 4, 5].map(k => 5 + k * 0.013);
+  runs.forEach((at, k) => v.setNote(62 + k, at));
+  const amp = gains.slice(from).find(g => g.plan.length && runs.some(at => g.goal(at - 0.001) === 0));   // the one that is silenced before a note
+  for (const at of runs) assert.ok(amp.goal(at + 0.004) > 0, `silent at ${at}`);
+});
+
 test('whatever a song change does to the band, all of it is put back as it was', () => {
   const kinds = ['Gain', 'BiquadFilter'];
   for (const kind of ['breeze', 'dive', 'lift', 'wash', 'chimes', 'nonsense', 'constructor']) {
@@ -168,5 +177,7 @@ test('whatever a song change does to the band, all of it is put back as it was',
     const moved = params.filter(p => new Set(p.plan.map(e => e.v)).size > 1).length;
     assert.equal(moved > 0, ['dive', 'lift', 'wash'].includes(kind), kind);
     params.forEach((p, i) => { if (p.plan.length) assert.equal(p.goal(24), was[i], `${kind}: ${p.goal(24)}, not ${was[i]}`); });
+    engine.change(kind, 30, 35, 35, 0.25);         // with no rest, the drums are back on the change itself
+    params.forEach((p, i) => { if (p.plan.length) assert.equal(p.goal(44), was[i], `${kind}, no rest: ${p.goal(44)}, not ${was[i]}`); });
   }
 });

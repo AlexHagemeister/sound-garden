@@ -181,6 +181,17 @@ test('a stall that skips a chord change leaves a held bass note in the new chord
   assert.equal(pc(calls.filter(c => c.fn === 'bass.setNote').at(-1).m), chordAt(STEPS_PER_CHORD).root);
 });
 
+test('a stall that skips a chord change leaves a held lead in the new chord', () => {
+  const change = STEPS_PER_CHORD * S;
+  for (let k = 0; k < INST.lead.zones; k++) {
+    const { band, calls, set } = setup();
+    set(change - 0.5); band.tick();
+    band.xy('p1', 'lead', 's', 0.5, zoneY(k));
+    set(change + 0.9); band.tick();
+    assert.equal(sung(calls, change + 1.2), scaleNote(chordAt(STEPS_PER_CHORD), 57, k));
+  }
+});
+
 test('two bass fingers lifted together just before a chord change: the last note still follows the chord', () => {
   const { band, calls, set } = setup();
   const change = STEPS_PER_CHORD * S;
@@ -658,6 +669,20 @@ test('song changes are shuffled: every kind comes round, never the same twice in
   });
 });
 
+test('in songs of one loop, a change leaves the last one its release: the drums have been back a bar before the next build', () => {
+  for (const progression of ['lament', 'sky', 'pendulum']) for (const restBars of [0, 1, 4, 8]) {
+    const song = createConductor(readSong(new URLSearchParams(`clear=1&progressions=${progression}&tempos=120,140`)));
+    const { band, calls, songs, set } = setup({ song, restBars, riseBars: 8, changes: CHANGES });
+    for (let t = 0; t < 200; t += 0.05) { set(t); band.tick(); }
+    const made = calls.filter(c => c.fn === 'change');
+    assert.ok(made.length >= 6);
+    made.forEach((c, i) => {
+      assert.ok(Math.abs(c.peak - songs[i].at) < 1e-6, 'and each still peaks on its song');
+      if (i) assert.ok(c.at >= made[i - 1].drop + 4 * 60 / 140 - 1e-6, `${progression}, ${restBars} bars: ${(c.at - made[i - 1].drop).toFixed(2)} s after the last`);
+    });
+  }
+});
+
 test('the chimes quicken towards the new song, land on its root, and thin out after it, in key all the way', () => {
   const { song, T } = tempoChange();
   const run = changes => { const s = setup({ song, restBars: 4, riseBars: 8, changes }); s.band.seqSet('p1', 0, 0, true); for (let t = 0; t < T + 6 * bar140; t += 0.025) { s.set(t); s.band.tick(); } return s.calls.filter(c => c.fn === 'bell' && c.at > T - 20); };
@@ -754,6 +779,38 @@ test('however a slide falls round a chord change, the lead ends on the zone unde
     }
     assert.equal(sung(calls, T + 0.9), scaleNote(chordAt(C), 57, k), `slid ${before.toFixed(3)} s from the change`);
   }
+});
+
+test('one move just before a chord change, whenever it comes, ends in the new chord', () => {
+  const C = STEPS_PER_CHORD, k = [...Array(INST.lead.zones).keys()].find(k => scaleNote(chordAt(0), 57, k) !== scaleNote(chordAt(C), 57, k));
+  for (let before = 0.4; before > 0; before -= 0.0137) {
+    const { band, calls, set } = setup();
+    set(C * S - 1); band.xy('p1', 'lead', 's', 0.5, zoneY(k + 1));
+    let moved = false;
+    for (let t = C * S - 1; t < C * S + 0.5; t += 0.01) {
+      set(t); band.tick();
+      if (!moved && t >= C * S - before) { moved = true; band.xy('p1', 'lead', 'm', 0.5, zoneY(k)); }
+    }
+    assert.equal(sung(calls, C * S + 0.4), scaleNote(chordAt(C), 57, k), `moved ${before.toFixed(3)} s before`);
+  }
+});
+
+test('a held lead takes another sound or scale at once, and one that starts again mid-hold keeps its own', () => {
+  const { band, calls, set } = setup(), sings = () => calls.filter(c => c.fn === 'sing');
+  const say = (ph, o) => band.xy('p1', 'lead', ph, 0.5, zoneY(4), o);
+  set(1); say('s', { sound: 'fuzz', all: true });
+  set(1.5); say('m', { sound: 'fuzz', all: true });
+  assert.equal(sings().length, 1, 'the same again is the same note');
+  set(5); band.tick();                              // the phone went quiet: let go
+  assert.ok(sings()[0].end > 0);
+  say('m', { sound: 'fuzz', all: true });
+  assert.deepEqual([sings()[1].sound, sings()[1].m], ['fuzz', sings()[0].m]);
+  set(5.5); say('m', { sound: 'glass', all: true });
+  assert.deepEqual([sings()[2].sound, sings()[2].m], ['glass', sings()[1].m]);
+  set(6); say('m', { sound: 'glass', all: false });
+  assert.equal(sings()[3].m, scaleNote(chordAt(band.step), 57, 4));
+  for (const odd of [7, {}, 'kazoo', null]) { set(6.2); say('m', { sound: odd }); set(6.4); say('m', { sound: odd }); }
+  assert.equal(sings().length, 5, 'nonsense is the first sound, once');
 });
 
 test('a lead held still follows its zone into the next chord', () => {

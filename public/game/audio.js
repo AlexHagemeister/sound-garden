@@ -693,8 +693,8 @@ export function createEngine(ac, { bpm = 90 } = {}) {
     for (const [prm, v, wait] of all(tone)) if (wait) prm.setTargetAtTime(v, t + wait, 0.25); else prm.value = v;
     amp.gain.setValueAtTime(0, t);
     // the note before is cut short, and this one is struck, and holds
-    const strike = at => {
-      const stop = Math.max(0, at - 0.022);
+    const strike = (at, last = -Infinity) => {
+      const stop = Math.max(0, at - Math.min(0.022, (at - last) / 2));   // in a quick run the one before still gets half its time
       amp.gain.cancelScheduledValues(stop);
       amp.gain.setTargetAtTime(0, stop, 0.004);
       amp.gain.setTargetAtTime(L.level * 1.7, at, 0.002);
@@ -723,7 +723,7 @@ export function createEngine(ac, { bpm = 90 } = {}) {
           prm.cancelScheduledValues(at);
           prm.setTargetAtTime(to * times, at, glide);
         }
-        if (m !== goal && !carried) { if (L.afresh) { strike(at); settle(at); } pulse?.(at); }
+        if (m !== goal && !carried) { if (L.afresh) { strike(at, moves.at(-2)); settle(at); } pulse?.(at); }
         goal = m;
       },
       setTone(to, at) {
@@ -841,7 +841,7 @@ export function createEngine(ac, { bpm = 90 } = {}) {
       drown.gain.setValueAtTime(0, t);
       drown.gain.linearRampToValueAtTime(0.35, late);
       drown.gain.linearRampToValueAtTime(0.95, peak);
-      drown.gain.linearRampToValueAtTime(0, Math.max(drop, peak + 0.05));
+      drown.gain.linearRampToValueAtTime(0, drop);
       throw_.gain.setValueAtTime(0, late);
       throw_.gain.linearRampToValueAtTime(0.75, peak - gap);
       throw_.gain.setTargetAtTime(0, peak - 0.03, 0.01);
@@ -849,13 +849,14 @@ export function createEngine(ac, { bpm = 90 } = {}) {
         prm.setValueAtTime(near, t);
         prm.linearRampToValueAtTime(near * 0.75, late);
         prm.linearRampToValueAtTime(far, peak);
-        prm.linearRampToValueAtTime(near, Math.max(drop, peak + 0.05));
+        prm.linearRampToValueAtTime(near, drop);
       }
     },
   };
   /** kind: one of CHANGES. Anything else is the noise's, or the band's to play. */
   function change(kind, t, peak, drop = peak, gap = beat / 2) {
     if (!(peak > t)) return;
+    drop = Math.max(drop, peak + 0.05);            // with no rest, they are never gone: it all lands just after the change
     for (const [prm, rest] of [[under.frequency, OPEN], [under.Q, 0.5], [thin.frequency, SHUT], [subOut.gain, 0.4], [drown.gain, 0], [throw_.gain, 0], [front.gain, 1]]) {
       prm.cancelScheduledValues(t);
       prm.setValueAtTime(rest, t);

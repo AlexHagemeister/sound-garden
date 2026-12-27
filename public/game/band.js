@@ -91,6 +91,7 @@ export function createBand({ engine, clock, rng = Math.random, song = createCond
       const bpm = song.loopAt(nextStep).bpm;   // skipped over a tempo change: catch up
       if (bpm !== seg.bpm) changeTempo(nextStep, bpm);   // (the loop below announces a skipped song)
       for (const pl of players.values()) if (pl.bass && pl.bass.step < nextStep) retuneBass(pl, nextStep, audioAt(stepTime(nextStep)));   // and a skipped chord
+      for (const pl of players.values()) retune(pl, nextStep, audioAt(stepTime(nextStep)));
     }
     while (stepTime(nextStep) < now + LOOKAHEAD) {
       const loop = song.loopAt(nextStep);
@@ -241,10 +242,10 @@ export function createBand({ engine, clock, rng = Math.random, song = createCond
     onVisual({ kind: 'note', inst: 'bells', pid: null, pitch: pitch01('bells', m), at: t, x });
   }
 
-  /** Start the change into a new song if step n is riseBars before it. */
+  /** Start the change into a new song if step n is riseBars before it, or, in a song too short for that, a bar after the last one's drums are back. */
   function rise(n, at) {
-    const next = song.loopAt(n + riseBars * STEPS_PER_BAR);
-    if (!next.newSong || next.start !== n + riseBars * STEPS_PER_BAR) return;
+    const loop = song.loopAt(n), next = song.loopAt(loop.start + loop.len), settled = loop.newSong ? loop.start + (restIn(loop) + 1) * STEPS_PER_BAR : 0;
+    if (!next.newSong || n !== Math.max(next.start - riseBars * STEPS_PER_BAR, settled)) return;
     const wash = (restIn(next) || 2) * STEPS_PER_BAR * sixOf(next.bpm);   // with no rest to fill, two bars
     turn = { kind: nextChange(), start: next.start };
     if (at == null) return;
@@ -499,6 +500,7 @@ export function createBand({ engine, clock, rng = Math.random, song = createCond
     if (pl.held && pl.held.inst !== inst) letGo(pl, now);
     pl.inst = inst;
     let h = pl.held;
+    if (h && inst === 'lead' && sound != null && (leadSound(sound) !== h.sound || all !== h.all)) { letGo(pl, now); h = null; }   // another sound or scale: from here on
     if (!h && inst === 'lead') return startLead(pl, now, x, y, { sound, all });
     if (!h) {
       const n = gridStep(now + 0.03, 2);
@@ -526,13 +528,13 @@ export function createBand({ engine, clock, rng = Math.random, song = createCond
   // several zones in one sixteenth. None is lost: those that find it taken fill in after it, on 32nds, and closer still if they
   // fall behind the finger, so a quick slide is a run in time.
   const zoneAt = h => Math.min(INST.lead.zones - 1, Math.floor(h.y * INST.lead.zones));
+  const leadSound = id => (INST.lead.sounds.find(s => s.id === id) ?? INST.lead.sounds[0]).id;
   function startLead(pl, now, x, y, { sound, all }) {
     const n = gridStep(now + 0.03), at = audioAt(stepTime(n));
     // pos: the grid step its newest note is on; a run puts notes between the steps
-    const h = pl.held = { inst: 'lead', x, y, all, startStep: n, pos: n, lastMove: now, voice: null };
+    const h = pl.held = { inst: 'lead', x, y, all, sound: leadSound(sound), startStep: n, pos: n, lastMove: now, voice: null };
     h.zone = zoneAt(h);
-    const { sounds } = INST.lead, { id } = sounds.find(s => s.id === sound) ?? sounds[0];
-    if (at != null) h.voice = engine.sing(leadNote(n, h.zone, all), at, { sound: id, tone: x, pan: pl.pan, owner: pl.id });
+    if (at != null) h.voice = engine.sing(leadNote(n, h.zone, all), at, { sound: h.sound, tone: x, pan: pl.pan, owner: pl.id });
     leadThenChange(h);
     onVisual({ kind: 'hold', ph: 's', inst: 'lead', pid: pl.id, color: pl.color, x, y, at: stepTime(n) });
   }
