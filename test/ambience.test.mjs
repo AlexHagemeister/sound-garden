@@ -23,6 +23,7 @@ test('every note the garden plays fits the chord sounding, in every song', () =>
   for (const seed of [1, 2, 3, 4, 5]) {
     for (const c of play({ seed, chords: 120, query: 'clear=5' })) {
       for (const e of c.notes) {
+        if (e.inst === 'drums') continue;
         for (const m of e.inst === 'choir' ? [e.m, e.under] : [e.m]) assert.ok([...e.chord.scale, ...e.chord.tones].includes(m % 12), `${e.inst} ${m} over ${e.chord.name}`);
         count++;
       }
@@ -56,4 +57,16 @@ test('while people play it leaves the tune to them, and comes back at the start 
     assert.ok(all[c].notes.filter(e => e.inst === 'pluck').length <= (c === 12 ? 3 : 1), 'only the root');
   }
   assert.ok(tune(all[13]).length === 5);
+});
+
+test('a song keeps one groove, which gathers over four chords, and stops the moment someone plays', () => {
+  const drums = c => c.notes.filter(e => e.inst === 'drums').map(e => `${e.drum}${e.s}`).join();
+  const all = play({ query: 'clear=0', chords: 16 });
+  for (let c = 4; c < 16; c++) assert.equal(drums(all[c]), drums(all[c % 4]), `chord ${c}`);
+  assert.ok(drums(all[0]).length < drums(all[1]).length && drums(all[1]).length < drums(all[2]).length);
+  const from = 2 * STEPS_PER_CHORD + 9;
+  const cut = play({ query: 'clear=0', chords: 6, quiet: n => n < from });
+  assert.ok(cut[2].notes.some(e => e.inst === 'drums' && e.s < 9));
+  assert.ok(!cut[2].notes.some(e => ['drums', 'bass', 'arp'].includes(e.inst) && e.s >= 9));
+  for (const c of cut.slice(3)) assert.equal(drums(c), '');
 });

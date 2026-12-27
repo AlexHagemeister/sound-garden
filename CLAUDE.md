@@ -170,7 +170,7 @@ public/game/         the game (from vibenight, visuals rebuilt since)
   song.js            the song cycle: which key, progression and tempo play when, and all its knobs (SONG)
   band.js            timing: the 16th-note grid, snapping taps onto it, the backing bed
   audio.js           every sound, synthesized live with Web Audio (no samples), plus the mix chain
-  ambience.js        what the garden plays by itself: a tune for each song, said, repeated, answered and rested; steps back when people play
+  ambience.js        what the garden plays by itself: a tune for each song, said, repeated, answered and rested, over soft percussion; steps back when people play
   garden.js          what grows, when and for how long; draws no plants, so tests run it in Node
   words.js           the words on the screen: chord, beat, who is playing
   world/             the 3D picture of the garden (three.js, WebGL2), made of shaders and shapes built at load

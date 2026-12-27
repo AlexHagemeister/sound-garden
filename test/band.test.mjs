@@ -595,15 +595,17 @@ test('a long rest never swallows a short song: the loops always get its last two
 });
 
 test("the garden's own tune stays back while a loop rests: it doesn't fill the gap", () => {
-  const tuneInRest = loop => {
+  const inRest = (loop, fn) => {
     const { song, T } = tempoChange();
-    const { band, calls, set } = setup({ song, restBars: 8 });
+    const { band, calls, songs, set } = setup({ song, restBars: 8 });
     if (loop) band.seqSet('p1', 0, 0, true);
     for (let t = 0; t < T + 8 * bar140; t += 0.025) { set(t); band.tick(); }
-    return calls.filter(c => c.fn === 'bell' && c.at >= T - 1e-6).length;
+    return calls.filter(c => c.fn === fn && c.at >= T - 1e-6 && c.at < T + songs[0].rest - 1e-6).length;
   };
-  assert.ok(tuneInRest(false) > 0, 'an empty room has its tune (or this test proves nothing)');
-  assert.equal(tuneInRest(true), 0);
+  assert.ok(inRest(false, 'bell') > 0, 'an empty room has its tune (or this test proves nothing)');
+  assert.equal(inRest(true, 'bell'), 0);
+  assert.equal(inRest(true, 'drum'), 0);
+  assert.equal(inRest(false, 'drum'), 0, 'and its own percussion rests too, with nobody there');
 });
 
 // ---- the noise that rises into a new song and washes out over the rest --------------------

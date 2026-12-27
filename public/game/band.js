@@ -234,9 +234,17 @@ export function createBand({ engine, clock, rng = Math.random, song = createCond
 
   // The garden's own music (ambience.js), so it is lovely with nobody playing.
   function ambient(n, t, at, chord) {
-    for (const { inst, m, under, vel, pan, x } of ambience.notesAt(n, song.loopAt(n), chord, quiet())) {
+    for (const { inst, m, under, vel, pan, x, drum, show, beats } of ambience.notesAt(n, song.loopAt(n), chord, quiet())) {
+      if (inst === 'drums') {
+        if (restAt(n) > 0) continue;               // its drums rest with everyone's
+        if (at != null) engine.drum(drum, at, { vel, pan });
+        if (show) onVisual({ kind: 'drum', inst, drum, pid: null, at: t });
+        continue;
+      }
       if (at != null) {
-        if (inst === 'choir') engine.choirVoice(m, under, at, { vowel: 0.2, level: vel, attack: 0.7, pan }).release(at + sixteenth() * 20, 0.9);
+        if (inst === 'bass') engine.bass(m, at, { vel, owner: 'garden', len: beats * STEPS_PER_BEAT * sixteenth() });
+        else if (inst === 'arp') engine.lead(m, at, { vel, pan, bright: 0.2, len: sixteenth() * 1.4 });
+        else if (inst === 'choir') engine.choirVoice(m, under, at, { vowel: 0.2, level: vel, attack: 0.7, pan }).release(at + sixteenth() * 20, 0.9);
         else (inst === 'bells' ? engine.bell : engine.pluck)(m, at, { vel, pan });
       }
       onVisual({ kind: 'note', inst, pid: null, pitch: pitch01(inst, m), at: t, x });
