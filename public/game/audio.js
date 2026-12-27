@@ -557,11 +557,13 @@ export function createEngine(ac, { bpm = 90 } = {}) {
   // The pad people hold. Under each note three saws, one to each side and one in the middle, that two slow tides pull apart and
   // together, with an octave over them; a warm octave under the lowest; breath; and a halo of pure tones that goes only to the reverb.
   // Two filters in a row, dark at the start and opening like a flower, then drifting. x is how far they open.
-  const FULL_PADS = 6;                             // how many at once get all that: among more nobody hears it, and thirty would choke the machine
-  let pads = 0;
+  // How many held at once get all that, and how many still sounding, the ones let go and dying away included: among more nobody hears
+  // it, and thirty would choke the machine. One person tapping fast has about eleven sounding.
+  const FULL_PADS = 6, FULL_SOUNDING = 14;
+  let padsHeld = 0, padsSounding = 0;
   function richPad(midis, t, { pan = 0, bright = 0.5, attack = 0.4 } = {}) {
-    if (pads >= FULL_PADS) return padVoice(midis, t, { pan, bright });
-    pads++; live++;
+    if (padsHeld >= FULL_PADS || padsSounding >= FULL_SOUNDING) return padVoice(midis, t, { pan, bright });
+    padsHeld++; padsSounding++; live++;
     const nodes = [], moving = [], voices = [];    // voices: [param, which note, times it]
     const keep = n => { nodes.push(n); return n; }, own = v => keep(gain(v));
     const start = o => { keep(o); moving.push(o); o.start(t); return o; };
@@ -572,10 +574,9 @@ export function createEngine(ac, { bpm = 90 } = {}) {
     // left, middle, right; the two sides lean against each other
     const sides = [-0.85, 0, 0.85].map(side => { const g = own(1), q = keep(panner(side)); g.connect(q).connect(lp1); return g; });
     const tides = [[0.13, 5], [0.21, -5]].map(([rate, cents]) => { const d = own(cents); start(osc('sine', rate + Math.random() * 0.06)).connect(d); return d; });
-    const sway = own(0.22), sway2 = own(-0.22);
+    const sway = own(0.22), sway2 = own(-1);
     start(osc('sine', 0.17 + Math.random() * 0.05)).connect(sway).connect(sides[0].gain);
-    sway.connect(sway2);                           // (turned over, and to the size of the other)
-    sway2.gain.value = -1;
+    sway.connect(sway2);                           // (turned over)
     sway2.connect(sides[2].gain);
     const add = (type, i, times, cents, level, to, tide) => {
       const o = osc(type, mtof(midis[i]) * times, cents + (Math.random() - 0.5) * 4), g = own(level);
@@ -620,11 +621,12 @@ export function createEngine(ac, { bpm = 90 } = {}) {
       release(at, tau = 0.95) {
         if (released) return;
         released = true;
+        padsHeld--;
         releaseAt(amp.gain, at, tau);
         releaseAt(halo.gain, at, tau);
         for (const o of moving) o.stop(at + tau * 7);
         moving[0].onended = () => {
-          live--; pads--;
+          live--; padsSounding--;
           for (const x of nodes) { try { x.disconnect(); } catch { /* gone */ } }
         };
       },

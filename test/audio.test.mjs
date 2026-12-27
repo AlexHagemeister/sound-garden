@@ -253,15 +253,28 @@ test('a kick, sampled or not, ducks what hangs in the air, and all of it comes b
   }
 });
 
-test('a held pad follows the chord in every layer, and lets go of everything; a crowd of them is played plainly', () => {
+test('a held pad follows the chord in every layer, and lets go of everything', () => {
   const { ac, oscs } = fakeContext(), engine = createEngine(ac), from = oscs.length;
-  const v = engine.richPad([50, 57, 60, 64], 1), mine = oscs.slice(from), notes = mine.filter(o => o.frequency.value > 20);
-  v.setNotes([52, 59, 62, 66], 3);
+  const was = [50, 57, 60, 64], next = [52, 59, 62, 66];
+  const v = engine.richPad(was, 1), mine = oscs.slice(from), notes = mine.filter(o => o.frequency.value > 20);
+  const parts = notes.map(o => was.flatMap((m, i) => [0.5, 1, 2].map(x => [i, x])).find(([i, x]) => Math.abs(o.frequency.value - mtof(was[i]) * x) < 0.01));
+  v.setNotes(next, 3);
   assert.ok(notes.length > 12);
-  for (const o of notes) assert.ok([52, 59, 62, 66].some(m => [0.5, 1, 2].some(x => Math.abs(o.frequency.goal(4) - mtof(m) * x) < 0.01)), `${o.frequency.goal(4)} Hz`);
+  notes.forEach((o, k) => { const [i, x] = parts[k]; assert.ok(Math.abs(o.frequency.goal(4) - mtof(next[i]) * x) < 0.01, `layer ${k}, ${x} times note ${i}: ${o.frequency.goal(4)} Hz`); });
   v.release(5);
   assert.ok(mine.every(o => o.until > 5 && o.until < 14), 'nothing is left running');
-  const cost = [];
-  for (let i = 0; i < 30; i++) { const was = oscs.length; engine.richPad([50, 57, 60, 64], 1); cost.push(oscs.length - was); }
-  assert.ok(cost.at(-1) < cost[0] / 2);
+});
+
+test('the pad keeps its full sound however fast one person plays it, and only a crowd is played plainly', () => {
+  const { ac, oscs } = fakeContext(), engine = createEngine(ac), notes = [50, 57, 60, 64];
+  const press = t => { ac.currentTime = t; for (const o of oscs) if (o.until <= t && o.onended) { o.onended(); o.onended = null; } const was = oscs.length, v = engine.richPad(notes, t); return { v, cost: oscs.length - was }; };
+  const full = press(0);
+  full.v.release(0.4);
+  let t = 0;
+  for (let i = 0; i < 60; i++) { const { v, cost } = press(t += 0.6); assert.equal(cost, full.cost, `press ${i} sounds like the rest`); v.release(t + 0.5); }
+  t += 20;                                         // the last of those have died away
+  const crowd = Array.from({ length: 30 }, () => press(t += 0.01));
+  assert.ok(crowd[4].cost === full.cost && crowd.at(-1).cost < full.cost / 2, 'thirty do not cost thirty full ones');
+  for (const { v } of crowd) v.release(t);
+  assert.equal(press(t + 20).cost, full.cost, 'and when they have gone it is all back');
 });
