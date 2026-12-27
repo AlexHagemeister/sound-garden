@@ -119,8 +119,12 @@ export function createEngine(ac, { bpm = 90 } = {}) {
   const subComp = ac.createDynamicsCompressor();
   subComp.threshold.value = -14; subComp.knee.value = 6; subComp.ratio.value = 12;
   subComp.attack.value = 0.02; subComp.release.value = 0.15;
-  subDuck.connect(subComp).connect(gain(0.53)).connect(limiter);
+  subDuck.connect(subComp).connect(gain(0.4)).connect(limiter);
   const drive = tanhCurve(1.5);                    // warms the bass's mids
+
+  const bassTone = filter('peaking', 750, 0.8);     // the bass sounds as if through its nose without this scoop
+  bassTone.gain.value = -6;
+  bassTone.connect(dry);
 
   // ---- instrument strips --------------------------------------------------------
   function strip(level, rev, dly, bus = dry) {
@@ -134,7 +138,7 @@ export function createEngine(ac, { bpm = 90 } = {}) {
     bells: strip(0.9, 0.42, 0.3),
     pluck: strip(1.35, 0.28, 0.36),
     arp: strip(1.3, 0.26, 0.4),
-    bass: strip(1.7, 0.03, 0),
+    bass: strip(1.3, 0.03, 0, bassTone),
     bassSub: strip(0.76, 0, 0, subDuck),
     drums: strip(0.85, 0.07, 0.03),
     drumsWet: strip(0.8, 0.26, 0.07),
@@ -276,11 +280,13 @@ export function createEngine(ac, { bpm = 90 } = {}) {
     sub.frequency.setTargetAtTime(fSub, t, 0.006);
     const low = gain(0);
     sub.connect(low).connect(S.bassSub);
-    // the mids: a triangle for body with a little saw for edge, softly driven. The filter only relaxes, with no resonance:
-    // a wide sweep says "bow". The high-pass leaves the low end to the sub
-    const s1 = osc('triangle', f);
+    // the mids: the note and its octave as sines for body, with a little saw for edge, softly driven. The filter only relaxes,
+    // with no resonance: a wide sweep says "bow". The high-pass leaves the low end to the sub
+    const s1 = osc('sine', f);
+    const oct = osc('sine', f * 2);
+    const octG = gain(0.5);
     const s2 = osc('sawtooth', f, 4);
-    const edge = gain(0.4);
+    const edge = gain(0.22);
     const lp = filter('lowpass', 800, 0.5);
     lp.frequency.setValueAtTime(f * 9 + 500, t);
     lp.frequency.setTargetAtTime(f * 6 + 300, t, 0.05);
@@ -288,7 +294,7 @@ export function createEngine(ac, { bpm = 90 } = {}) {
     sh.curve = drive;
     const hp = filter('highpass', 95, 0.6);
     const mid = gain(0);
-    s1.connect(lp); s2.connect(edge).connect(lp);
+    s1.connect(lp); oct.connect(octG).connect(lp); s2.connect(edge).connect(lp);
     lp.connect(sh).connect(hp).connect(mid).connect(S.bass);
     for (const [g, peak, hold, tau] of [[low.gain, 0.62, 0.34, 0.07], [mid.gain, 0.3, 0.15, 0.06]]) {
       g.setValueAtTime(0, t);
@@ -296,7 +302,7 @@ export function createEngine(ac, { bpm = 90 } = {}) {
       g.setTargetAtTime(hold * vel, t + 0.005, tau);
       g.setTargetAtTime(0, t + len, 0.06);
     }
-    run([sub, low, s1, s2, edge, lp, sh, hp, mid], [sub, s1, s2], t, end);
+    run([sub, low, s1, oct, octG, s2, edge, lp, sh, hp, mid], [sub, s1, oct, s2], t, end);
     lastBass.set(owner, { amps: [low, mid], end: t + len + 0.3 });
     // the bed hums the same root, and two sines that close beat against each other: it steps back while the bass plays
     hum.gain.cancelScheduledValues(t);
