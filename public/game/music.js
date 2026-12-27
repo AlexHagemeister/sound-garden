@@ -114,6 +114,29 @@ export function bassNote(chord, i) {
   return notesIn(chord.scale, r, r + 36)[i] ?? r;
 }
 
+// The seven notes of each mode the progressions are in, counted up from home.
+const MODES = { minor: [0, 2, 3, 5, 7, 8, 10], Lydian: [0, 2, 4, 6, 7, 9, 11], Dorian: [0, 2, 3, 5, 7, 9, 10] };
+
+/**
+ * The key's seven notes (pitch classes, from home up) while `chord` sounds. A chord from outside the key, such as the one
+ * that leads home, bends the note it disagrees with: its G for a G♯.
+ */
+export function keyScale(key, mode, chord) {
+  const pcs = MODES[mode].map(s => (key + s) % 12);
+  for (const pc of chord.scale) {
+    if (pcs.includes(pc)) continue;
+    const i = pcs.findIndex(p => [1, 11].includes((p - pc + 12) % 12) && !chord.scale.includes(p));
+    if (i >= 0) pcs[i] = pc;
+  }
+  return pcs;
+}
+
+/** Bass pad i on a seven-note scale: up from `from` (a pitch class), which is pad 0 and sits as low as bassNote's root. */
+export function bassScaleNote(pcs, from, i) {
+  const low = from > 3 ? 24 + from : 36 + from;            // E1..D#2
+  return notesIn(pcs, low, low + 24)[i] ?? low;
+}
+
 /** A close, lush voicing of the chord's colour tones around `center` (MIDI). */
 export function voicing(chord, center, count = 4) {
   const tones = chord.tones.slice(1, 1 + count);          // leave the root to the bass

@@ -157,7 +157,7 @@ export function createEngine(ac, { bpm = 90 } = {}) {
   const noise = () => { const s = ac.createBufferSource(); s.buffer = noiseBuf; return s; };
 
   // ---- voice bookkeeping ------------------------------------------------------
-  // Start every source at t0, stop at t1, and disconnect the voice's nodes when done.
+  // Start every source at t0, stop at t1 (left out: whoever holds it stops it), and disconnect the voice's nodes when done.
   function run(nodes, sources, t0, t1) {
     live++;
     let ended = false;
@@ -169,7 +169,7 @@ export function createEngine(ac, { bpm = 90 } = {}) {
     };
     for (const s of sources) {
       if (s.buffer) s.start(t0, Math.random() * 0.9, Math.max(0.01, t1 - t0));
-      else { s.start(t0); s.stop(t1); }
+      else { s.start(t0); if (t1 != null) s.stop(t1); }
     }
   }
   const full = () => { if (live >= MAX_VOICES) { dropped++; return true; } return false; };
@@ -262,19 +262,19 @@ export function createEngine(ac, { bpm = 90 } = {}) {
   }
 
   // Bass: a clean sine for the weight, and a warm, softly driven tone above it for the note you can hear on any speaker.
-  // One note at a time per owner.
+  // One note at a time per owner. It lasts `len` seconds, or with len null until release(at).
   const lastBass = new Map();
   const hum = gain(1);
   hum.connect(S.bed);
   function bass(midi, t, { vel = 1, len = beat * 0.95, owner = 'house' } = {}) {
-    if (full()) return;
+    if (full()) return null;
     const prev = lastBass.get(owner);
-    if (prev && prev.end > t) for (const a of prev.amps) releaseAt(a.gain, t, 0.008);
+    if (prev && prev.until > t) prev.end(t, 0.008);
     const f = mtof(midi);
-    const end = t + len + 0.5;
+    const subOf = f => (f > 82 ? f / 2 : f);
     // the sub: a very short fall in pitch and a loud first tenth of a second give it punch
     // High notes get theirs an octave down, so every pad has weight under it.
-    const fSub = f > 82 ? f / 2 : f;
+    const fSub = subOf(f);
     const sub = osc('sine', fSub);
     sub.frequency.setValueAtTime(fSub * 2.2, t);
     sub.frequency.setTargetAtTime(fSub, t, 0.006);
@@ -300,14 +300,36 @@ export function createEngine(ac, { bpm = 90 } = {}) {
       g.setValueAtTime(0, t);
       g.linearRampToValueAtTime(peak * vel, t + 0.005);
       g.setTargetAtTime(hold * vel, t + 0.005, tau);
-      g.setTargetAtTime(0, t + len, 0.06);
     }
-    run([sub, low, s1, oct, octG, s2, edge, lp, sh, hp, mid], [sub, s1, oct, s2], t, end);
-    lastBass.set(owner, { amps: [low, mid], end: t + len + 0.3 });
+    const sources = [sub, s1, oct, s2];
+    run([low, octG, edge, lp, sh, hp, mid, ...sources], sources, t);
+    const v = {
+      until: Infinity,                             // when it is over; a held one doesn't know yet
+      end(at, tau) {
+        for (const a of [low, mid]) releaseAt(a.gain, at, tau);
+        for (const s of sources) s.stop(at + tau * 8);
+        v.until = at + tau * 5;
+      },
+    };
+    lastBass.set(owner, v);
     // the bed hums the same root, and two sines that close beat against each other: it steps back while the bass plays
     hum.gain.cancelScheduledValues(t);
     hum.gain.setTargetAtTime(0.12, t, 0.03);
-    hum.gain.setTargetAtTime(1, t + len + 0.2, 0.5);
+    const release = at => {
+      if (v.until < Infinity) return;              // another note has taken its place
+      v.end(at, 0.06);
+      const over = Math.max(...[...lastBass.values()].map(x => x.until));
+      if (over < Infinity) { hum.gain.cancelScheduledValues(over); hum.gain.setTargetAtTime(1, over, 0.5); }
+    };
+    if (len != null) release(t + len);
+    return {
+      release,
+      setNote(m, at) {
+        const to = mtof(m);
+        for (const [o, f] of [[sub, subOf(to)], [s1, to], [oct, to * 2], [s2, to]]) o.frequency.setTargetAtTime(f, at, 0.03);
+        lp.frequency.setTargetAtTime(to * 6 + 300, at, 0.03);
+      },
+    };
   }
 
   // ---- drums -------------------------------------------------------------------------

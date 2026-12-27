@@ -65,6 +65,24 @@ for (const [i, ph] of phones.entries()) {
     await ph.mouse.move(x, y); await ph.mouse.down(); await ph.waitForTimeout(120); await ph.mouse.move(x + 20, y - 40); await ph.mouse.up();
   }
 }
+// hold a bass pad: the note has to last as long as the finger, and go when it does
+{
+  const ph = phones[0], pf = ph.frames().find(f => f.url().includes('controller.html'));
+  await pf.click('.inst[data-id="bass"]');
+  const box = await (await pf.$('.pad[data-idx="4"]')).boundingBox();
+  const held = () => frame.evaluate(id => window.__sg.band.players.get(id).bass?.pad ?? null, ids[0]);
+  await ph.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await ph.mouse.down();
+  await ph.waitForTimeout(3500);                   // longer than the screen waits for a phone that has gone quiet
+  const during = await held(), lit = await pf.evaluate(() => [...document.querySelectorAll('.pad.root')].map(p => p.dataset.idx).join());
+  await ph.mouse.up();
+  await ph.waitForTimeout(300);
+  const then = await held();
+  console.log('bass held for 3.5 s: pad', during, 'and after letting go:', then, '· root pads lit:', lit);
+  if (during !== 4 || then !== null) errs.push(`a held bass note: pad ${during} while held, ${then} after`);
+  if (!lit) errs.push('no bass pad was lit as the root');
+  await pf.click('.inst[data-id="bells"]');
+}
 await screen.waitForTimeout(1500);
 const after = await frame.evaluate(() => ({ players: [...window.__sg.band.players.keys()].length, stats: window.__sg.garden.stats }));
 console.log('after', JSON.stringify(after));
