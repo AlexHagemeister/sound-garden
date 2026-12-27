@@ -92,3 +92,9 @@ test('a lead let go while the sound is held up does not throw', () => {
   const v = engine.sing(60, 0, { owner: 'p' });
   v.setNote(62, 0); v.setTone(1, 0); v.release(0); v.release(0);
 });
+
+test('in a crowd each lead has fewer layers, so thirty of them do not cost thirty full ones', () => {
+  const { ac, oscs } = fakeContext(), engine = createEngine(ac), cost = [];
+  for (let i = 0; i < 30; i++) { const was = oscs.length; engine.sing(60, 1, { owner: i, sound: 'synth' }); cost.push(oscs.length - was); }
+  assert.ok(cost[29] < cost[0] / 2, `${cost[0]} oscillators alone, ${cost[29]} in a crowd`);
+});

@@ -108,12 +108,13 @@ body {position:relative;padding:calc(var(--t) + 44px) var(--r) 0 var(--l);text-s
 .zones {left:0;right:0;top:0;bottom:calc(var(--b) * .6 + 4px);display:flex;flex-direction:column-reverse}
 /* the lead: each note has a band of its own, strung with dew that brightens to the right */
 .zone {flex:1;position:relative;border-top:1px solid rgba(190,212,245,.2)}
+.zones::before {content:'';position:absolute;inset:0;background:linear-gradient(90deg,rgba(3,8,24,.5),rgba(var(--rgb),.1) 45%,rgba(var(--rgb),.38) 80%,rgba(var(--hi-rgb),.5))}  /* the sound opens to the right, and so does the light */
 .zone:nth-child(odd) {background:rgba(150,185,235,.075)}
 .zone::before,.zone::after {content:'';position:absolute;left:0;right:0}
 .zone::before {top:50%;height:6px;margin-top:-3px;opacity:.6;background:radial-gradient(circle,var(--hi) 0 1.2px,transparent 2px) 0 0/22px 6px;-webkit-mask:linear-gradient(90deg,rgba(0,0,0,.3),#000);mask:linear-gradient(90deg,rgba(0,0,0,.3),#000)}
-.zone::after {top:0;bottom:0;opacity:0;transition:opacity .5s;background:linear-gradient(90deg,rgba(var(--rgb),.35),rgba(var(--rgb),.6))}
+.zone::after {top:0;bottom:0;opacity:0;transition:opacity .5s;background:linear-gradient(90deg,rgba(var(--rgb),.22),rgba(var(--rgb),.7) 55%,rgba(var(--hi-rgb),.95))}
 .zone.root::before {opacity:1;background-image:radial-gradient(circle,#fff 0 1.8px,var(--me) 2.2px,transparent 3px)}
-.zone.root::after {opacity:.42}  /* where the chord is at home */
+.zone.root::after {opacity:.4}  /* where the chord is at home */
 .zone.on::after {opacity:1;transition:none}
 .xy .hint {left:0;right:0;top:50%;margin-top:-70px;text-align:center;transition:opacity .25s;color:#fff;font:400 23px/1.2 var(--serif)}
 .xy .hint span {transition:opacity 1.2s}
@@ -271,8 +272,10 @@ const fx = (() => {
   function held(h, now) {
     const age = (now - h.t0) / 1000, a = (h.end ? Math.max(0, 1 - (now - h.end) / 500) : 1) * Math.min(1, age / .12);
     const beat = CALM ? .5 : h.kind === 'arp' ? Math.abs(Math.sin(age * (1.8 + h.u * 4.4))) : .5 + .5 * Math.sin(age * 3);
-    stamp('glow', h.x, h.y, 84 + beat * 12, a * (.6 + .4 * h.u));
-    stamp('head', h.x, h.y, 20, a);
+    const open = h.kind === 'lead' || h.kind === 'pads' ? h.u : .5 + .2 * h.u;   // on these two, right is brighter in sound too
+    stamp('glow', h.x, h.y, 62 + open * 62 + beat * 12, a * (.4 + .6 * open));
+    if (open > .5) stamp('glow', h.x, h.y, 50 + open * 40, a * (open - .5) * 1.4);
+    stamp('head', h.x, h.y, 13 + open * 15, a);
   }
   function frame(now) {
     raf = 0;
@@ -783,6 +786,7 @@ function paint(hex) {
   root.style.setProperty('--me', hex);
   root.style.setProperty('--rgb', c.join());
   root.style.setProperty('--hi', `rgb(${hi})`);
+  root.style.setProperty('--hi-rgb', hi.join());
   root.style.setProperty('--lo', `rgb(${to([8, 22, 52], 0.72)})`);
   fx.tint(c, hi);
 }

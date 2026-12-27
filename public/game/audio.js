@@ -5,6 +5,7 @@
 //                               └─► delay send ─► ping-pong delay ──┤ (and a little into the reverb)
 //   pads, choir, bed ─► pad bus ─► chorus ─► sidechain duck (on kicks) ─► dry
 //   bass: mids ─► dry; sub ─► dips on kicks ─► its own compressor ─► limiter, so it stays clean and pumps nothing
+//   lead ─► ensemble ─► dry, and its own two echoes; its halo goes to the reverb only
 //   mix ─► high-pass ─► air ─► tanh saturation ─► compressor ─► limiter ─► master fade ─► speakers
 //
 // Every play function takes an AudioContext time, so the band can schedule
@@ -112,6 +113,37 @@ export function createEngine(ac, { bpm = 90 } = {}) {
   const duck = gain(1);
   chorusOut.connect(duck).connect(dry);
 
+  // The lead's own space: an ensemble that is always turning, and two echoes a little apart in time, one each side, that hand
+  // the sound across to each other, darker every time.
+  const leadIn = gain(1);
+  leadIn.connect(gain(0.8)).connect(dry);
+  const ensemble = ac.createChannelMerger(2);
+  for (const [side, delay, rate] of [[0, 0.011, 0.31], [1, 0.017, 0.43], [0, 0.023, 0.67], [1, 0.027, 0.53]]) {
+    const d = ac.createDelay(0.1), lfo = osc('sine', rate), depth = gain(0.0022);
+    d.delayTime.value = delay;
+    lfo.connect(depth).connect(d.delayTime);
+    lfo.start();
+    lfos.push(lfo);
+    leadIn.connect(d).connect(ensemble, 0, side);
+  }
+  ensemble.connect(gain(0.36)).connect(dry);
+  const ECHOES = [0.75, 1];                        // in beats
+  const echoIn = gain(0.5), echoHp = filter('highpass', 300, 0.5), echoSides = ac.createChannelMerger(2), echoOut = gain(0.62);
+  echoIn.channelCount = 1; echoIn.channelCountMode = 'explicit';
+  leadIn.connect(echoIn).connect(echoHp);
+  const echoes = ECHOES.map((beats, side) => {
+    const d = ac.createDelay(4), dark = filter('lowpass', 3000, 0.4), back = gain(0.5);
+    d.delayTime.value = beat * beats;
+    d.connect(dark).connect(back);
+    dark.connect(echoSides, 0, side);
+    echoHp.connect(d);
+    return { d, back };
+  });
+  echoes[0].back.connect(echoes[1].d);
+  echoes[1].back.connect(echoes[0].d);
+  echoSides.connect(echoOut).connect(dry);
+  echoOut.connect(gain(0.45)).connect(revIn);
+
   // The bass's sub goes round the saturation and the compressor: through them it would dirty and pump
   // everything else. Its own compressor keeps several basses from piling up, and holds it back the same 6 ms the
   // main one does, so the two halves of the bass stay together. The kick dips it a little.
@@ -129,7 +161,7 @@ export function createEngine(ac, { bpm = 90 } = {}) {
   // ---- instrument strips --------------------------------------------------------
   function strip(level, rev, dly, bus = dry) {
     const g = gain(level);
-    g.connect(bus);
+    if (bus) g.connect(bus);
     if (rev) g.connect(gain(rev)).connect(revIn);
     if (dly) g.connect(gain(dly)).connect(dlyIn);
     return g;
@@ -145,7 +177,8 @@ export function createEngine(ac, { bpm = 90 } = {}) {
     drumsWet: strip(0.8, 0.26, 0.07),
     pads: strip(0.85, 0.5, 0.1, padIn),
     choir: strip(0.8, 0.55, 0.16, padIn),
-    sing: strip(0.8, 0.42, 0.34),
+    sing: strip(0.8, 0.85, 0.12, leadIn),
+    singHalo: strip(1, 1, 0, null),                // only its echo in the room is heard
     bed: strip(0.42, 0.6, 0.05, padIn),
     sweep: strip(1, 0.5, 0),
   };
@@ -541,51 +574,94 @@ export function createEngine(ac, { bpm = 90 } = {}) {
     };
   }
 
-  // The lead: one sustained voice for each player, gliding from note to note. x (`tone`) takes it from soft and plain to bright,
-  // with a vibrato that comes in once a note has been held a little. oscs: [type, times the note, cents, level, side].
+  // The lead: one sustained voice for each player, gliding from note to note. x (`tone`) opens its filter, from dark to bright.
+  // Nothing in it stands still: the layers drift against each other, the filter breathes, and the vibrato comes in once a note
+  // has been held a little. A halo an octave up goes only to the reverb, so it hangs behind the note instead of on it.
+  //   oscs: [type, times the note, cents, level, side]. rates: vibratos, shared out among the oscs, so they are never in step.
+  //   breath: air round the note. swell: loudness from left to right. drift: how far the layers wander, in cents.
+  //   motion: how far the filter breathes, in cents. slope: filters in a row.
   const LEADS = {
-    flute: { oscs: [['sine', 1, 0, 0.8], ['triangle', 1, 3, 0.35], ['sine', 2, -2, 0.16], ['sine', 3, 0, 0.05]], breath: 0.16, cut: [900, 5200], q: 0.5, vib: [7, 26], rate: 5, attack: 0.045, glide: 0.03, fade: 0.11, level: 0.112 },
-    bow: { oscs: [['sawtooth', 1, -5, 0.5], ['sawtooth', 1, 6, 0.5]], breath: 0.03, cut: [900, 6500], q: 0.6, body: [[480, 5], [1150, 4], [2600, 3]], vib: [9, 30], rate: 5.6, attack: 0.07, glide: 0.045, fade: 0.13, level: 0.115 },
-    // a supersaw: seven saws, a little apart in pitch and across the room. x is its filter and nothing else
-    synth: { oscs: [[0, 0, 0.3], [-4, 0.35, 0.21], [4, -0.35, 0.21], [-12, -0.65, 0.19], [12, 0.65, 0.19], [-21, 0.9, 0.16], [21, -0.9, 0.16]].map(([cents, side, level]) => ['sawtooth', 1, cents, level, side]),
-      breath: 0, cut: [260, 11000], q: 3, vib: [5, 5], swell: [1, 1], rate: 5.3, attack: 0.012, glide: 0.04, fade: 0.12, level: 0.142 },
+    // two players a hair apart, and one an octave down for body
+    flute: {
+      oscs: [['sine', 1, -4, 0.55, -0.4], ['triangle', 1, 5, 0.5, 0.4], ['triangle', 0.5, 0, 0.2], ['sine', 2, 3, 0.2, 0.6], ['sine', 2, -5, 0.14, -0.6], ['sawtooth', 1, 2, 0.07]],
+      breath: 0.2, cut: [700, 6000], slope: 1, q: 0.8, body: [[850, 4], [2300, 3]], vib: [9, 22], rates: [4.7, 5.2], tremble: 0.1, swell: [0.8, 1.05],
+      drift: 5, motion: 260, halo: 0.04, attack: 0.05, glide: 0.035, fade: 0.16, level: 0.074,
+    },
+    // a small section: four bows, each with its own hand, over a low one, in a wooden box
+    bow: {
+      oscs: [['sawtooth', 1, -7, 0.3, -0.7], ['sawtooth', 1, 6, 0.3, 0.7], ['sawtooth', 1, -2, 0.3, 0.25], ['sawtooth', 1, 11, 0.2, -0.25], ['sawtooth', 0.5, 3, 0.22], ['sawtooth', 2, -5, 0.05, 0.5]],
+      breath: 0.05, cut: [650, 7500], slope: 1, q: 0.6, body: [[290, 4], [520, 5], [1200, 4], [2700, 5]], vib: [10, 26], rates: [5.1, 5.7, 6.1], tremble: 0.05, swell: [0.8, 1.05],
+      drift: 6, motion: 180, halo: 0.03, attack: 0.09, glide: 0.05, fade: 0.2, level: 0.085,
+    },
+    // a supersaw: seven saws, apart in pitch and across the room, with an octave under and over them. x is its filter and nothing else
+    synth: {
+      oscs: [['sawtooth', 1, 0, 0.28], ...[[-5, 0.35, 0.21], [5, -0.35, 0.21], [-13, -0.65, 0.19], [13, 0.65, 0.19], [-23, 0.95, 0.16], [23, -0.95, 0.16]].map(([cents, side, level]) => ['sawtooth', 1, cents, level, side]),
+        ['square', 0.5, 0, 0.13], ['sawtooth', 2, -9, 0.06, 0.8], ['sawtooth', 2, 9, 0.06, -0.8]],
+      breath: 0, cut: [300, 13000], slope: 2, q: 2.5, drive: true, vib: [5, 5], rates: [5.2], tremble: 0, swell: [1, 1],
+      drift: 4, motion: 320, halo: 0.024, attack: 0.014, glide: 0.045, fade: 0.18, level: 0.088,
+    },
   };
+  const FULL_LEADS = 6;                            // how many can sing at once with every layer
   const lastSung = new Map();
   function sing(midi, t, { sound = 'flute', tone = 0.4, pan = 0, owner = 'house' } = {}) {
     lastSung.get(owner)?.end(t, 0.02);             // one voice each: the last one gives way
-    const L = LEADS[sound];
+    const L = LEADS[sound], f = mtof(midi), nodes = [], moving = [], tuned = [];   // moving: what has to be stopped. tuned: [param, times the note]
+    const crowd = lastSung.size >= FULL_LEADS, layers = crowd ? L.oscs.slice(0, 3) : L.oscs;   // among many nobody hears the finer layers, and thirty of them would choke the machine
+    const keep = n => { nodes.push(n); return n; };
+    const start = (o, at = t) => { keep(o); moving.push(o); o.start(at); return o; };
     live++;
-    const f = mtof(midi);
-    const amp = gain(0), swell = gain(1), p = panner(pan), lp = filter('lowpass', 1000, L.q);
-    const body = (L.body ?? []).map(([hz, db]) => { const b = filter('peaking', hz, 1.6); b.gain.value = db; return b; });
-    [lp, ...body, amp, swell, p, S.sing].reduce((a, b) => a.connect(b));
-    const vib = osc('sine', L.rate), vibG = gain(0);
-    vib.connect(vibG);
-    const oscs = L.oscs.map(([type, times, cents, level, side]) => {
-      const o = osc(type, f * times, cents), g = gain(level);
-      vibG.connect(o.detune);
-      const wide = side ? panner(side) : null;
-      (wide ? o.connect(g).connect(wide) : o.connect(g)).connect(lp);
-      return { o, times, nodes: wide ? [g, wide] : [g] };
+    const pre = keep(gain(1)), amp = keep(gain(0)), trem = keep(gain(1)), swell = keep(gain(1)), p = keep(panner(pan * 0.5));
+    const lps = Array.from({ length: crowd ? 1 : L.slope }, (_, k) => keep(filter('lowpass', 1000, k ? 0.5 : L.q)));
+    const chain = [pre];
+    if (L.drive) { const sh = keep(ac.createWaveShaper()); sh.curve = drive; chain.push(sh); }
+    chain.push(...lps);
+    for (const [hz, db] of L.body ?? []) { const b = keep(filter('peaking', hz, 1.5)); b.gain.value = db; chain.push(b); }
+    [...chain, amp, trem, swell, p, S.sing].reduce((x, y) => x.connect(y));
+    // the hands that shake it, and two slow tides: one pulls the layers apart and together, one breathes with the filter
+    const vibs = L.rates.map(rate => { const o = start(osc('sine', rate + Math.random() * 0.2)), g = keep(gain(0)); o.connect(g); return g; });
+    const tide = start(osc('sine', 0.23 + Math.random() * 0.12)), breathing = start(osc('sine', 0.13 + Math.random() * 0.08));
+    const motion = keep(gain(L.motion));
+    breathing.connect(motion);
+    for (const lp of lps) motion.connect(lp.detune);
+    let shiver = null;
+    if (L.tremble) { shiver = keep(gain(0)); moving[0].connect(shiver).connect(trem.gain); }
+    layers.forEach(([type, times, cents, level, side], k) => {
+      const o = osc(type, f * times, cents), g = keep(gain(level)), wander = keep(gain((cents < 0 ? -1 : 1) * L.drift * (0.6 + 0.4 * (k % 3))));
+      vibs[k % vibs.length].connect(o.detune);
+      tide.connect(wander).connect(o.detune);
+      o.connect(g);
+      (side ? g.connect(keep(panner(side))) : g).connect(pre);
+      tuned.push([o.frequency, times]);
+      start(o, t + Math.random() * 0.006);         // let go on the same instant, a stack of saws is all in step, and clicks
     });
-    const extra = [];
-    let airy = null;
-    if (L.breath) {                                // air across the top of it, tuned round the note
-      airy = filter('bandpass', f * 2, 1.4);
-      const n = noise(), g = gain(L.breath);
+    let air = null;
+    if (L.breath) {                                // air across the top of it, tuned round the note, with a puff as it starts
+      const n = noise(), bp = keep(filter('bandpass', f * 2, 1.2));
+      air = keep(gain(0));
       n.loop = true;
-      n.connect(airy).connect(g).connect(lp);
-      extra.push(n, airy, g);
-      n.start(t);
+      n.connect(bp).connect(air).connect(pre);
+      tuned.push([bp.frequency, 2]);
+      start(n);
+      air.gain.setValueAtTime(L.breath * 3, t);
+      air.gain.setTargetAtTime(L.breath, t + 0.02, 0.07);
     }
-    const cut = x => L.cut[0] * (L.cut[1] / L.cut[0]) ** x, shake = x => L.vib[0] + (L.vib[1] - L.vib[0]) * x, [low, high] = L.swell ?? [0.8, 1.1], loud = x => low + (high - low) * x;
-    lp.frequency.value = cut(tone); swell.gain.value = loud(tone);
-    vibG.gain.setTargetAtTime(shake(tone), t + 0.3, 0.25);
+    const halo = keep(gain(0));
+    for (const [times, cents, side] of crowd ? [] : [[2, 6, -0.8], [2, -6, 0.8], [4, 3, 0]]) {
+      const o = osc('sine', f * times, cents), g = keep(gain(times > 2 ? 0.35 : 1));
+      tide.connect(o.detune);
+      o.connect(g).connect(keep(panner(side))).connect(halo);
+      tuned.push([o.frequency, times]);
+      start(o);
+    }
+    halo.connect(S.singHalo);
+    halo.gain.setValueAtTime(0, t);
+    halo.gain.setTargetAtTime(L.halo, t + 0.1, 0.5);
+
+    const between = ([low, high], x) => low + (high - low) * x, cut = x => L.cut[0] * (L.cut[1] / L.cut[0]) ** x;
+    const shape = x => [...lps.map(lp => [lp.frequency, cut(x), 0]), [swell.gain, between(L.swell, x), 0], ...vibs.map(g => [g.gain, between(L.vib, x), 0.3]), ...(shiver ? [[shiver.gain, L.tremble * (0.4 + 0.6 * x), 0.3]] : [])];   // [param, value, how long into the note it may begin]
+    for (const [prm, v, wait] of shape(tone)) if (wait) prm.setTargetAtTime(v, t + wait, 0.25); else prm.value = v;
     amp.gain.setValueAtTime(0, t);
     amp.gain.setTargetAtTime(L.level, t, L.attack);
-    const sources = [...oscs.map(x => x.o), vib];
-    // a stack of saws let go on the same instant starts with a click, all in step: each sets off a few ms apart
-    for (const s of sources) s.start(s !== vib && L.oscs.length > 4 ? t + Math.random() * 0.006 : t);
     let until = Infinity;
     const v = {
       /** Over by `at`, unless it is over sooner already. */
@@ -593,29 +669,35 @@ export function createEngine(ac, { bpm = 90 } = {}) {
         if (at >= until) return;
         until = at;
         releaseAt(amp.gain, at, tau);
-        for (const s of extra[0] ? [...sources, extra[0]] : sources) s.stop(at + tau * 8);
+        releaseAt(halo.gain, at, tau);
+        for (const s of moving) s.stop(at + tau * 8);
       },
       release(at) { v.end(Math.max(at, 0), L.fade); },
       /** Go to another note at `at`, instead of anything planned from then on. */
       setNote(m, at, glide = L.glide) {
         const to = mtof(m);
-        for (const [prm, hz] of [...oscs.map(x => [x.o.frequency, to * x.times]), ...(airy ? [[airy.frequency, to * 2]] : [])]) {
+        for (const [prm, times] of tuned) {
           prm.cancelScheduledValues(at);
-          prm.setTargetAtTime(hz, at, glide);
+          prm.setTargetAtTime(to * times, at, glide);
         }
+        if (!air) return;
+        air.gain.cancelScheduledValues(at);        // a breath of air on the way
+        air.gain.setTargetAtTime(L.breath * 2, at, 0.012);
+        air.gain.setTargetAtTime(L.breath, at + 0.05, 0.08);
       },
       setTone(x, at) {
-        for (const [prm, to, from] of [[lp.frequency, cut(x), at], [swell.gain, loud(x), at], [vibG.gain, shake(x), Math.max(at, t + 0.3)]]) {
+        for (const [prm, to, wait] of shape(x)) {
+          const from = Math.max(at, t + wait);
           prm.cancelScheduledValues(from);
           prm.setTargetAtTime(to, from, 0.09);
         }
       },
     };
     lastSung.set(owner, v);
-    vib.onended = () => {
+    moving[0].onended = () => {
       live--;
       if (lastSung.get(owner) === v) lastSung.delete(owner);
-      for (const n of [amp, swell, p, lp, vibG, ...body, ...sources, ...oscs.flatMap(x => x.nodes), ...extra]) { try { n.disconnect(); } catch { /* gone */ } }
+      for (const n of nodes) { try { n.disconnect(); } catch { /* gone */ } }
     };
     return v;
   }
@@ -688,9 +770,9 @@ export function createEngine(ac, { bpm = 90 } = {}) {
   /** A new tempo from AudioContext time `at`: the delay keeps its dotted eighth, bass notes their length. */
   function setTempo(bpm, at) {
     beat = 60 / bpm;
-    for (const d of [dL, dR]) {
+    for (const [d, beats] of [[dL, 0.75], [dR, 0.75], ...echoes.map((e, i) => [e.d, ECHOES[i]])]) {
       d.delayTime.cancelScheduledValues(at);
-      d.delayTime.setTargetAtTime(beat * 0.75, at, 0.04);
+      d.delayTime.setTargetAtTime(beat * beats, at, 0.04);
     }
   }
 

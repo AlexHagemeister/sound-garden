@@ -52,7 +52,7 @@ async function render({ seconds, bpm, crowd, key, tune, progression, part, out, 
   const ac = new OfflineAudioContext(2, seconds * rate, rate);
   const engine = createEngine(ac, { bpm });
   const without = part.startsWith('-'), named = part.replace('-', '');
-  for (const [name, s] of Object.entries(engine.strips)) if (part !== 'mix' && (name === 'sing' ? 'lead' : name).startsWith(named) === without) s.gain.value = 0;
+  for (const [name, s] of Object.entries(engine.strips)) if (part !== 'mix' && name.replace(/^sing/, 'lead').startsWith(named) === without) s.gain.value = 0;
   let now = 0;
   const band = createBand({
     engine, clock: { now: () => now, toAudio: t => Math.max(ac.currentTime, t) }, rng: seeded(9),

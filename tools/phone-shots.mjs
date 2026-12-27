@@ -78,6 +78,8 @@ const slide = [[0.55, 0.55]];
 await shot('lead', 'p', 'cyan', 'lead', null, { beat: { homes: 132 } });
 await shot('lead-touch', 'safari', 'pink', 'lead', slide, { drag: true, beat: { homes: 132 } });
 await shot('lead-two', 'p', 'violet', 'lead', [[0.3, 0.75], [0.7, 0.5]], { mode: 'Synth', beat: { homes: 132 } });
+await shot('lead-left', 'p', 'cyan', 'lead', [[0.1, 0.5]], { beat: { homes: 132 } });
+await shot('lead-right', 'p', 'cyan', 'lead', [[0.9, 0.5]], { beat: { homes: 132 } });
 await shot('lead-tiny', 'tiny', 'lime', 'lead', slide, { mode: 'Synth', beat: { homes: 66, rest: 3 } });
 await shot('lead-land', 'landsmall', 'orange', 'lead', slide, { mode: 'Bow', beat: { homes: 132 } });
 await shot('tiny-bells', 'tiny', 'red', 'bells');

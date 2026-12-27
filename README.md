@@ -169,7 +169,8 @@ Changes from the original:
   The mix also has a little more treble and less low end in the reverb.
 - The garden's own music. The original picked each note by chance. Now (`game/ambience.js`) each song has a short tune: said, repeated over
   the next chord, answered by another voice, then a rest, over a soft hand percussion that is one pattern a song. While people play it leaves the tune to them.
-  A new instrument, the lead: one sustained note at a time on ten zones, laid out like the bells, with three sounds to choose from.
+  A new instrument, the lead: one sustained note at a time on ten zones, laid out like the bells, with three sounds to choose from,
+  each several layers deep, with echoes and an ensemble of its own.
   Bells, pluck and arp are quieter with more reverb and echo, and so is the noise between songs.
 - Wind and note light. Every half minute or so a slow swell of air crosses the meadow, leaning grass and plants
   a little and carrying pollen (`?wind=<0 to 2>`, read in `game/main.js`), and a note's colour lights the ground and
