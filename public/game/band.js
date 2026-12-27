@@ -7,7 +7,7 @@
 import { INST, padCount } from './shared.js';
 import {
   STEPS_PER_BEAT, STEPS_PER_BAR, STEPS_PER_CHORD,
-  scaleNote, bassNote, voicing, chordNotes,
+  scaleNote, bassNote, voicing, chordNotes, notesIn,
 } from './music.js';
 import { createConductor, FIXED } from './song.js';
 import { createAmbience } from './ambience.js';
@@ -29,10 +29,10 @@ const RANGES = {                // MIDI range per instrument, for pitch → plan
 // default is one song forever, the original fixed groove.
 // restBars: drum loops rest for this many bars at the start of each new song (live taps still play).
 // riseBars: a noise swells over each song's last bars, peaks on the next one's first beat and is gone
-// by the time the drum loops are back. riseLevel: how loud.
+// by the time the drum loops are back. riseLevel: how loud. changes: what else happens there (song.js), shuffled.
 // onSong({ at, step, bpm, key, progression, index, rest }): a new song starts at song time `at`, grid step
 // `step`; `rest` is how long the drum loops rest from there, in seconds.
-export function createBand({ engine, clock, rng = Math.random, song = createConductor(FIXED), restBars = 0, riseBars = 0, riseLevel = 1, onVisual = () => {}, onBeat = () => {}, onChord = () => {}, onSong = () => {} }) {
+export function createBand({ engine, clock, rng = Math.random, song = createConductor(FIXED), restBars = 0, riseBars = 0, riseLevel = 1, changes = ['breeze'], onVisual = () => {}, onBeat = () => {}, onChord = () => {}, onSong = () => {} }) {
   const players = new Map();      // id → { id, color, pan, inst, held, lastNote: Map(pad → step) }
   // The grid's tempo can change where a loop starts. Each stretch of one tempo is a
   // segment: from grid step `step`, at song time `t0`, one sixteenth every `six` seconds.
@@ -157,7 +157,7 @@ export function createBand({ engine, clock, rng = Math.random, song = createCond
     if (n % STEPS_PER_BEAT === 0) {
       onBeat({ at: t, beat: (n / STEPS_PER_BEAT) % 4, bar: Math.floor(n / STEPS_PER_BAR), chord: chord.name, next: song.nextChordAt(n).name, progression: song.title(song.loopAt(n)), bpm: segFor(n).bpm, rest: restAt(n), roots: bassRoots(n), homes: padsOn([chord.root], INST.lead.zones, i => leadNote(n, i)), ...allNotes(n) });
     }
-    if (riseBars && at != null) rise(n, at);
+    if (riseBars) { rise(n, at); chimes(n, t, at); }
     // a bass note still held shows it, once a beat
     if (n % STEPS_PER_BEAT === 0) {
       for (const pl of players.values()) {
@@ -206,12 +206,37 @@ export function createBand({ engine, clock, rng = Math.random, song = createCond
     ambient(n, t, at, chord);
   }
 
-  /** Start the noise if step n is riseBars before a new song. */
+  // How loud the noise is under each: they have more to say than it does.
+  const NOISE = { breeze: 1, dive: 0.25, lift: 0.85, wash: 0.4, chimes: 0.45 };
+  let bag = [], turn = null;                       // the ones still to come before each has been round; and { kind, start } of the one under way
+  function nextChange() {
+    if (!bag.length) {
+      bag = [...changes];
+      for (let i = bag.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [bag[i], bag[j]] = [bag[j], bag[i]]; }
+      if (bag.length > 1 && bag.at(-1) === turn?.kind) bag.unshift(bag.pop());   // taken from the end: not the same twice in a row
+    }
+    return bag.pop() ?? 'breeze';
+  }
+  /** A run of bells over the last bar, up the scale of the chord that leads home, and the new song's root where it lands. */
+  function chimes(n, t, at) {
+    if (turn?.kind !== 'chimes') return;
+    const k = n - turn.start + STEPS_PER_BAR, chord = song.chordAt(n);
+    if (k < 0 || k > STEPS_PER_BAR) return;
+    const top = k === STEPS_PER_BAR, m = top ? notesIn([chord.root], 79, 90)[0] : scaleNote(chord, 55, k), x = 0.15 + 0.7 * k / STEPS_PER_BAR;
+    if (at != null) engine.bell(m, at, { vel: top ? 0.75 : 0.22 + 0.028 * k, pan: (x - 0.5) * 1.4 });
+    onVisual({ kind: 'note', inst: 'bells', pid: null, pitch: pitch01('bells', m), at: t, x });
+  }
+
+  /** Start the change into a new song if step n is riseBars before it. */
   function rise(n, at) {
     const next = song.loopAt(n + riseBars * STEPS_PER_BAR);
     if (!next.newSong || next.start !== n + riseBars * STEPS_PER_BAR) return;
     const wash = (restIn(next) || 2) * STEPS_PER_BAR * sixOf(next.bpm);   // with no rest to fill, two bars
-    engine.sweep(at, audioAt(stepTime(next.start)), wash, { level: riseLevel });
+    turn = { kind: nextChange(), start: next.start };
+    if (at == null) return;
+    const peak = audioAt(stepTime(next.start));
+    engine.sweep(at, peak, wash, { level: riseLevel * (NOISE[turn.kind] ?? 1) });
+    engine.change?.(turn.kind, at, peak, wash);
   }
 
   function changeChord(n, t, at, chord) {

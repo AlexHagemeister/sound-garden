@@ -197,7 +197,8 @@ Changes from the original:
   drums return. The phone's sequencer (`game/controller.html`) dims and counts down.
   A soft noise rises over the old song's last 2 bars, peaks on the new song's first
   beat and washes out during the rest (`sweep()` in `game/audio.js`, timed by
-  `game/band.js`; `?rise=<bars>`, `?riseLevel=<0 to 2>`).
+  `game/band.js`; `?rise=<bars>`, `?riseLevel=<0 to 2>`). With it, one of five changes comes over the whole band, shuffled (`CHANGES` in `game/song.js`,
+  `change()` in `game/audio.js`): only the noise, a dive under water, the low end lifting away, a wash of reverb and echo, or a run of bells.
   The `?demo` drummer now plays a painted loop instead of taps, so it rests too.
 - The 3D garden. `game/garden.js` no longer draws plants: it keeps what grows, when and for how
   long, and the words on top. The new `game/world/` draws it all as a 3D meadow with three.js (vendored in

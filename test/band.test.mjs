@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createBand } from '../public/game/band.js';
 import { INST } from '../public/game/shared.js';
-import { FIXED, createConductor, readSong } from '../public/game/song.js';
+import { FIXED, CHANGES, createConductor, readSong } from '../public/game/song.js';
 import { STEPS_PER_CHORD, STEPS_PER_BEAT, CHORDS, chordAt, scaleNote, PROGRESSIONS } from '../public/game/music.js';
 
 const S = 60 / FIXED.cycles.tempo.start / STEPS_PER_BEAT;   // one sixteenth at the fixed groove's tempo, seconds
@@ -34,11 +34,12 @@ function fakeEngine() {
     calls.push(c);
     return { release: t => { c.end = t; }, setNote: (m, at, carried) => calls.push({ fn: 'sing.setNote', m, at, carried }), setTone: x => { c.tone = x; } };
   };
+  engine.change = (kind, at, peak) => calls.push({ fn: 'change', m: kind, at, peak });
   engine.sweep = (at, peak, wash, o) => calls.push({ fn: 'sweep', at, peak, wash, level: o.level });
   return { engine, calls };
 }
 
-function setup({ start = 0, song, restBars, riseBars, riseLevel } = {}) {
+function setup({ start = 0, song, restBars, riseBars, riseLevel, changes } = {}) {
   let now = start;
   const clock = { now: () => now, toAudio: t => t };
   const { engine, calls } = fakeEngine();
@@ -47,7 +48,7 @@ function setup({ start = 0, song, restBars, riseBars, riseLevel } = {}) {
   let seed = 42;
   const rng = () => ((seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31);
   const songs = [], seen = [];
-  const band = createBand({ onVisual: v => seen.push(v), engine, clock, rng, song, restBars, riseBars, riseLevel, onBeat: b => beats.push(b), onSong: x => songs.push(x) });
+  const band = createBand({ onVisual: v => seen.push(v), engine, clock, rng, song, restBars, riseBars, riseLevel, changes, onBeat: b => beats.push(b), onSong: x => songs.push(x) });
   band.start(start);
   band.addPlayer({ id: 'p1', color: '#fff', index: 0 }, 'bells');
   return { band, engine, calls, beats, songs, seen, set: t => { now = t; } };
@@ -638,6 +639,29 @@ test('no noise inside a song, or when it is turned off', () => {
   const off = setup({ song, restBars: 4, riseBars: 0 });
   for (let t = 0; t < T + 2; t += 0.025) { off.set(t); off.band.tick(); }
   assert.equal([...inside.calls, ...off.calls].filter(c => c.fn === 'sweep').length, 0);
+});
+
+test('song changes are shuffled: every kind comes round, never the same twice in a row, each peaking on the new song', () => {
+  const song = createConductor(readSong(new URLSearchParams('clear=1&progressions=lament&tempos=120,140')));
+  const { band, calls, songs, set } = setup({ song, restBars: 4, riseBars: 2, changes: CHANGES });
+  for (let t = 0; t < 600; t += 0.05) { set(t); band.tick(); }
+  const made = calls.filter(c => c.fn === 'change'), kinds = made.map(c => c.m);
+  assert.ok(kinds.length >= 25);
+  for (let i = 0; i + 5 <= kinds.length; i += 5) assert.equal(new Set(kinds.slice(i, i + 5)).size, 5, 'each once before any again');
+  for (let i = 1; i < kinds.length; i++) assert.notEqual(kinds[i], kinds[i - 1]);
+  assert.ok(new Set([0, 5, 10, 15, 20].map(i => kinds.slice(i, i + 5).join())).size > 1, 'in a new order');
+  made.forEach((c, i) => assert.ok(Math.abs(c.peak - songs[i].at) < 1e-6));
+});
+
+test('the chimes climb over the last bar in the scale of its chord and land on the new song\'s root', () => {
+  const { song, T } = tempoChange();
+  const run = changes => { const s = setup({ song, restBars: 4, riseBars: 2, changes }); s.band.seqSet('p1', 0, 0, true); for (let t = 0; t < T + 1; t += 0.025) { s.set(t); s.band.tick(); } return s.calls.filter(c => c.fn === 'bell' && c.at > T - 5); };
+  assert.equal(run(['dive']).length, 0, 'only when it is their turn');
+  const bells = run(['chimes']), last = bells.at(-1);
+  assert.equal(bells.length, 17);
+  assert.ok(Math.abs(last.at - T) < 1e-6 && last.m % 12 === song.chordAt(256).root);
+  bells.slice(0, -1).forEach((b, i) => { assert.ok(song.chordAt(255).scale.includes(b.m % 12)); if (i) assert.ok(b.m > bells[i - 1].m); });
+  assert.ok(Math.abs(bells[0].at - (T - 4 * 60 / 90)) < 1e-6);
 });
 
 // ---- the lead: one note at a time, sung on zones

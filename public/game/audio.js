@@ -57,13 +57,16 @@ export function createEngine(ac, { bpm = 90 } = {}) {
   const mix = gain(1);
   const air = filter('highshelf', 5500);           // a little sparkle on the hats, bells and plucks
   air.gain.value = 3;
-  mix.connect(rumble).connect(air).connect(satIn).connect(shaper).connect(satOut).connect(comp).connect(limiter).connect(master).connect(ac.destination);
+  // the two filters song changes sweep over the music (`change`): wide open the rest of the time. The noise goes in after them
+  const OPEN = 21000, SHUT = 16;
+  const under = filter('lowpass', OPEN, 0.5), thin = filter('highpass', SHUT, 0.5);
+  mix.connect(under).connect(thin).connect(rumble).connect(air).connect(satIn).connect(shaper).connect(satOut).connect(comp).connect(limiter).connect(master).connect(ac.destination);
   const analyser = ac.createAnalyser();
   analyser.fftSize = 2048;
   master.connect(analyser);
 
-  const dry = gain(1);
-  dry.connect(mix);
+  const dry = gain(1), front = gain(1);            // front: how near the band stands; it steps back into the reverb in a wash
+  dry.connect(front).connect(mix);
 
   // reverb: a generated stereo impulse, darkening as it decays
   const revIn = gain(1);
@@ -92,6 +95,11 @@ export function createEngine(ac, { bpm = 90 } = {}) {
   dR.connect(fbTone).connect(fb).connect(dL);
   merge.connect(dlyOut).connect(mix);
   dlyOut.connect(gain(0.3)).connect(revIn);
+
+  // the band thrown into the reverb and the echo, at a song change
+  const drown = gain(0), throw_ = gain(0);
+  dry.connect(drown).connect(revIn);
+  dry.connect(throw_).connect(dlyIn);
 
   // pad bus: stereo chorus, then the sidechain duck that the kick pumps
   const padIn = gain(1);
@@ -151,7 +159,8 @@ export function createEngine(ac, { bpm = 90 } = {}) {
   const subComp = ac.createDynamicsCompressor();
   subComp.threshold.value = -14; subComp.knee.value = 6; subComp.ratio.value = 12;
   subComp.attack.value = 0.02; subComp.release.value = 0.15;
-  subDuck.connect(subComp).connect(gain(0.4)).connect(limiter);
+  const subOut = gain(0.4);
+  subDuck.connect(subComp).connect(subOut).connect(limiter);
   const drive = tanhCurve(1.5);                    // warms the bass's mids
 
   const bassTone = filter('peaking', 750, 0.8);     // the bass sounds as if through its nose without this scoop
@@ -180,7 +189,7 @@ export function createEngine(ac, { bpm = 90 } = {}) {
     sing: strip(0.8, 0.85, 0.12, leadIn),
     singHalo: strip(1, 1, 0, null),                // only its echo in the room is heard
     bed: strip(0.42, 0.6, 0.05, padIn),
-    sweep: strip(1, 0.5, 0),
+    sweep: strip(1, 0.5, 0, rumble),
   };
 
   // shared white noise
@@ -795,6 +804,55 @@ export function createEngine(ac, { bpm = 90 } = {}) {
     run([n, hp, lp, a], [n], t, peak + wash * 1.4);
   }
 
+  // What the whole band does as one song becomes the next, from t to `peak`, the new song's first beat; `after` is how long the
+  // drums rest from there. Each comes back to where it started, so one that is never heard to its end leaves nothing behind.
+  const CHANGES = {
+    // under water, and up again in the new song
+    dive(t, peak, after) {
+      under.frequency.setValueAtTime(OPEN, t);
+      under.frequency.exponentialRampToValueAtTime(240, peak);
+      under.frequency.exponentialRampToValueAtTime(OPEN, peak + after * 0.6);
+      under.Q.setValueAtTime(0.5, t);
+      under.Q.linearRampToValueAtTime(5, peak);
+      under.Q.linearRampToValueAtTime(0.5, peak + after * 0.6);
+    },
+    // the ground falls away, and is back all at once on the first beat
+    lift(t, peak) {
+      thin.frequency.setValueAtTime(SHUT, t);
+      thin.frequency.exponentialRampToValueAtTime(40, t + (peak - t) * 0.1);
+      thin.frequency.exponentialRampToValueAtTime(1100, peak - 0.01);
+      thin.frequency.setTargetAtTime(SHUT, peak - 0.01, 0.004);
+      subOut.gain.setValueAtTime(0.4, t);
+      subOut.gain.linearRampToValueAtTime(0, t + (peak - t) * 0.7);
+      subOut.gain.setTargetAtTime(0.4, peak - 0.01, 0.004);
+    },
+    // the band walks off into the reverb, its last beat caught in the echo, and the new song starts close, in what is left of it
+    wash(t, peak) {
+      const beats = n => peak - n * beat;
+      drown.gain.setValueAtTime(0, t);
+      drown.gain.linearRampToValueAtTime(0.9, peak - 0.03);
+      drown.gain.setTargetAtTime(0, peak - 0.03, 0.01);
+      throw_.gain.setValueAtTime(0, beats(2));
+      throw_.gain.linearRampToValueAtTime(0.8, beats(0.5));
+      throw_.gain.setTargetAtTime(0, peak - 0.03, 0.01);
+      subOut.gain.setValueAtTime(0.4, t);
+      subOut.gain.linearRampToValueAtTime(0.12, peak - 0.03);
+      subOut.gain.setTargetAtTime(0.4, peak - 0.03, 0.008);
+      front.gain.setValueAtTime(1, t);
+      front.gain.linearRampToValueAtTime(0.22, peak - 0.03);
+      front.gain.setTargetAtTime(1, peak - 0.03, 0.008);
+    },
+  };
+  /** kind: one of CHANGES. Anything else is the noise's, or the band's to play. */
+  function change(kind, t, peak, after) {
+    if (!(peak > t)) return;
+    for (const [prm, rest] of [[under.frequency, OPEN], [under.Q, 0.5], [thin.frequency, SHUT], [subOut.gain, 0.4], [drown.gain, 0], [throw_.gain, 0], [front.gain, 1]]) {
+      prm.cancelScheduledValues(t);
+      prm.setValueAtTime(rest, t);
+    }
+    if (Object.hasOwn(CHANGES, kind)) CHANGES[kind](t, peak, after);
+  }
+
   // ---- the end ---------------------------------------------------------------------
   // Dry signal fades fast, the reverb and delay tails ring on, the master follows.
   function fadeOut(t = ac.currentTime) {
@@ -823,7 +881,7 @@ export function createEngine(ac, { bpm = 90 } = {}) {
   }
 
   return {
-    ac, bell, pluck, lead, bass, drum, padVoice, choirVoice, sing, drone, sweep, fadeOut, meter, setTempo,
+    ac, bell, pluck, lead, bass, drum, padVoice, choirVoice, sing, drone, sweep, change, fadeOut, meter, setTempo,
     strips: S, master,
     get beat() { return beat; },
     get live() { return live; },

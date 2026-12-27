@@ -76,7 +76,8 @@ npm run frame-timing # does drawing ever make the music late? run it alone, abou
   beat 1. Live drum taps still play. A soft noise rises over the old song's last 2 bars (above the music, or it is only heard once the music stops, and seems to start late), peaks on the new song's
   first beat and washes out during the rest. A ring fills round the moon, the new meadow sprouts, and phones count down.
   `?breath=<bars>` sets the length (1 to 8, always leaving the loops two bars of the shortest progression), `?rise=<bars>` the noise's rise (0 to 8, 0 is no noise) and `?riseLevel=` its loudness (0 to 2, default 0.3);
-  `?transition=none` turns it all off. The knob is `TRANSITION` in
+  over those bars one of five changes comes over the band, shuffled and never twice in a row (Alex's idea): `breeze` (only the noise), `dive`,
+  `lift`, `wash`, `chimes`; `?change=dive` (or `dive,lift`) picks. `?transition=none` turns it all off. The knob is `TRANSITION` in
   `public/game/song.js`. To hear it soon: `/?demo&clear=1&progressions=lament` changes song every 14 to 24 s.
 - `?dim=<0 to 0.8>` on the screen sets how far the plants are dimmed into the night (default 0.25; 0 is brightest).
 - `?quality=high|low` on the screen picks how much the 3D picture draws. Left out, a machine with no graphics card

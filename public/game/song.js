@@ -33,11 +33,15 @@ export const SONG = {
 //           tempo can settle before the beat comes back (on beat 1 of a bar). A soft noise
 //           swells over the old song's last `rise` bars, peaks on the new song's first beat,
 //           and washes out while the drums rest. `riseLevel` is how loud it is.
-export const TRANSITION = { type: 'breath', bars: 4, rise: 2, riseLevel: 0.3 };
+//   changes: what else happens over those bars. They are shuffled, never the same twice in a row.
+//     breeze: only the noise. dive: the music sinks under water and comes up in the new song. lift: its low end falls away, and
+//     is back on the first beat. wash: the band dissolves into reverb and echo. chimes: a run of bells climbs into the new song.
+export const CHANGES = ['breeze', 'dive', 'lift', 'wash', 'chimes'];
+export const TRANSITION = { type: 'breath', bars: 4, rise: 2, riseLevel: 0.3, changes: CHANGES };
 
 /**
  * TRANSITION with anything the URL sets: ?transition=none|breath, ?breath=<bars> and ?rise=<bars>
- * (1 to 8, the shortest loop; 0 is none), ?riseLevel=<0 to 2>.
+ * (1 to 8, the shortest loop; 0 is none), ?riseLevel=<0 to 2>, ?change=dive (one of CHANGES, or a few: dive,lift).
  */
 export function readTransition(params, base = TRANSITION) {
   const type = ['none', 'breath'].includes(params.get('transition')) ? params.get('transition') : base.type;
@@ -46,8 +50,9 @@ export function readTransition(params, base = TRANSITION) {
     const n = Number(raw);
     return raw?.trim() && n >= 0 && n <= max && (!whole || Number.isInteger(n)) ? n : fallback;
   };
-  if (type === 'none') return { type, bars: 0, rise: 0, riseLevel: 0 };
-  return { type, bars: num('breath', base.bars, 8, true), rise: num('rise', base.rise, 8, true), riseLevel: num('riseLevel', base.riseLevel, 2) };
+  const asked = (params.get('change') ?? '').split(',').filter(c => CHANGES.includes(c));
+  if (type === 'none') return { type, bars: 0, rise: 0, riseLevel: 0, changes: [] };
+  return { type, bars: num('breath', base.bars, 8, true), rise: num('rise', base.rise, 8, true), riseLevel: num('riseLevel', base.riseLevel, 2), changes: asked.length ? asked : base.changes };
 }
 
 /** One song forever: the original fixed groove (D minor, Drift, 90 bpm). */

@@ -151,3 +151,16 @@ test('the noise between songs is heard climbing before the change, and fades fro
   assert.ok(plan.some(e => e.at < 12 && e.v > 0), 'climbing well before it');
   assert.deepEqual(plan.filter(e => e.at >= 15).map(e => [e.at, e.v]), [[15, top], [15, 0]], 'and from there one fade, to nothing');
 });
+
+test('whatever a song change does to the band, all of it is put back as it was', () => {
+  const kinds = ['Gain', 'BiquadFilter'];
+  for (const kind of ['breeze', 'dive', 'lift', 'wash', 'chimes', 'nonsense', 'constructor']) {
+    const { ac } = fakeContext(), params = [];
+    for (const k of kinds) { const made = ac[`create${k}`]; ac[`create${k}`] = () => { const n = made(); for (const p of ['gain', 'frequency', 'Q']) params.push(n[p]); return n; }; }
+    const engine = createEngine(ac), was = params.map(p => p.value);
+    engine.change(kind, 10, 15, 8);
+    const moved = params.filter(p => new Set(p.plan.map(e => e.v)).size > 1).length;
+    assert.equal(moved > 0, ['dive', 'lift', 'wash'].includes(kind), kind);
+    params.forEach((p, i) => { if (p.plan.length) assert.equal(p.goal(24), was[i], `${kind}: ${p.goal(24)}, not ${was[i]}`); });
+  }
+});
