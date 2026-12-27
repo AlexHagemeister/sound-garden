@@ -7,7 +7,7 @@
 //
 // Time here is counted in grid steps (sixteenth notes), which is what the band plays
 // on. Changes land only where a loop of the progression starts over.
-import { PROGRESSIONS, HOME, STEPS_PER_BEAT, STEPS_PER_CHORD, keyScale, spell, transpose } from './music.js';
+import { PROGRESSIONS, HOME, STEPS_PER_BEAT, STEPS_PER_CHORD, spell, transpose } from './music.js';
 
 // A cycle steps through `values`, starting at `start`, `step` places at a time (wrapping
 // round), or picks at random (never the same twice running) with order 'random'. Its
@@ -132,18 +132,9 @@ export function createConductor(settings = FIXED, rng = Math.random) {
     return chordsOf(loop)[Math.floor((Math.max(0, Math.floor(n)) - loop.start) / STEPS_PER_CHORD)];
   }
 
-  /** The key sounding at step n: its home note and its seven notes. A loop's last chord is already in the next one's key. */
-  function scaleAt(n) {
-    const loop = loopAt(n), chord = chordAt(n);
-    const next = loopAt(loop.start + loop.len);
-    const l = next.key !== loop.key && Math.floor(n) >= loop.start + loop.len - STEPS_PER_CHORD ? next : loop;
-    return { home: l.key, pcs: keyScale(l.key, l.mode, chord) };
-  }
-
   return {
     loopAt,
     chordAt,
-    scaleAt,
     /** The chord after the one sounding at step n. */
     nextChordAt: n => chordAt((Math.floor(Math.max(0, n) / STEPS_PER_CHORD) + 1) * STEPS_PER_CHORD),
     /** e.g. "G minor" */

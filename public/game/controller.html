@@ -440,14 +440,14 @@ function showTip(inst) {
       try { sessionStorage.setItem(scaleMemo, on ? 'scale' : 'chord'); } catch { /* fine */ }
       showTip(inst);
       lightRoots();
-      sayBriefly(on ? 'the glow fits the chord' : 'every pad fits');
+      sayBriefly(on ? 'the glow is the root' : 'every pad fits');
     }));
   }
   $('#tip').replaceChildren(...parts);
   learn();
 }
-// The bass's pads follow the chord, so any of them fits; or, for whoever wants to play a tune, they are the key's scale and stay
-// put. There the pads that are the chord's root glow (the screen says which).
+// The bass's pads start from the chord's root; or, for whoever wants to play a tune, they are laid out like the bells', and hardly
+// move when the chord changes. There the pads that are the chord's root glow (the screen says which). Any pad fits either way.
 const scaleMemo = 'sound-garden-bass-scale';
 let bassScale = (() => { try { return sessionStorage.getItem(scaleMemo) === 'scale'; } catch { return false; } })();
 let roots = 0;

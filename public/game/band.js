@@ -7,7 +7,7 @@
 import { INST, padCount } from './shared.js';
 import {
   STEPS_PER_BEAT, STEPS_PER_BAR, STEPS_PER_CHORD,
-  scaleNote, bassNote, bassScaleNote, voicing, chordNotes,
+  scaleNote, bassNote, voicing, chordNotes,
 } from './music.js';
 import { createConductor, FIXED } from './song.js';
 
@@ -318,15 +318,12 @@ export function createBand({ engine, clock, rng = Math.random, song = createCond
   }
 
   /**
-   * The note bass pad `pad` plays at step n. Each player chooses: pads that follow the chord (five notes, all of which fit it),
-   * or with `scale` the key's seven notes, which stay put all song, for playing a tune.
+   * The note bass pad `pad` plays at step n, always one of the five that fit the chord. Each player chooses: counted from the
+   * chord's root, so pad 0 is always home, or with `scale` from the bottom of the bass up, as the bells do: then a pad hardly
+   * moves when the chord changes, which is what a tune needs.
    */
-  function bassPad(n, pad, scale) {
-    if (!scale) return bassNote(song.chordAt(n), pad);
-    const { home, pcs } = song.scaleAt(n);
-    return bassScaleNote(pcs, home, pad);
-  }
-  /** Which pads of the key's scale are the chord's root at step n, as bits: the phone lights them. */
+  const bassPad = (n, pad, scale) => (scale ? scaleNote(song.chordAt(n), 28, pad) : bassNote(song.chordAt(n), pad));
+  /** With `scale`, which pads are the chord's root at step n, as bits: the phone lights them. */
   function bassRoots(n) {
     const { root } = song.chordAt(n);
     let bits = 0;
@@ -382,7 +379,7 @@ export function createBand({ engine, clock, rng = Math.random, song = createCond
 
   /**
    * A grid pad tap: quantised to the next sixteenth. hold (bass): it sounds until bassUp, and bassStill has to say now and
-   * then that the finger is still there. scale (bass): the pads play the key's scale (see bassPad).
+   * then that the finger is still there. scale (bass): see bassPad.
    */
   function tap(id, inst, pad, { hold = false, scale = false } = {}) {
     const pl = players.get(id);

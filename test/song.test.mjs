@@ -35,9 +35,6 @@ test('every chord of every progression, in every key, keeps taps and held notes 
         assert.ok(c.scale.includes(c.root) && c.tones.includes(c.root), `${c.name}: root in its scale and tones`);
         for (const base of [50, 55, 60, 64]) for (let i = 0; i < 12; i++) assert.ok(c.scale.includes(pc(scaleNote(c, base, i))), `${c.name} pad ${i}`);
         for (let i = 0; i < 8; i++) assert.ok(c.scale.includes(pc(bassNote(c, i))), `${c.name} bass pad ${i}`);
-        const at = s.scaleAt(loop.start + k * STEPS_PER_CHORD).pcs;
-        assert.equal(new Set(at).size, 7);
-        for (const x of c.scale) assert.ok(at.includes(x), `${c.name}: the key's scale is missing ${x}`);
         const root = bassNote(c, 0);
         assert.ok(root >= 28 && root <= 39, `${c.name}: bass root ${root} stays low in every key`);
         for (const m of voicing(c, 60, 4)) assert.ok(c.tones.includes(pc(m)), `${c.name} voicing`);

@@ -83,9 +83,10 @@ npm run frame-timing # does drawing ever make the music late? run it alone, abou
   (CI) gets `low`, and `high` is drawn smaller for a while if frames come slowly; `?quality=high` in the address holds it at full size. The numbers are `QUALITY` at the top of `public/game/world/view.js`.
 - `?wind=<0 to 2>` on the screen sets how far the slow swells of air lean things over (default 1, 0 for none). Alex wants the
   whole scene mellow: idle motion slow enough to miss, and nothing bright or quick but a player's own plant arriving.
-- The bass has a Chord | Scale switch on the phone. Chord (the default) is five notes that follow the chord, so any pad fits; Scale is the
-  key's seven, which stay put for playing a tune, with the chord's root glowing. A third way, the seven notes counted from each chord's root,
-  was tried and turned down (Alex, 2026-12-26). A held bass pad sounds until the finger lifts;
+- The bass has a Chord | Scale switch on the phone. Both play the five notes that fit the chord, so no pad is sour. Chord (the default)
+  counts them from the chord's root; Scale lays them out as the bells do, from the bottom up, so pads hardly move and a tune can be
+  played, with the chord's root glowing. Tried and turned down (Alex, 2026-12-26): the key's seven notes, fixed ("easy to hit some sour
+  notes") or counted from each chord's root. A held bass pad sounds until the finger lifts;
   a second finger takes over, and lifting it slides back to the first, with no new attack (Alex's choice: more flavour).
 - `/play?pulse` on a phone brings back the playing surface's beat pulse (off by default: it read as out of step).
 - Keys on the screen: Q toggles the QR code, F toggles fullscreen.

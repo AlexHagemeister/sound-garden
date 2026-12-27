@@ -165,8 +165,7 @@ Changes from the original:
   compressor and skips the main one, dips on the kick, and the bed's hum steps back while a bass plays. `game/music.js`: its lowest pad is
   now E1 to D♯2, and notes above that range get a sub an octave down. `game/band.js`: taps land on sixteenths, not eighths, and a held pad
   sounds until it is let go, and slides back to an earlier pad still held (`game/controller.html` says when). A Chord | Scale switch on the phone
-  swaps its five notes that follow the chord for the key's seven, which stay put, with the chord's root lit (`keyScale` in `game/music.js`,
-  `scaleAt` in `game/song.js`).
+  lays the same five notes out from the chord's root, or as the bells do, so that pads hardly move, with the chord's root lit.
   The mix also has a little more treble and less low end in the reverb.
 - Wind and note light. Every half minute or so a slow swell of air crosses the meadow, leaning grass and plants
   a little and carrying pollen (`?wind=<0 to 2>`, read in `game/main.js`), and a note's colour lights the ground and

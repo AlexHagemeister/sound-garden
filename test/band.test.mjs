@@ -170,7 +170,7 @@ test('sliding across the bass, however fast, leaves the last pad sounding', () =
   assert.notEqual(last.end, null);
 });
 
-test('on the scale each bass pad keeps its note through the chords; otherwise they follow the chord, and every one fits it', () => {
+test('every bass pad fits the chord, laid out from its root or on a scale whose pads hardly move', () => {
   for (const scale of [true, false]) {
     const { band, calls, set } = setup();
     const got = [];
@@ -185,10 +185,10 @@ test('on the scale each bass pad keeps its note through the chords; otherwise th
       const root = CHORDS[k].root, lit = row.filter((m, i) => band.bassRoots(n) >> i & 1);
       if (scale) assert.ok(lit.length && lit.every(m => pc(m) === root), 'the lit pads are the root');
       else assert.equal(pc(row[0]), root);
-      for (const m of row) assert.ok((scale ? [2, 4, 5, 7, 9, 10, 0] : CHORDS[k].scale).includes(pc(m)), `${m} does not fit`);
+      for (const m of row) assert.ok(CHORDS[k].scale.includes(pc(m)), `${m} does not fit`);
     }
-    const moves = got.some(r => r.join() !== got[0].join());
-    assert.equal(moves, !scale);
+    const moves = Math.max(...got.slice(1).flatMap((r, k) => r.map((m, i) => Math.abs(m - got[k][i]))));
+    assert.ok(scale ? moves <= 4 : moves >= 5, `a pad moved ${moves} semitones at a chord change`);
   }
 });
 
@@ -203,7 +203,7 @@ test('a held bass note stays in key through every song, either way', () => {
       const seen = calls.length;
       set(t); band.tick(); band.bassStill('p1', 2);
       for (const c of calls.slice(seen).filter(c => c.fn === 'bass.setNote')) {
-        const n = Math.round(band.stepAt(c.at)), pcs = scale ? song.scaleAt(n).pcs : song.chordAt(n).scale;
+        const n = Math.round(band.stepAt(c.at)), pcs = song.chordAt(n).scale;
         assert.ok(pcs.includes(pc(c.m)), `${c.m} at ${c.at.toFixed(2)} s is not in the key`);
         moves++;
       }
