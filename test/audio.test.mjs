@@ -122,3 +122,21 @@ test('on Fuzz every note a player goes to starts afresh, but not one the chord m
   };
   assert.deepEqual([struck('fuzz', false), struck('fuzz', true), struck('synth', false)], [true, false, false]);
 });
+
+test('on Fuzz the vibrato comes in gradually on every note, dragged to or not, and a finger that moves meanwhile does not rush it', () => {
+  const { ac } = fakeContext(), gains = [], made = ac.createGain;
+  ac.createGain = () => { const g = made(); gains.push(g.gain); return g; };
+  const v = createEngine(ac).sing(60, 0, { sound: 'fuzz', tone: 1, owner: 'p' }), shake = gains.find(g => g.goal(2) >= 50);
+  assert.equal(shake.goal(0.1), 0, 'a first touch starts steady');
+  v.setNote(64, 5);
+  v.setTone(0.9, 4.9); v.setTone(1, 5.1);
+  assert.ok(shake.goal(4.8) >= 50);
+  assert.equal(shake.goal(5.2), 0, 'and so does the note dragged to');
+  assert.ok(shake.goal(5.4) >= 50, 'then it comes in');
+  v.setNote(62, 8, true);
+  assert.ok(shake.goal(8.1) >= 50, 'a chord that moves a held note leaves it be');
+  // a run: steady all the way, until it stops
+  for (let k = 0; k < 8; k++) { v.setNote(65 + k, 10 + k * 0.1); v.setTone(1, 10 + k * 0.1); }
+  for (let t = 10.02; t < 10.95; t += 0.05) assert.equal(shake.goal(t), 0, `at ${t}`);
+  assert.ok(shake.goal(11.1) >= 50);
+});

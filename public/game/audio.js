@@ -693,7 +693,7 @@ export function createEngine(ac, { bpm = 90 } = {}) {
     };
     if (L.afresh) strike(t); else amp.gain.setTargetAtTime(L.level, t, L.attack);
     pulse?.(t);
-    let until = Infinity, goal = midi, moves = [t];                     // moves: when it last went somewhere, or will
+    let until = Infinity, goal = midi, moves = [t], began = t, x = tone;      // moves: when it last went somewhere, or will. began: the note whose vibrato is coming in
     const v = {
       /** Over by `at`, unless it is over sooner already. */
       end(at, tau) {
@@ -714,16 +714,27 @@ export function createEngine(ac, { bpm = 90 } = {}) {
           prm.cancelScheduledValues(at);
           prm.setTargetAtTime(to * times, at, glide);
         }
-        if (m !== goal && !carried) { if (L.afresh) strike(at); pulse?.(at); }
+        if (m !== goal && !carried) { if (L.afresh) { strike(at); settle(at); } pulse?.(at); }
         goal = m;
       },
-      setTone(x, at) {
-        for (const [prm, to, wait] of all(x)) {
-          const from = Math.max(at, t + wait);
+      setTone(to, at) {
+        x = to;
+        for (const [prm, v, wait] of all(x)) {
+          const from = wait ? Math.max(at, began + wait) : at;
           prm.cancelScheduledValues(from);
-          prm.setTargetAtTime(to, from, 0.09);
+          prm.setTargetAtTime(v, from, from > at ? 0.25 : 0.09);
         }
       },
+    };
+    // a new note starts steady, and its vibrato comes in as the first one's did
+    const settle = at => {
+      began = at;
+      for (const [prm, v, wait] of all(x)) {
+        if (!wait) continue;
+        prm.cancelScheduledValues(at);
+        prm.setTargetAtTime(0, at, 0.006);
+        prm.setTargetAtTime(v, at + wait, 0.25);
+      }
     };
     lastSung.set(owner, v);
     moving[0].onended = () => {
