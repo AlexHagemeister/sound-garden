@@ -9,7 +9,7 @@ import {
   STEPS_PER_BEAT, STEPS_PER_BAR, STEPS_PER_CHORD,
   scaleNote, bassNote, voicing, chordNotes, notesIn,
 } from './music.js';
-import { createConductor, FIXED } from './song.js';
+import { createConductor, FIXED, seeded } from './song.js';
 import { createAmbience } from './ambience.js';
 
 const LOOKAHEAD = 0.2;          // seconds of music scheduled ahead
@@ -211,26 +211,25 @@ export function createBand({ engine, clock, rng = Math.random, song = createCond
   // How loud the noise is under each: they have more to say than it does.
   const NOISE = { breeze: 1, dive: 0.25, lift: 0.85, wash: 0.4, chimes: 0.45 };
   let turn = null;                                 // { kind, start } of the one under way
-  const nextChange = shuffled(() => changes), nextKit = shuffled(kits);
+  const nextChange = shuffled(() => changes), nextKit = shuffled(kits, seeded(rng() * 2 ** 31));   // (the kits' own luck: when they load and who drums must not change the rest of a ?seed run)
   /** Draws from a list: each once before any again, and never the same twice in a row. */
-  function shuffled(list) {
+  function shuffled(list, rng_ = rng) {
     let bag = [], last;
     return () => {
       if (!bag.length) {
         bag = [...list()];
-        for (let i = bag.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [bag[i], bag[j]] = [bag[j], bag[i]]; }
+        for (let i = bag.length - 1; i > 0; i--) { const j = Math.floor(rng_() * (i + 1)); [bag[i], bag[j]] = [bag[j], bag[i]]; }
         if (bag.length > 1 && bag.at(-1) === last) bag.unshift(bag.pop());   // (taken from the end)
       }
       return last = bag.pop();
     };
   }
   const songKits = new Map();                      // song → its kit: the one sounding and the next, which overlap by the time scheduled ahead
-  /** The drum kit of the song step n is in. */
+  /** The drum kit of the song step n is in. One that begins on the garden's drums, before the kits are in, stays on them. */
   function kitAt(n) {
-    if (!kits().length) return undefined;          // none, or none yet
     const { song: k } = song.loopAt(n);
     if (!songKits.has(k)) {
-      songKits.set(k, nextKit());
+      songKits.set(k, nextKit() ?? 'garden');
       if (songKits.size > 2) songKits.delete(songKits.keys().next().value);
     }
     return songKits.get(k);

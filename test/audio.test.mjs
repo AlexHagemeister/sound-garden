@@ -194,7 +194,7 @@ test('a sampled kit plays its own drums at its own level, a closed hat shuts its
   const open = gains.at(-1);
   assert.equal(open.value, 0.5);
   engine.drum('hat', 1, { kit: 'x' });              // a tap scheduled for before it leaves it be
-  assert.equal(open.goal(3) || open.value, 0.5);
+  assert.equal(open.plan.length, 0);
   engine.drum('open', 4, { kit: 'x' });
   const second = gains.at(-1);
   engine.drum('hat', 5, { kit: 'x', vel: 0.5 });
@@ -204,6 +204,31 @@ test('a sampled kit plays its own drums at its own level, a closed hat shuts its
   assert.equal(sources.filter(s => s.buffer === buffer).length, 4);
   sources.filter(s => s.buffer === buffer).forEach(s => s.onended());
   assert.equal(engine.live, live, 'and leaves nothing behind');
+  const ducked = gains.filter(g => g.plan.length).length;
+  engine.kits.get('x').kick = { buffer, gain: 1 };
+  engine.drum('kick', 5.5, { kit: 'x' });
+  assert.ok(gains.filter(g => g.plan.length).length > ducked, 'its kick makes room for itself');
+  sources.at(-1).onended();
   engine.drum('snare', 6, { kit: 'x' }); engine.drum('snare', 7, { kit: 'nobody' });
   assert.equal(engine.live, live + 4, 'noise and body, twice');
+});
+
+test('the next closed hat shuts every open one, in whatever order loops and taps are said', () => {
+  // each: what is hit and when, in the order it is said; and when each open hat should be shut
+  for (const [hits, shut] of [
+    [[['open', 2], ['hat', 1], ['hat', 3]], [3]],                       // a tap before an open hat a loop has scheduled
+    [[['open', 2], ['hat', 2], ['hat', 3]], [3]],                       // and on it
+    [[['open', 2], ['open', 2], ['hat', 3]], [3, 3]],                   // two players open together
+    [[['hat', 3], ['open', 2]], [3]],                                   // an open tap before a closed hat already scheduled
+    [[['open', 2], ['hat', 4], ['hat', 3]], [3]],                       // shut sooner than was planned
+    [[['open', 2], ['hat', 3], ['hat', 4]], [3]],                       // and not later
+    [[['open', 2], ['open', 3]], [3, Infinity]],
+  ]) {
+    const { ac } = fakeContext(), gains = [], made = ac.createGain;
+    ac.createGain = () => { const g = made(); gains.push(g.gain); return g; };
+    const engine = createEngine(ac), opens = [];
+    engine.kits.set('x', { open: { buffer: {}, gain: 0.5 }, hat: { buffer: {}, gain: 0.5 } });
+    for (const [drum, at] of hits) { engine.drum(drum, at, { kit: 'x' }); if (drum === 'open') opens.push(gains.at(-1)); }
+    assert.deepEqual(opens.map(g => g.plan.find(e => e.v === 0)?.at ?? Infinity), shut, JSON.stringify(hits));
+  }
 });

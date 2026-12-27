@@ -24,11 +24,16 @@ const transition = readTransition(params);
 const engine = createEngine(ac, { bpm: song.loopAt(0).bpm });
 
 // Each song has another drum kit: one of the sampled machines, or the garden's own drums. ?kit=TR-808 (or a few: DMX,garden) picks.
-// Until they are loaded the drums are the garden's.
+// A song that begins before they are loaded stays on the garden's drums. A load that fails (the public site restarting) is tried again.
 let kits = [];
-loadKits(ac).then(loaded => {
+const load = (again = [3, 15]) => loadKits(ac).catch(async e => {
+  if (!again.length) throw e;
+  await new Promise(done => setTimeout(done, again[0] * 1000));
+  return load(again.slice(1));
+});
+load().then(loaded => {
   for (const [name, kit] of loaded) engine.kits.set(name, kit);
-  const all = ['garden', ...loaded.keys()], asked = (params.get('kit') ?? '').toLowerCase().split(','), some = all.filter(k => asked.includes(k.toLowerCase()));
+  const all = ['garden', ...loaded.keys()], asked = (params.get('kit') ?? '').toLowerCase().split(',').map(k => k.trim()), some = all.filter(k => asked.includes(k.toLowerCase()));
   kits = some.length ? some : all;
 }).catch(e => console.warn('no drum kits:', e));
 

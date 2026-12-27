@@ -701,12 +701,36 @@ test('every song has a drum kit of its own, shuffled, and it changes on the song
   for (let i = 1; i < kits.length; i++) assert.notEqual(kits[i], kits[i - 1]);
 });
 
-test('with no sampled kits the drums say none, and kits that load late come in', () => {
+test('with no sampled kits the drums are the garden\'s, and kits that load late wait for the next song', () => {
   let there = [];
-  const { band, calls, set } = setup({ kits: () => there });
-  set(1); band.tap('p1', 'drums', 0);
-  there = ['a']; set(2); band.tap('p1', 'drums', 0);
-  assert.deepEqual(calls.filter(c => c.fn === 'drum').map(c => c.kit), [undefined, 'a']);
+  const { song, T } = tempoChange();
+  const { band, calls, set } = setup({ song, kits: () => there });
+  const kits = () => calls.filter(c => c.fn === 'drum' && c.m === 'rim').map(c => c.kit);
+  for (let t = 0; t < T + 2; t += 0.05) {
+    set(t); band.tick();
+    if (t > 20) there = ['a'];
+    if (Math.round(t / 0.05) % 100 === 0) band.tap('p1', 'drums', 8);
+  }
+  assert.deepEqual([...new Set(kits().slice(0, -1))], ['garden']);
+  set(T + 2.5); band.tap('p1', 'drums', 8);
+  assert.equal(kits().at(-1), 'a');
+});
+
+test('the quiet garden plays the song\'s kit too', () => {
+  const { band, calls, set } = setup({ kits: () => ['a'] });
+  for (let t = 0; t < 60; t += 0.05) { set(t); band.tick(); }
+  const hits = calls.filter(c => c.fn === 'drum');
+  assert.ok(hits.length > 10 && hits.every(c => c.kit === 'a'));
+});
+
+test('a repeated run makes the same song changes, whoever drums and whenever the kits are in', () => {
+  const run = (from, drumming) => {
+    const { band, calls, set } = setup({ song: createConductor(readSong(new URLSearchParams('clear=1&progressions=lament&tempos=140'))), riseBars: 4, changes: CHANGES, kits: () => (now >= from ? ['a', 'b', 'c'] : []) });
+    let now = 0;
+    for (; now < 150; now += 0.05) { set(now); band.tick(); if (drumming && Math.round(now * 20) % 30 === 0) band.tap('p1', 'drums', 0); }
+    return calls.filter(c => c.fn === 'change').map(c => c.m).join();
+  };
+  assert.equal(run(0, true), run(40, true));
 });
 
 test('the chimes quicken towards the new song, land on its root, and thin out after it, in key all the way', () => {

@@ -404,17 +404,26 @@ export function createEngine(ac, { bpm = 90 } = {}) {
 
   // Sampled kits (tools/kits.mjs), by name: { kick: { buffer, gain }, … }. Decoded before they are ever played.
   const kits = new Map();
-  let ringing = null;                              // the open hat, until a closed one shuts it: { at, gain }
+  // A hat shuts every open one before it. Loops are said well ahead and taps are not, so hits come in any order: each open hat keeps
+  // the time it is shut, and the hats still to come are remembered for an open one said after them.
+  let opens = [], hats = [];
+  function hatAt(t, opened) {
+    const shut = (o, at) => { o.shut = at; o.gain.cancelScheduledValues(at); o.gain.setTargetAtTime(0, at, 0.008); };
+    for (const o of opens) if (o.at < t - 0.002 && t < o.shut) shut(o, t);
+    hats = [...hats.filter(x => x > ac.currentTime), t];
+    if (!opened) return;
+    opens.push(opened);
+    const next = Math.min(...hats.filter(x => x > t + 0.002));
+    if (next < Infinity) shut(opened, next);
+  }
   function sample(kind, { buffer, gain: level }, t, vel, pan) {
     const s = ac.createBufferSource(), a = gain(level * vel), p = panner(pan);
     s.buffer = buffer;
     s.connect(a).connect(p).connect(['kick', 'hat', 'open', 'shaker'].includes(kind) ? S.drums : S.drumsWet);
-    if (kind === 'hat' || kind === 'open') {
-      if (ringing && ringing.at < t) ringing.gain.setTargetAtTime(0, t, 0.008);
-      ringing = kind === 'open' ? { at: t, gain: a.gain } : null;
-    }
+    const opened = kind === 'open' ? { at: t, gain: a.gain, shut: Infinity } : null;
+    if (kind === 'hat' || opened) hatAt(t, opened);
     live++;
-    s.onended = () => { live--; for (const n of [s, a, p]) n.disconnect(); };
+    s.onended = () => { live--; if (opened) opens = opens.filter(o => o !== opened); for (const n of [s, a, p]) n.disconnect(); };
     s.start(t);
     if (kind === 'kick') duckAt(t);
   }
