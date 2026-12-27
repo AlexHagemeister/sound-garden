@@ -26,7 +26,7 @@ function fakeEngine() {
   engine.bass = (m, at, o) => {
     const c = { fn: 'bass', m, at, len: o.len, end: null };
     calls.push(c);
-    return { release: t => { c.end = t; }, setNote: (m, at) => calls.push({ fn: 'bass.setNote', m, at }) };
+    return { release: t => { c.end = t; }, setNote: (m, at) => calls.push({ fn: 'bass.setNote', m, at }), stay: at => calls.push({ fn: 'bass.stay', at }) };
   };
   engine.sweep = (at, peak, wash, o) => calls.push({ fn: 'sweep', at, peak, wash, level: o.level });
   return { engine, calls };
@@ -91,6 +91,56 @@ test('a held bass note sounds until the finger lifts, and for about a beat howev
   band.bassUp('p1', 0);
   const quick = calls.filter(c => c.fn === 'bass').at(-1);
   assert.ok(quick.end - quick.at > S * 3.5 && quick.end - quick.at < S * 4.1, `lasted ${quick.end - quick.at} s`);
+});
+
+test('lifting the newer of two bass pads slides back to the one still held, on the grid, with no new attack', () => {
+  const { band, calls, set } = setup();
+  const last = fn => calls.filter(c => c.fn === fn).at(-1);
+  set(1); band.tick();
+  band.tap('p1', 'bass', 0, { hold: true });
+  const low = last('bass').m;
+  set(1.6); band.tick();
+  band.tap('p1', 'bass', 3, { hold: true });
+  const top = last('bass'), attacks = calls.filter(c => c.fn === 'bass').length;
+  set(2.05); band.tick();
+  band.bassBack('p1', 0);
+  const back = last('bass.setNote');
+  assert.equal(back.m, low);
+  assert.ok(back.at >= 2.08 - 1e-9 && back.at < 2.08 + S + 1e-9 && Math.abs(back.at / S - stepOf(back.at)) < 1e-9, `slid back at ${back.at}`);
+  set(3); band.tick();
+  assert.equal(calls.filter(c => c.fn === 'bass').length, attacks, 'no new attack');
+  assert.equal(top.end, null);
+  band.bassUp('p1', 0);
+  assert.equal(top.end, 3);
+});
+
+test('two bass fingers lifted together: the last note ends as itself, with no blip of the other', () => {
+  const { band, calls, set } = setup();
+  set(1); band.tick();
+  band.tap('p1', 'bass', 0, { hold: true });
+  set(1.5); band.tick();
+  band.tap('p1', 'bass', 3, { hold: true });
+  const top = calls.filter(c => c.fn === 'bass').at(-1);
+  set(1.6); band.bassBack('p1', 0);
+  const back = calls.filter(c => c.fn === 'bass.setNote').at(-1);
+  set(1.61); band.bassUp('p1', 0);
+  assert.equal(calls.find(c => c.fn === 'bass.stay')?.at, back.at);
+  assert.ok(top.end - top.at > S * 3.5, 'and rings for its beat');
+});
+
+test('sliding back just before a chord change still lands in the new chord', () => {
+  const { band, calls, set } = setup();
+  const change = STEPS_PER_CHORD * S;
+  set(change - 1); band.tick();
+  band.tap('p1', 'bass', 0, { hold: true });
+  set(change - 0.8); band.tick();
+  band.tap('p1', 'bass', 3, { hold: true });
+  set(change - 0.19); band.tick();                 // the new chord is scheduled already
+  band.bassBack('p1', 0);
+  set(change + 0.1); band.tick();
+  const end = calls.filter(c => c.fn === 'bass.setNote').at(-1);
+  assert.equal(pc(end.m), chordAt(STEPS_PER_CHORD).root);
+  assert.ok(Math.abs(end.at - change) < 1e-9);
 });
 
 test('a held bass note never hangs: it ends if the phone goes quiet, leaves, or picks something else', () => {

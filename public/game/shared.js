@@ -6,6 +6,7 @@
 //   { k: 'n', i, p }                       tapped grid pad p of instrument i
 //   { k: 'n', i: 'bass', p, h: 1, sc }     the same, held: it sounds until 'up'. sc: 1 when its pads play the key's scale, not the chord's
 //   { k: 'on'|'up', i: 'bass', p }         that finger is still there (every 0.7 s) / has left
+//   { k: 'back', i: 'bass', p, sc }        the newest finger has left, but an earlier one is still on pad p: slide back to it
 //   { k: 'xy', i, ph: 's'|'m'|'e', x, y }  XY surface: start / move / end, x and y in 0..1 (y up = 1)
 //   { k: 'seq', i: 'drums', s, d, on }     drum sequencer: drum d (index into the drums' labels) on/off at step s (0..15)
 //   { k: 'seq', i: 'drums', clear: 1 }     clear my pattern;  { k: 'seq', i: 'drums' } just ask for it

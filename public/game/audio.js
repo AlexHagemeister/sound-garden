@@ -324,11 +324,13 @@ export function createEngine(ac, { bpm = 90 } = {}) {
     if (len != null) release(t + len);
     return {
       release,
-      setNote(m, at) {
+      setNote(m, at, glide = 0.03) {
         const to = mtof(m);
-        for (const [o, f] of [[sub, subOf(to)], [s1, to], [oct, to * 2], [s2, to]]) o.frequency.setTargetAtTime(f, at, 0.03);
-        lp.frequency.setTargetAtTime(to * 6 + 300, at, 0.03);
+        for (const [o, f] of [[sub, subOf(to)], [s1, to], [oct, to * 2], [s2, to]]) o.frequency.setTargetAtTime(f, at, glide);
+        lp.frequency.setTargetAtTime(to * 6 + 300, at, glide);
       },
+      /** Forget any setNote from `at` on. */
+      stay(at) { for (const p of [lp, ...sources]) p.frequency.cancelScheduledValues(at); },
     };
   }
 

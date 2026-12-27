@@ -335,9 +335,9 @@ export function createBand({ engine, clock, rng = Math.random, song = createCond
   }
 
   /** A held bass note follows its pad when the chord or key moves it. */
-  function retuneBass(pl, n, at) {
+  function retuneBass(pl, n, at, always = false) {
     const b = pl.bass, m = bassPad(n, b.pad, b.scale);
-    if (m === b.m) return;
+    if (m === b.m && !always) return;
     b.m = m;
     if (at != null) b.voice?.setNote(m, at);
   }
@@ -352,10 +352,30 @@ export function createBand({ engine, clock, rng = Math.random, song = createCond
     const pl = players.get(id);
     if (pl?.bass?.pad === pad) letGoBass(pl, clock.now());
   }
+  /**
+   * The finger on the sounding pad has lifted, but an earlier one is still down on `pad`: the note slides back there on the
+   * next sixteenth, with no attack of its own.
+   */
+  function bassBack(id, pad, scale = false) {
+    const pl = players.get(id), b = pl?.bass;
+    if (!b || !(pad >= 0 && pad < padCount(INST.bass))) return;
+    const now = clock.now();
+    if (running) tempoUpTo(now);
+    lastPlayerNote = now;
+    const n = Math.max(gridStep(now + 0.03), b.step + 1), at = audioAt(stepTime(n)), m = bassPad(n, pad, scale);
+    pl.bass = { pad, scale, m, step: n, voice: b.voice, last: now, least: 0, from: b };
+    if (at != null) b.voice?.setNote(m, at, 0.035);
+    // a chord change already scheduled after this was for the pad just left, so it is said again for this one
+    const nextChange = Math.ceil((n + 1) / STEPS_PER_CHORD) * STEPS_PER_CHORD;
+    if (nextChange < nextStep) retuneBass(pl, nextChange, audioAt(stepTime(nextChange)), true);
+    onVisual({ kind: 'note', inst: 'bass', pid: id, color: pl.color, pitch: pitch01('bass', m), at: stepTime(n) });
+  }
   function letGoBass(pl, now) {
-    const b = pl.bass;
+    let b = pl.bass;
     if (!b) return;
     pl.bass = null;
+    // both fingers lifted almost together: it never slid back, so the last note ends as itself
+    while (b.from && now < stepTime(b.step)) { b.voice?.stay(audioAt(stepTime(b.step)) ?? 0); b = b.from; }
     // however short the touch, it sounds for about a beat
     b.voice?.release(clock.toAudio(Math.max(now, stepTime(b.step) + b.least)) ?? engine.ac.currentTime);
   }
@@ -493,7 +513,7 @@ export function createBand({ engine, clock, rng = Math.random, song = createCond
   }
 
   return {
-    start, tick, stop, addPlayer, removePlayer, setInstrument, tap, bassStill, bassUp, bassRoots, xy, seqSet, seqClear, pattern,
+    start, tick, stop, addPlayer, removePlayer, setInstrument, tap, bassStill, bassUp, bassBack, bassRoots, xy, seqSet, seqClear, pattern,
     get players() { return players; },
     get step() { return Math.max(0, Math.floor(stepAt(clock.now()))); },
     get bpm() { return seg.bpm; },

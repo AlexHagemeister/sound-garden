@@ -618,14 +618,15 @@ function buildGrid(inst) {
     const col = Math.floor((x - area.x) / area.w), row = Math.floor((y - area.y) / area.h);
     return col >= 0 && col < inst.cols && row >= 0 && row < inst.rows ? grid.children[row * inst.cols + col] : null;
   };
+  const sound = p => {
+    sounding = p;
+    clearInterval(keep);
+    keep = setInterval(() => vnc.send({ k: 'on', i: inst.id, p }), 700);
+  };
   const hit = (pad, x, y) => {
     const p = Number(pad.dataset.idx);
     vnc.send({ k: 'n', i: inst.id, p, ...(sustains && { h: 1, sc: bassScale ? 1 : 0 }) });
-    if (sustains) {
-      sounding = p;
-      clearInterval(keep);
-      keep = setInterval(() => vnc.send({ k: 'on', i: inst.id, p }), 700);
-    }
+    if (sustains) sound(p);
     vnc.vibrate(8);
     pad.classList.add('hit');
     clearTimeout(pad._t);
@@ -641,9 +642,16 @@ function buildGrid(inst) {
   // a pad stays lit while any finger is on it, and a bass note sounds as long
   const over = (id, pad) => {
     const old = fingers.get(id);
-    if (pad === undefined) fingers.delete(id); else fingers.set(id, pad);
+    fingers.delete(id);
+    if (pad !== undefined) fingers.set(id, pad);     // the newest touch goes last
     for (const p of [old, pad]) p?.classList.toggle('held', [...fingers.values()].includes(p));
-    if (old && Number(old.dataset.idx) === sounding && !old.classList.contains('held')) quiet();
+    if (old && Number(old.dataset.idx) === sounding && !old.classList.contains('held')) {
+      // the bass goes back to the newest pad still held, if there is one
+      const still = [...fingers.values()].filter(Boolean).at(-1);
+      if (!still) return quiet();
+      sound(Number(still.dataset.idx));
+      vnc.send({ k: 'back', i: inst.id, p: sounding, sc: bassScale ? 1 : 0 });
+    }
   };
   touchable(grid, e => {
     const pad = padAt(e.clientX, e.clientY);

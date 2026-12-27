@@ -99,6 +99,7 @@ vn.onInput((p, input) => {
     if (d.k === 'inst') { band.setInstrument(p.id, d.i); garden.setInstrument(p.id, d.i); }
     else if (d.k === 'n') band.tap(p.id, d.i, Math.floor(Number(d.p)), { hold: d.h === 1, scale: d.sc === 1 });
     else if (d.k === 'on' && d.i === 'bass') band.bassStill(p.id, d.p);
+    else if (d.k === 'back' && d.i === 'bass') band.bassBack(p.id, Math.floor(Number(d.p)), d.sc === 1);
     else if (d.k === 'up' && d.i === 'bass') band.bassUp(p.id, d.p);
     else if (d.k === 'xy' && (d.ph === 's' || d.ph === 'm' || d.ph === 'e')) band.xy(p.id, d.i, d.ph, Number(d.x), Number(d.y));
     else if (d.k === 'seq' && d.i === 'drums') {

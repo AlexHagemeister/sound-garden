@@ -83,6 +83,12 @@ for (const [i, ph] of phones.entries()) {
   await ph.waitForTimeout(300);
   const then = await held();
   console.log('bass held for 3.5 s: pad', during, 'and after letting go:', then, '· root pads lit:', lit);
+  // two fingers: the newer pad takes over, and lifting it goes back to the one still held
+  const cdp = await ph.context().newCDPSession(ph), spot = async i => { const b = await (await pf.$(`.pad[data-idx="${i}"]`)).boundingBox(); return { x: b.x + b.width / 2, y: b.y + b.height / 2, id: i }; };
+  const touch = async (type, ...pads) => { await cdp.send('Input.dispatchTouchEvent', { type, touchPoints: await Promise.all(pads.map(spot)) }); await ph.waitForTimeout(400); return held(); };
+  const two = [await touch('touchStart', 0), await touch('touchStart', 0, 5), await touch('touchEnd', 5), await touch('touchStart', 0, 3), await touch('touchEnd', 0), await touch('touchEnd', 3)];   // touchEnd names the finger that lifts
+  console.log('bass, two fingers:', JSON.stringify(two));
+  if (two.join() !== '0,5,0,3,3,') errs.push(`two fingers on the bass sounded pads ${JSON.stringify(two)}, not 0, 5, back to 0, 3, still 3, none`);
   if (during !== 4 || then !== null) errs.push(`a held bass note: pad ${during} while held, ${then} after`);
   if (!lit || plain || !scale) errs.push(`the bass's scale: pads lit ${lit}, before switching ${plain}, the screen heard ${scale}`);
   await switchTo('Chord');
