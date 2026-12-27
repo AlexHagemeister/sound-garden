@@ -131,9 +131,9 @@ export function keyScale(key, mode, chord) {
   return pcs;
 }
 
-/** Bass pad i on a seven-note scale: up from `from` (a pitch class), which is pad 0 and sits as low as bassNote's root. */
-export function bassScaleNote(pcs, from, i) {
-  const low = from > 3 ? 24 + from : 36 + from;            // E1..D#2
+/** Bass pad i on the key's seven notes: up from home (a pitch class), which is pad 0 and sits as low as bassNote's root. */
+export function bassScaleNote(pcs, home, i) {
+  const low = home > 3 ? 24 + home : 36 + home;            // E1..D#2
   return notesIn(pcs, low, low + 24)[i] ?? low;
 }
 

@@ -32,7 +32,7 @@ function fakeEngine() {
   return { engine, calls };
 }
 
-function setup({ start = 0, bassScale, song, restBars, riseBars, riseLevel } = {}) {
+function setup({ start = 0, song, restBars, riseBars, riseLevel } = {}) {
   let now = start;
   const clock = { now: () => now, toAudio: t => t };
   const { engine, calls } = fakeEngine();
@@ -41,7 +41,7 @@ function setup({ start = 0, bassScale, song, restBars, riseBars, riseLevel } = {
   let seed = 42;
   const rng = () => ((seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31);
   const songs = [];
-  const band = createBand({ engine, clock, rng, song, bassScale, restBars, riseBars, riseLevel, onBeat: b => beats.push(b), onSong: x => songs.push(x) });
+  const band = createBand({ engine, clock, rng, song, restBars, riseBars, riseLevel, onBeat: b => beats.push(b), onSong: x => songs.push(x) });
   band.start(start);
   band.addPlayer({ id: 'p1', color: '#fff', index: 0 }, 'bells');
   return { band, calls, beats, songs, set: t => { now = t; } };
@@ -120,45 +120,45 @@ test('sliding across the bass, however fast, leaves the last pad sounding', () =
   assert.notEqual(last.end, null);
 });
 
-test('the fixed bass keeps each pad on its note through the chords; modes and the original follow the chord', () => {
-  for (const bassScale of ['fixed', 'modes', 'chord']) {
-    const { band, calls, set } = setup({ bassScale });
+test('on the scale each bass pad keeps its note through the chords; otherwise they follow the chord, and every one fits it', () => {
+  for (const scale of [true, false]) {
+    const { band, calls, set } = setup();
     const got = [];
     for (let k = 0; k < CHORDS.length; k++) {
       const n = k * STEPS_PER_CHORD + 8;
       set(n * S - 0.05); band.tick();
       calls.length = 0;
       const row = [];
-      for (let p = 0; p < 8; p++) { band.tap('p1', 'bass', p, { hold: true }); row.push(calls.filter(c => c.fn === 'bass').at(-1).m); }
+      for (let p = 0; p < 8; p++) { band.tap('p1', 'bass', p, { hold: true, scale }); row.push(calls.filter(c => c.fn === 'bass').at(-1).m); }
       got.push(row);
       for (let i = 1; i < 8; i++) assert.ok(row[i] > row[i - 1], 'pads rise');
       const root = CHORDS[k].root, lit = row.filter((m, i) => band.bassRoots(n) >> i & 1);
-      if (bassScale === 'fixed') assert.ok(lit.length && lit.every(m => pc(m) === root), 'the lit pads are the root');
+      if (scale) assert.ok(lit.length && lit.every(m => pc(m) === root), 'the lit pads are the root');
       else assert.equal(pc(row[0]), root);
-      if (bassScale !== 'chord') for (const m of row) assert.ok([2, 4, 5, 7, 9, 10, 0].includes(pc(m)), `${m} is not in D minor`);
+      for (const m of row) assert.ok((scale ? [2, 4, 5, 7, 9, 10, 0] : CHORDS[k].scale).includes(pc(m)), `${m} does not fit`);
     }
     const moves = got.some(r => r.join() !== got[0].join());
-    assert.equal(moves, bassScale !== 'fixed');
+    assert.equal(moves, !scale);
   }
 });
 
-test('a held bass note stays in the key through every song, on both scales', () => {
-  for (const bassScale of ['fixed', 'modes']) {
+test('a held bass note stays in key through every song, either way', () => {
+  for (const scale of [true, false]) {
     const song = createConductor(readSong(new URLSearchParams('clear=10')), () => 0.5);
-    const { band, calls, set } = setup({ bassScale, song });
+    const { band, calls, set } = setup({ song });
     set(1); band.tick();
-    band.tap('p1', 'bass', 2, { hold: true });
+    band.tap('p1', 'bass', 2, { hold: true, scale });
     let moves = 0;
     for (let t = 1; t < 200; t += 0.1) {
       const seen = calls.length;
       set(t); band.tick(); band.bassStill('p1', 2);
       for (const c of calls.slice(seen).filter(c => c.fn === 'bass.setNote')) {
-        const { pcs } = song.scaleAt(Math.round(band.stepAt(c.at)));
+        const n = Math.round(band.stepAt(c.at)), pcs = scale ? song.scaleAt(n).pcs : song.chordAt(n).scale;
         assert.ok(pcs.includes(pc(c.m)), `${c.m} at ${c.at.toFixed(2)} s is not in the key`);
         moves++;
       }
     }
-    assert.ok(moves > 3, `${bassScale}: it moved ${moves} times`);
+    assert.ok(moves > 3, `${scale ? 'scale' : 'chord'}: it moved ${moves} times`);
   }
 });
 

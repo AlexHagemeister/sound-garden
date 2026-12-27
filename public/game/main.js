@@ -2,7 +2,7 @@
 import vn from '/sdk/vibenight.js';
 import { INST } from './shared.js';
 import { createEngine } from './audio.js';
-import { createBand, BASS_SCALES } from './band.js';
+import { createBand } from './band.js';
 import { createConductor, readSong, readTransition, seeded } from './song.js';
 import { createGarden } from './garden.js';
 import { createView } from './world/view.js';
@@ -20,9 +20,6 @@ const ac = vn.audio();
 const song = createConductor(readSong(params), params.has('seed') ? seeded(params.get('seed')) : Math.random);
 // Between songs: TRANSITION in song.js, with ?transition=none, ?breath=, ?rise= and ?riseLevel=
 const transition = readTransition(params);
-// What the bass's pads play: BASS_SCALES in band.js. ?bass=fixed|modes|chord, or ?bass=try for a switch on each phone.
-const bassTry = params.get('bass') === 'try';
-const bassScale = BASS_SCALES.includes(params.get('bass')) ? params.get('bass') : 'fixed';
 const engine = createEngine(ac, { bpm: song.loopAt(0).bpm });
 
 // Song time runs on the performance clock; audio is scheduled by mapping it onto
@@ -53,7 +50,7 @@ garden.seedGarden();
 
 let restoring = false;          // a loop is being given back: nobody tapped it, so nothing grows
 const band = createBand({
-  engine, clock, song, bassScale,
+  engine, clock, song,
   restBars: transition.bars, riseBars: transition.rise, riseLevel: transition.riseLevel,
   onVisual: ev => { if (!restoring) garden.event(ev); },
   onChord: ch => garden.event({ kind: 'chord', ...ch }),
@@ -64,7 +61,7 @@ const band = createBand({
     // scheduled ahead, so phones can wait and light it on time instead of early.
     const at = Math.round(performance.timeOrigin + b.at * 1000 + (ac.outputLatency || ac.baseLatency || 0) * 1000);
     // live: the sound is on, so phones pulse with it (before the first click, beats tick in silence)
-    if (vn.players.length) vn.toPhone('*', { k: 'beat', b: b.beat, chord: b.chord, next: b.next, prog: b.progression, bpm: b.bpm, bar: b.bar, rest: b.rest, roots: b.roots, bass: bassTry ? 'try' : bassScale, at, live: ac.state === 'running' });
+    if (vn.players.length) vn.toPhone('*', { k: 'beat', b: b.beat, chord: b.chord, next: b.next, prog: b.progression, bpm: b.bpm, bar: b.bar, rest: b.rest, roots: b.roots, at, live: ac.state === 'running' });
   },
 });
 
@@ -100,7 +97,7 @@ vn.onInput((p, input) => {
     const d = input.data;
     if (!d || typeof d !== 'object' || typeof d.i !== 'string' || !INST[d.i]) return;
     if (d.k === 'inst') { band.setInstrument(p.id, d.i); garden.setInstrument(p.id, d.i); }
-    else if (d.k === 'n') band.tap(p.id, d.i, Math.floor(Number(d.p)), { hold: d.h === 1, ...(bassTry && BASS_SCALES.includes(d.sc) && { scale: d.sc }) });
+    else if (d.k === 'n') band.tap(p.id, d.i, Math.floor(Number(d.p)), { hold: d.h === 1, scale: d.sc === 1 });
     else if (d.k === 'on' && d.i === 'bass') band.bassStill(p.id, d.p);
     else if (d.k === 'up' && d.i === 'bass') band.bassUp(p.id, d.p);
     else if (d.k === 'xy' && (d.ph === 's' || d.ph === 'm' || d.ph === 'e')) band.xy(p.id, d.i, d.ph, Number(d.x), Number(d.y));

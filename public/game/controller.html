@@ -405,49 +405,55 @@ function sayBriefly(text) {
   clearTimeout(sayTimer);
   sayTimer = setTimeout(() => tipText(INST[current], $('#tip .txt')), 1800);
 }
+// two ways to play an instrument, at the end of the hint's line
+function modeSwitch(choices, now, pick) {
+  const modes = document.createElement('span');
+  modes.className = 'modes';
+  for (const [label, to] of choices) {
+    const b = document.createElement('button');
+    b.textContent = label;
+    b.classList.toggle('on', to === now);
+    b.addEventListener('click', () => { if (to !== now) pick(to); });
+    modes.append(b);
+  }
+  return modes;
+}
 function showTip(inst) {
   const txt = document.createElement('span');
   txt.className = 'txt';
   tipText(inst, txt);
   const parts = [txt];
   if (inst.id === 'drums') {
-    const modes = document.createElement('span');
-    modes.className = 'modes';
-    const btn = (label, on, fn) => { const b = document.createElement('button'); b.textContent = label; b.classList.toggle('on', on); b.addEventListener('click', fn); modes.append(b); };
     const setMode = m => {
-      if (m === drumMode) return;
       drumMode = m;
       try { sessionStorage.setItem(modeMemo, m); } catch { /* fine */ }
       teardown();
       showTip(inst);
       teardown = m === 'seq' ? buildSeq(inst) : buildGrid(inst);
     };
-    btn('Tap', drumMode === 'pads', () => setMode('pads'));
-    btn('Loop', drumMode === 'seq', () => setMode('seq'));
     if (drumMode === 'seq') parts.unshift(clearButton());
-    parts.push(modes);
+    parts.push(modeSwitch([['Tap', 'pads'], ['Loop', 'seq']], drumMode, setMode));
   }
-  if (inst.id === 'bass' && bassNow === 'try') {
-    const modes = document.createElement('span');
-    modes.className = 'modes';
-    for (const [label, to] of [['Fixed', 'fixed'], ['Modes', 'modes'], ['Old', 'chord']]) {
-      const b = document.createElement('button');
-      b.textContent = label;
-      b.classList.toggle('on', to === bassPick);
-      b.addEventListener('click', () => { bassPick = to; for (const x of modes.children) x.classList.toggle('on', x === b); lightRoots(); });
-      modes.append(b);
-    }
-    parts.push(modes);
+  if (inst.id === 'bass') {
+    parts.push(modeSwitch([['Chord', false], ['Scale', true]], bassScale, on => {
+      bassScale = on;
+      try { sessionStorage.setItem(scaleMemo, on ? 'scale' : 'chord'); } catch { /* fine */ }
+      showTip(inst);
+      lightRoots();
+      sayBriefly(on ? 'the glow fits the chord' : 'every pad fits');
+    }));
   }
   $('#tip').replaceChildren(...parts);
   learn();
 }
-// The bass: which scale its pads play (the screen says, or with ?bass=try there you choose), and the pads that are the chord's root.
-let bassNow = 'fixed', bassPick = 'fixed', roots = 0;
+// The bass's pads follow the chord, so any of them fits; or, for whoever wants to play a tune, they are the key's scale and stay
+// put. There the pads that are the chord's root glow (the screen says which).
+const scaleMemo = 'sound-garden-bass-scale';
+let bassScale = (() => { try { return sessionStorage.getItem(scaleMemo) === 'scale'; } catch { return false; } })();
+let roots = 0;
 function lightRoots() {
   if (current !== 'bass') return;
-  const bits = (bassNow === 'try' ? bassPick : bassNow) === 'fixed' ? roots : 1;   // on the scales that follow the chord, it's always the first
-  for (const p of document.querySelectorAll('.pad')) p.classList.toggle('root', !!(bits >> p.dataset.idx & 1));
+  for (const p of document.querySelectorAll('.pad')) p.classList.toggle('root', bassScale && !!(roots >> p.dataset.idx & 1));
 }
 // Clear empties the loop, and for the next 5 s the same button puts it back.
 function clearButton() {
@@ -614,7 +620,7 @@ function buildGrid(inst) {
   };
   const hit = (pad, x, y) => {
     const p = Number(pad.dataset.idx);
-    vnc.send({ k: 'n', i: inst.id, p, ...(sustains && { h: 1, ...(bassNow === 'try' && { sc: bassPick }) }) });
+    vnc.send({ k: 'n', i: inst.id, p, ...(sustains && { h: 1, sc: bassScale ? 1 : 0 }) });
     if (sustains) {
       sounding = p;
       clearInterval(keep);
@@ -785,7 +791,6 @@ vnc.onMessage(d => {
     write($('#prog'), String(d.prog ?? '').slice(0, 16));
     setRest(Number.isInteger(d.rest) ? d.rest : 0);
     if (Number.isInteger(d.roots)) roots = d.roots;
-    if (d.bass && d.bass !== bassNow) { bassNow = String(d.bass); if (current === 'bass') showTip(INST.bass); }
     lightRoots();
     // the sequencer's playhead: two pattern steps per beat, the second half a beat later
     if (Number.isInteger(d.bar) && Number.isInteger(d.b)) {

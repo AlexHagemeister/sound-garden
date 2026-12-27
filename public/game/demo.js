@@ -26,10 +26,7 @@ export function startDemo({ band, garden, vn }) {
     last = s;
     const t = s % 16;
     // bass syncopates in sixteenths, mostly roots
-    if ([0, 3, 6, 10, 11, 14].includes(t)) {
-      const root = Math.log2(band.bassRoots(s + 1) & -band.bassRoots(s + 1));   // the lowest pad that is the chord's root
-      band.tap(id('bass'), 'bass', (root + (t === 14 ? 2 : t === 11 ? 4 : 0)) % 8);
-    }
+    if ([0, 3, 6, 10, 11, 14].includes(t)) band.tap(id('bass'), 'bass', t === 14 ? 2 : t === 11 ? 4 : 0);
     // bells wander
     if (s % 3 === 0 && Math.random() < 0.8) {
       walk = Math.max(0, Math.min(11, walk + [-2, -1, 1, 2][Math.floor(Math.random() * 4)]));

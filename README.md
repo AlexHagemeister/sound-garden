@@ -164,8 +164,9 @@ Changes from the original:
 - The bass. `game/audio.js`: a clean sub with driven mids above it, in place of a sine and a quiet filtered saw. The sub has its own
   compressor and skips the main one, dips on the kick, and the bed's hum steps back while a bass plays. `game/music.js`: its lowest pad is
   now E1 to D♯2, and notes above that range get a sub an octave down. `game/band.js`: taps land on sixteenths, not eighths, and a held pad
-  sounds until it is let go (`game/controller.html` says when). Its pads play the key's seven notes instead of five that follow the chord, and
-  the phone lights the ones that are the chord's root (`?bass=`; the scales are in `game/music.js` and `game/song.js`).
+  sounds until it is let go (`game/controller.html` says when). A Chord | Scale switch on the phone
+  swaps its five notes that follow the chord for the key's seven, which stay put, with the chord's root lit (`keyScale` in `game/music.js`,
+  `scaleAt` in `game/song.js`).
   The mix also has a little more treble and less low end in the reverb.
 - Wind and note light. Every half minute or so a slow swell of air crosses the meadow, leaning grass and plants
   a little and carrying pollen (`?wind=<0 to 2>`, read in `game/main.js`), and a note's colour lights the ground and

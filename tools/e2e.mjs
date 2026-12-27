@@ -70,17 +70,23 @@ for (const [i, ph] of phones.entries()) {
   const ph = phones[0], pf = ph.frames().find(f => f.url().includes('controller.html'));
   await pf.click('.inst[data-id="bass"]');
   const box = await (await pf.$('.pad[data-idx="4"]')).boundingBox();
+  const switchTo = label => pf.click(`.modes button:has-text("${label}")`), glow = () => pf.evaluate(() => [...document.querySelectorAll('.pad.root')].map(p => p.dataset.idx).join());
+  const plain = await glow();
+  await switchTo('Scale');
   const held = () => frame.evaluate(id => window.__sg.band.players.get(id).bass?.pad ?? null, ids[0]);
+  const onScale = () => frame.evaluate(id => window.__sg.band.players.get(id).bass?.scale, ids[0]);
   await ph.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await ph.mouse.down();
   await ph.waitForTimeout(3500);                   // longer than the screen waits for a phone that has gone quiet
-  const during = await held(), lit = await pf.evaluate(() => [...document.querySelectorAll('.pad.root')].map(p => p.dataset.idx).join());
+  const during = await held(), lit = await glow(), scale = await onScale();
   await ph.mouse.up();
   await ph.waitForTimeout(300);
   const then = await held();
   console.log('bass held for 3.5 s: pad', during, 'and after letting go:', then, '· root pads lit:', lit);
   if (during !== 4 || then !== null) errs.push(`a held bass note: pad ${during} while held, ${then} after`);
-  if (!lit) errs.push('no bass pad was lit as the root');
+  if (!lit || plain || !scale) errs.push(`the bass's scale: pads lit ${lit}, before switching ${plain}, the screen heard ${scale}`);
+  await switchTo('Chord');
+  if (await glow()) errs.push('bass pads still lit after switching back');
   await pf.click('.inst[data-id="bells"]');
 }
 await screen.waitForTimeout(1500);

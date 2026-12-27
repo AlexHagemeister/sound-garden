@@ -12,7 +12,6 @@ import {
 import { createConductor, FIXED } from './song.js';
 
 const LOOKAHEAD = 0.2;          // seconds of music scheduled ahead
-export const BASS_SCALES = ['fixed', 'modes', 'chord'];
 const HOLD_TIMEOUT = 2.6;       // a held surface with no word from the phone for this long is let go
 const DRUMS = ['kick', 'snare', 'clap', 'hat', 'open', 'shaker', 'lowtom', 'hightom', 'rim'];
 // The drum sequencer: each player's pattern is a two-bar loop of eighth notes, one bitmask
@@ -30,11 +29,9 @@ const RANGES = {                // MIDI range per instrument, for pitch → plan
 // restBars: drum loops rest for this many bars at the start of each new song (live taps still play).
 // riseBars: a noise swells over each song's last bars, peaks on the next one's first beat and is gone
 // by the time the drum loops are back. riseLevel: how loud.
-// bassScale: what the bass's pads play. 'fixed': the key's seven notes, the same all song. 'modes': the same seven, counted
-// from the chord's root, so they move with it. 'chord': the five notes that fit the chord best (the original).
 // onSong({ at, step, bpm, key, progression, index, rest }): a new song starts at song time `at`, grid step
 // `step`; `rest` is how long the drum loops rest from there, in seconds.
-export function createBand({ engine, clock, rng = Math.random, song = createConductor(FIXED), restBars = 0, riseBars = 0, riseLevel = 1, bassScale = 'chord', onVisual = () => {}, onBeat = () => {}, onChord = () => {}, onSong = () => {} }) {
+export function createBand({ engine, clock, rng = Math.random, song = createConductor(FIXED), restBars = 0, riseBars = 0, riseLevel = 1, onVisual = () => {}, onBeat = () => {}, onChord = () => {}, onSong = () => {} }) {
   const players = new Map();      // id → { id, color, pan, inst, held, lastNote: Map(pad → step) }
   // The grid's tempo can change where a loop starts. Each stretch of one tempo is a
   // segment: from grid step `step`, at song time `t0`, one sixteenth every `six` seconds.
@@ -320,18 +317,20 @@ export function createBand({ engine, clock, rng = Math.random, song = createCond
     pl.inst = inst;
   }
 
-  /** The note bass pad `pad` plays at step n, on one of BASS_SCALES. */
-  function bassPad(n, pad, scale = bassScale) {
-    const chord = song.chordAt(n);
-    if (scale === 'chord') return bassNote(chord, pad);
+  /**
+   * The note bass pad `pad` plays at step n. Each player chooses: pads that follow the chord (five notes, all of which fit it),
+   * or with `scale` the key's seven notes, which stay put all song, for playing a tune.
+   */
+  function bassPad(n, pad, scale) {
+    if (!scale) return bassNote(song.chordAt(n), pad);
     const { home, pcs } = song.scaleAt(n);
-    return bassScaleNote(pcs, scale === 'modes' ? chord.root : home, pad);
+    return bassScaleNote(pcs, home, pad);
   }
-  /** Which pads of the fixed scale are the chord's root at step n, as bits: the phone lights them. */
+  /** Which pads of the key's scale are the chord's root at step n, as bits: the phone lights them. */
   function bassRoots(n) {
     const { root } = song.chordAt(n);
     let bits = 0;
-    for (let i = 0; i < padCount(INST.bass); i++) if (bassPad(n, i, 'fixed') % 12 === root) bits |= 1 << i;
+    for (let i = 0; i < padCount(INST.bass); i++) if (bassPad(n, i, true) % 12 === root) bits |= 1 << i;
     return bits;
   }
 
@@ -363,9 +362,9 @@ export function createBand({ engine, clock, rng = Math.random, song = createCond
 
   /**
    * A grid pad tap: quantised to the next sixteenth. hold (bass): it sounds until bassUp, and bassStill has to say now and
-   * then that the finger is still there. scale: this player's own choice of BASS_SCALES.
+   * then that the finger is still there. scale (bass): the pads play the key's scale (see bassPad).
    */
-  function tap(id, inst, pad, { hold = false, scale = bassScale } = {}) {
+  function tap(id, inst, pad, { hold = false, scale = false } = {}) {
     const pl = players.get(id);
     const def = INST[inst];
     if (!pl || !def || def.mode !== 'grid' || !(pad >= 0 && pad < padCount(def))) return;

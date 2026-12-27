@@ -83,9 +83,9 @@ npm run frame-timing # does drawing ever make the music late? run it alone, abou
   (CI) gets `low`, and `high` is drawn smaller for a while if frames come slowly; `?quality=high` in the address holds it at full size. The numbers are `QUALITY` at the top of `public/game/world/view.js`.
 - `?wind=<0 to 2>` on the screen sets how far the slow swells of air lean things over (default 1, 0 for none). Alex wants the
   whole scene mellow: idle motion slow enough to miss, and nothing bright or quick but a player's own plant arriving.
-- `?bass=fixed|modes|chord` on the screen sets what the bass's pads play: the key's seven notes, the same all song (default; the
-  phone lights the chord's root), the same seven counted from each chord's root, or the original five. `?bass=try` puts the choice on each phone. Being
-  tried since 2026-12-26: when Alex picks, remove the others. A held bass pad sounds until the finger lifts.
+- The bass has a Chord | Scale switch on the phone. Chord (the default) is five notes that follow the chord, so any pad fits; Scale is the
+  key's seven, which stay put for playing a tune, with the chord's root glowing. A third way, the seven notes counted from each chord's root,
+  was tried and turned down (Alex, 2026-12-26). A held bass pad sounds until the finger lifts.
 - `/play?pulse` on a phone brings back the playing surface's beat pulse (off by default: it read as out of step).
 - Keys on the screen: Q toggles the QR code, F toggles fullscreen.
 - `.claude/launch.json` has a `sound-garden` preview entry for the desktop app.
