@@ -6,7 +6,7 @@
 //   SOLO=mix,bass,-bass CROWD=3 SECONDS=40 BPM=100 KEY=2 PROGRESSION=drift TUNE=busy npm run mix
 // A part is `mix`, an instrument alone, or -instrument: everything but it. KEY is a pitch class (C = 0): the bass's root is
 // lowest in 4 (41 Hz) and highest in 3 (78 Hz). TUNE=busy gives the bass sixteenths, fast repeats and all.
-// SOUND=synth|glass|fuzz is the lead's.
+// SOUND=synth|glass|fuzz is the lead's. KIT=TR-808 plays the drums on a sampled kit.
 // loud: K-weighted loudness (as LUFS, without gating). peak: dBFS. swing: how far loudness moves, second to second.
 // small: loudness of what is above 150 Hz, about what a laptop or TV plays. The rest is the level in each range, in dB.
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -26,7 +26,7 @@ page.on('pageerror', e => { console.log('page error:', e.message); process.exitC
 await page.goto(`${process.env.URL ?? own.url}/info`);
 const opts = {
   seconds: Number(process.env.SECONDS ?? 40), bpm: Number(process.env.BPM ?? 100), crowd: Number(process.env.CROWD ?? 1),
-  key: Number(process.env.KEY ?? 2), sound: process.env.SOUND, tune: process.env.TUNE ?? 'plain',
+  key: Number(process.env.KEY ?? 2), kit: process.env.KIT, sound: process.env.SOUND, tune: process.env.TUNE ?? 'plain',
   progression: process.env.PROGRESSION ?? 'drift', out: !!process.env.OUT,
 };
 if (process.env.OUT) mkdirSync(process.env.OUT, { recursive: true });
@@ -42,7 +42,7 @@ await browser.close();
 await own?.stop();
 
 // Runs in the page.
-async function render({ seconds, bpm, crowd, key, tune, progression, part, out, sound }) {
+async function render({ seconds, bpm, crowd, key, tune, progression, part, out, sound, kit }) {
   const { createEngine } = await import('/game/audio.js');
   const { createBand } = await import('/game/band.js');
   const { createConductor, pin, seeded } = await import('/game/song.js');
@@ -53,9 +53,14 @@ async function render({ seconds, bpm, crowd, key, tune, progression, part, out, 
   const engine = createEngine(ac, { bpm });
   const without = part.startsWith('-'), named = part.replace('-', '');
   for (const [name, s] of Object.entries(engine.strips)) if (part !== 'mix' && name.replace(/^sing/, 'lead').startsWith(named) === without) s.gain.value = 0;
+  if (kit) {
+    const [[name, drums] = []] = await (await import('/game/kits.js')).loadKits(ac, [kit]);
+    if (!drums) throw new Error(`no kit called ${kit}`);
+    engine.kits.set(name, drums);
+  }
   let now = 0;
   const band = createBand({
-    engine, clock: { now: () => now, toAudio: t => Math.max(ac.currentTime, t) }, rng: seeded(9),
+    engine, clock: { now: () => now, toAudio: t => Math.max(ac.currentTime, t) }, rng: seeded(9), kits: () => (kit ? [kit] : []),
     song: createConductor(pin({ tempo: bpm, key, progression }), seeded(1)),
   });
   // parts written in sixteenths over two bars, each step counted from 0

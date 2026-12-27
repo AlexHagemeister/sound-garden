@@ -79,6 +79,10 @@ npm run frame-timing # does drawing ever make the music late? run it alone, abou
   over those bars one of five changes comes over the band, shuffled and never twice in a row (Alex's idea: "think of like dj transtions", a long build and a release, and what drops, drops when the drums come back, never onto pads alone): `breeze` (only the noise), `dive`,
   `lift`, `wash`, `chimes`; `?change=dive` (or `dive,lift`) picks. `?transition=none` turns it all off. The knob is `TRANSITION` in
   `public/game/song.js`. To hear it soon: `/?demo&clear=1&progressions=lament` changes song every 14 to 24 s.
+- Each song has another drum kit, shuffled, never the same twice in a row, from its first beat (Alex's word, 2026-12-27): his picks from six drum machines
+  (TR-808, TR-909, LinnDrum, DMX, SP-12, MPC-60) or `garden`, the drums made live. The quiet garden's percussion plays it too. `?kit=TR-808` (or `DMX,garden`) picks.
+  `npm run kits` makes `public/kits/` from the sample folder on his Mac, and mixes it; it is only needed after changing a pick or a level in `tools/kits.mjs`.
+  Measure with `KIT=TR-808 SOLO=drums,mix npm run mix`.
 - `?dim=<0 to 0.8>` on the screen sets how far the plants are dimmed into the night (default 0.25; 0 is brightest).
 - `?quality=high|low` on the screen picks how much the 3D picture draws. Left out, a machine with no graphics card
   (CI) gets `low`, and `high` is drawn smaller for a while if frames come slowly; `?quality=high` in the address holds it at full size. The numbers are `QUALITY` at the top of `public/game/world/view.js`.
@@ -181,7 +185,8 @@ public/game/         the game (from vibenight, visuals rebuilt since)
   music.js           the chord progressions (written in D), transposing, the safe scale for each chord
   song.js            the song cycle: which key, progression and tempo play when, and all its knobs (SONG)
   band.js            timing: the 16th-note grid, snapping taps onto it, the backing bed
-  audio.js           every sound, synthesized live with Web Audio (no samples), plus the mix chain
+  audio.js           every sound, synthesized live with Web Audio (only the drum kits are samples), plus the mix chain
+  kits.js            loads the sampled drum kits
   ambience.js        what the garden plays by itself: a tune for each song, said, repeated, answered and rested, over soft percussion; steps back when people play
   garden.js          what grows, when and for how long; draws no plants, so tests run it in Node
   words.js           the words on the screen: chord, beat, who is playing
@@ -199,6 +204,7 @@ public/game/         the game (from vibenight, visuals rebuilt since)
   controller.html    the phone interface (picker, pads, sequencer, XY surfaces); plants are SVG, light under fingers is one canvas (`fx`)
   demo.js            ?demo pretend band
 public/vendor/three/ three.js, unmodified, with its MIT licence (VERSION.txt says which)
+public/kits/         the sampled drum kits, made by tools/kits.mjs: one file of sounds and a list of them
 public/sdk/          vibenight SDK files the game imports from /sdk/ (vendored from 2fcd3da, unchanged)
 test/                unit tests (npm test)
 tools/mac-app/       makes the Mac app that starts and stops the server (build.sh, main.applescript, garden.sh, icon.svg)
@@ -206,6 +212,7 @@ tools/test-server.mjs  starts server.js on a spare port, for tests and tools
 tools/e2e.mjs        headless smoke test
 tools/beat-timing.mjs  phone beat dots vs the sound, in ms (SKEW= and JITTER= for hard cases)
 tools/frame-timing.mjs frame times and whether sounds are scheduled in time, under a full room
+tools/kits.mjs       makes and mixes the sampled drum kits
 tools/mix.mjs        how loud each instrument is, and where, from a rendered room
 tools/shots.mjs      pictures of the big screen, for judging how it looks
 tools/phone-shots.mjs  the same for the phone: every instrument and mode, touched, joining, resting, on its side

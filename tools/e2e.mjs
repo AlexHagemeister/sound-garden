@@ -243,6 +243,11 @@ await screen.screenshot({ path: `${OUT}/sg-screen.png` });
   await fr.waitForFunction(() => window.__sg);
   await screen.mouse.click(800, 450);
   await fr.waitForFunction(() => window.__sg.ac.state === 'running');
+  // every sampled drum kit is in, whole: without them the garden's drums play and nobody would be told
+  const kits = await fr.waitForFunction(() => window.__sg.engine.kits.size && [...window.__sg.engine.kits].map(([name, k]) => `${name} ${Object.values(k).filter(d => d.buffer.duration > 0.01).length}`), null, { timeout: 8000 }).then(h => h.jsonValue(), () => []);
+  console.log('drum kits:', kits.join(', '));
+  const listed = await (await fetch(`${B}/kits/kits.json`)).json();
+  if (kits.length !== listed.length || kits.some(k => !k.endsWith(' 9'))) errs.push('the sampled drum kits did not all load');
   // when each drum loop hit and each beat sounds, in song time
   await fr.evaluate(() => { const { engine: e, ac, clock } = window.__sg; window.__hits = []; const d = e.drum; e.drum = (name, at, o) => { if (name === 'kick') window.__hits.push(clock.now() + at - ac.currentTime); return d(name, at, o); }; window.__sweeps = []; const sw = e.sweep; e.sweep = (at, peak, wash, o) => { window.__sweeps.push({ rise: peak - at, wash, peak: clock.now() + peak - ac.currentTime }); return sw(at, peak, wash, o); }; });
   for (const s of [0, 2, 4, 6, 8, 10, 12, 14]) await pf.click(`.cell[data-s="${s}"][data-d="0"]`);

@@ -12,7 +12,8 @@
     "test:all": "npm test && npm run e2e",
     "beat-timing": "node tools/beat-timing.mjs",
     "frame-timing": "node tools/frame-timing.mjs",
-    "mix": "node tools/mix.mjs"
+    "mix": "node tools/mix.mjs",
+    "kits": "node tools/kits.mjs"
   },
   "engines": {
     "node": ">=26"

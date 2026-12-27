@@ -23,7 +23,7 @@ function fakeEngine() {
     padVoice: voice('padVoice'),
     choirVoice: (m, h, at) => { calls.push({ fn: 'choirVoice', m: [m, h], at }); return { setNotes(n, t) { calls.push({ fn: 'choirVoice.setNotes', m: n, at: t }); }, setVowel() {}, release() {} }; },
   };
-  for (const fn of ['bell', 'pluck', 'bass', 'lead', 'drone', 'drum']) engine[fn] = (m, at) => calls.push({ fn, m, at });
+  for (const fn of ['bell', 'pluck', 'bass', 'lead', 'drone', 'drum']) engine[fn] = (m, at, o) => calls.push({ fn, m, at, kit: o?.kit });
   engine.bass = (m, at, o) => {
     const c = { fn: 'bass', m, at, len: o.len, end: null };
     calls.push(c);
@@ -39,16 +39,15 @@ function fakeEngine() {
   return { engine, calls };
 }
 
-function setup({ start = 0, song, restBars, riseBars, riseLevel, changes } = {}) {
+function setup({ start = 0, seed = 42, song, restBars, riseBars, riseLevel, changes, kits } = {}) {
   let now = start;
   const clock = { now: () => now, toAudio: t => t };
   const { engine, calls } = fakeEngine();
   const beats = [];
   // seeded rng so ambient runs are the same every time
-  let seed = 42;
   const rng = () => ((seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31);
   const songs = [], seen = [];
-  const band = createBand({ onVisual: v => seen.push(v), engine, clock, rng, song, restBars, riseBars, riseLevel, changes, onBeat: b => beats.push(b), onSong: x => songs.push(x) });
+  const band = createBand({ onVisual: v => seen.push(v), engine, clock, rng, song, restBars, riseBars, riseLevel, changes, kits, onBeat: b => beats.push(b), onSong: x => songs.push(x) });
   band.start(start);
   band.addPlayer({ id: 'p1', color: '#fff', index: 0 }, 'bells');
   return { band, engine, calls, beats, songs, seen, set: t => { now = t; } };
@@ -681,6 +680,83 @@ test('in songs of one loop, a change leaves the last one its release: the drums 
       if (i) assert.ok(c.at >= made[i - 1].drop + 4 * 60 / 140 - 1e-6, `${progression}, ${restBars} bars: ${(c.at - made[i - 1].drop).toFixed(2)} s after the last`);
     });
   }
+});
+
+test('every song has a drum kit of its own, shuffled, and it changes on the song\'s first beat, for taps too', () => {
+  const song = createConductor(readSong(new URLSearchParams('clear=1&progressions=lament&tempos=120,140')));
+  const all = ['garden', 'a', 'b', 'c'];
+  const { band, calls, songs, set } = setup({ song, restBars: 1, kits: () => all });
+  for (let s = 0; s < 16; s += 2) band.seqSet('p1', s, 0, true);
+  let taps = 0;
+  for (let t = 0; t < 300; t += 0.05) { set(t); band.tick(); if (++taps % 7 === 0) band.tap('p1', 'drums', 3); }
+  const starts = [0, ...songs.map(s => s.at)], hits = calls.filter(c => c.fn === 'drum');
+  const kits = starts.slice(0, -1).map((from, i) => {
+    const here = new Set(hits.filter(h => h.at >= from - 1e-6 && h.at < starts[i + 1] - 1e-6).map(h => h.kit));
+    assert.equal(here.size, 1, `song ${i}: ${[...here]}`);
+    return [...here][0];
+  });
+  assert.ok(kits.length >= 12);
+  for (let i = 0; i + 4 <= kits.length; i += 4) assert.equal(new Set(kits.slice(i, i + 4)).size, 4, 'each once before any again');
+  for (let i = 1; i < kits.length; i++) assert.notEqual(kits[i], kits[i - 1]);
+});
+
+test('with no sampled kits the drums are the garden\'s, and kits that load late wait for the next song', () => {
+  let there = [];
+  const { song, T } = tempoChange();
+  const { band, calls, set } = setup({ song, kits: () => there });
+  const kits = () => calls.filter(c => c.fn === 'drum' && c.m === 'rim').map(c => c.kit);
+  for (let t = 0; t < T + 2; t += 0.05) {
+    set(t); band.tick();
+    if (t > 20) there = ['a'];
+    if (Math.round(t / 0.05) % 100 === 0) band.tap('p1', 'drums', 8);
+  }
+  assert.deepEqual([...new Set(kits().slice(0, -1))], ['garden']);
+  set(T + 2.5); band.tap('p1', 'drums', 8);
+  assert.equal(kits().at(-1), 'a');
+});
+
+test('kits that are in within a song\'s first bars play in it, and in a song without end whenever they are in', () => {
+  for (const [url, from] of [['clear=0', 0.5], ['clear=180', 0.5], ['clear=0', 60]]) {
+    const all = ['garden', 'a', 'b'];
+    let now = 0;
+    const { band, calls, set } = setup({ song: createConductor(readSong(new URLSearchParams(url))), kits: () => (now >= from ? all : []) });
+    for (; now < 80; now += 0.05) { set(now); band.tick(); if (Math.round(now * 20) % 10 === 0) band.tap('p1', 'drums', 8); }
+    const kits = calls.filter(c => c.fn === 'drum' && c.at > from + 0.5).map(c => c.kit);
+    assert.equal(new Set(kits).size, 1);
+    assert.ok(all.includes(kits[0]));
+    all.shift();                                     // and with no garden among them, as with ?kit=a
+    now = 0;
+    const held = setup({ song: createConductor(readSong(new URLSearchParams(url))), kits: () => (now >= from ? all : []) });
+    for (; now < 80; now += 0.05) { held.set(now); held.band.tick(); if (Math.round(now * 20) % 10 === 0) held.band.tap('p1', 'drums', 8); }
+    assert.notEqual(held.calls.filter(c => c.fn === 'drum').at(-1).kit, 'garden', `${url}, in after ${from} s`);
+  }
+});
+
+test('a song left on the garden\'s drums is not followed by another on them', () => {
+  for (let n = 0; n < 30; n++) {
+    const { song, T } = tempoChange();
+    let now = 0;
+    const { band, calls, set } = setup({ song, kits: () => (now > 20 ? ['garden', 'a', 'b'] : []), start: 0, seed: n * 977 + 1 });
+    for (; now < T + 1; now += 0.05) { set(now); band.tick(); if (Math.round(now * 20) % 20 === 0) band.tap('p1', 'drums', 8); }
+    assert.notEqual(calls.filter(c => c.fn === 'drum').at(-1).kit, 'garden');
+  }
+});
+
+test('the quiet garden plays the song\'s kit too', () => {
+  const { band, calls, set } = setup({ kits: () => ['a'] });
+  for (let t = 0; t < 60; t += 0.05) { set(t); band.tick(); }
+  const hits = calls.filter(c => c.fn === 'drum');
+  assert.ok(hits.length > 10 && hits.every(c => c.kit === 'a'));
+});
+
+test('a repeated run makes the same song changes, whenever the kits are in', () => {
+  const run = (from, drumming) => {
+    const { band, calls, set } = setup({ song: createConductor(readSong(new URLSearchParams('clear=1&progressions=lament&tempos=140'))), riseBars: 4, changes: CHANGES, kits: () => (now >= from ? ['a', 'b', 'c'] : []) });
+    let now = 0;
+    for (; now < 150; now += 0.05) { set(now); band.tick(); if (drumming && Math.round(now * 20) % 30 === 0) band.tap('p1', 'drums', 0); }
+    return calls.filter(c => c.fn === 'change').map(c => c.m).join();
+  };
+  assert.equal(run(0, true), run(40, true));
 });
 
 test('the chimes quicken towards the new song, land on its root, and thin out after it, in key all the way', () => {
