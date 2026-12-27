@@ -94,7 +94,8 @@ npm run frame-timing # does drawing ever make the music late? run it alone, abou
   word); no zone changes its note before the next song (Alex's word), and those that
   only pass through the chord sounding are dim. Left to right goes from plain to bright, or on Fuzz from
   steady to a strong vibrato. A second finger
-  takes the held note along with no new attack, and lifting it slides back. It is on the sixteenths like the rest (Alex's word), and a slide that
+  takes the held note along with no new attack, and lifting it slides back; on Fuzz
+  each note starts afresh instead (Alex's word; a hard guitar pick on each sounded bad to him). It is on the sixteenths like the rest (Alex's word), and a slide that
   crosses zones faster than that plays them all, on 32nds and 64ths in between. Synth (a supersaw, the one Alex loves) | Glass | Fuzz is its
   sound, `LEADS` in `audio.js`; a flute and a bowed string were tried and dropped, as "less good versions of the synth". It grows the
   choir's lantern lily for now: its own plant waits for Alex to like the sound.

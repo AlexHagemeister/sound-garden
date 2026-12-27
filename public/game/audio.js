@@ -606,10 +606,10 @@ export function createEngine(ac, { bpm = 90 } = {}) {
         };
       },
     },
-    // An overdriven string that will not stop: x is how hard the hand shakes it, from not at all. Held, it starts to feed back, an octave and a
-    // twelfth up.
+    // An overdriven string that will not stop: x is how hard the hand shakes it, from not at all. Every note starts afresh, sliding
+    // or not (Alex; a harder pick than this sounded bad to him). Held, it starts to feed back, an octave and a twelfth up.
     fuzz: {
-      vib: [0, 75], rates: [5], faster: 0.25, drift: 3, motion: 500, halo: 0.012, attack: 0.012, glide: 0.02, fade: 0.14, level: 0.033,
+      vib: [0, 75], rates: [5], faster: 0.25, afresh: true, drift: 3, motion: 500, halo: 0.012, attack: 0.012, glide: 0.02, fade: 0.14, level: 0.033,
       build(v) {
         const push = v.gain(5), sh = v.keep(ac.createWaveShaper()), back = v.gain(0.9), pre = v.gain(1);
         sh.curve = fuzzCurve; sh.oversample = '2x';
@@ -682,6 +682,13 @@ export function createEngine(ac, { bpm = 90 } = {}) {
     const all = x => [...(shape?.(x) ?? []), ...(L.faster ? hands.map((o, i) => [o.frequency, L.rates[i] * (1 + L.faster * x), 0]) : []), ...vibs.map(g => [g.gain, L.vib[0] + (L.vib[1] - L.vib[0]) * x, 0.3])];
     for (const [prm, v, wait] of all(tone)) if (wait) prm.setTargetAtTime(v, t + wait, 0.25); else prm.value = v;
     amp.gain.setValueAtTime(0, t);
+    // the note before is cut short, and this one comes in as the first did
+    const strike = at => {
+      const stop = Math.max(0, at - 0.012);
+      amp.gain.cancelScheduledValues(stop);
+      amp.gain.setTargetAtTime(0, stop, 0.003);
+      amp.gain.setTargetAtTime(L.level, at, L.attack);
+    };
     amp.gain.setTargetAtTime(L.level, t, L.attack);
     pulse?.(t);
     let until = Infinity, goal = midi, moves = [t];                     // moves: when it last went somewhere, or will
@@ -695,17 +702,17 @@ export function createEngine(ac, { bpm = 90 } = {}) {
         for (const s of moving) s.stop(at + tau * 8);
       },
       release(at) { v.end(Math.max(at, 0), L.fade); },
-      /** Go to another note at `at`, instead of anything planned from then on. */
-      setNote(m, at) {
+      /** Go to another note at `at`, instead of anything planned from then on. carried: the chord moved it, not the player. */
+      setNote(m, at, carried = false) {
         // in a quick run it glides quicker, so that each note on the way is reached and heard
         moves = moves.filter(x => x < at - 0.001).slice(-3);
-        const to = mtof(m), glide = Math.max(0.006, Math.min(L.glide, (at - (moves.at(-1) ?? t)) / 5));
+        const to = mtof(m), glide = L.afresh && !carried ? 0.001 : Math.max(0.006, Math.min(L.glide, (at - (moves.at(-1) ?? t)) / 5));
         moves.push(at);
         for (const [prm, times] of tuned) {
           prm.cancelScheduledValues(at);
           prm.setTargetAtTime(to * times, at, glide);
         }
-        if (m !== goal) pulse?.(at);
+        if (m !== goal && !carried) { if (L.afresh) strike(at); pulse?.(at); }
         goal = m;
       },
       setTone(x, at) {

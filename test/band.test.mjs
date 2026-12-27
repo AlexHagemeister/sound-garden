@@ -32,7 +32,7 @@ function fakeEngine() {
   engine.sing = (m, at, o) => {
     const c = { fn: 'sing', m, at, sound: o.sound, tone: o.tone, end: null };
     calls.push(c);
-    return { release: t => { c.end = t; }, setNote: (m, at) => calls.push({ fn: 'sing.setNote', m, at }), setTone: x => { c.tone = x; } };
+    return { release: t => { c.end = t; }, setNote: (m, at, carried) => calls.push({ fn: 'sing.setNote', m, at, carried }), setTone: x => { c.tone = x; } };
   };
   engine.sweep = (at, peak, wash, o) => calls.push({ fn: 'sweep', at, peak, wash, level: o.level });
   return { engine, calls };
@@ -691,6 +691,7 @@ test('moving within a zone starts and moves nothing, and a flood of zones cannot
   for (let i = 0; i < 500; i++) band.xy('p1', 'lead', 'm', 0.9, zoneY(i % 9));
   band.xy('p1', 'lead', 'm', 0.9, zoneY(5));
   assert.equal(calls.filter(c => c.fn === 'sing').length, 1, 'one voice');
+  assert.ok(!calls.filter(c => c.fn === 'sing.setNote').at(-1).carried);
   assert.equal(sung(calls, 1.3 + 4.5 * S), scaleNote(chordAt(0), 57, 5));
 });
 
@@ -728,6 +729,7 @@ test('a lead held still follows its zone into the next chord', () => {
     const { band, calls, set } = setup();
     set(C * S - 1); band.xy('p1', 'lead', 's', 0.5, zoneY(k));
     for (let t = C * S - 1; t < C * S + 0.5; t += 0.02) { set(t); band.tick(); }
+    assert.ok(calls.filter(c => c.fn === 'sing.setNote').every(c => c.carried), 'the chord moved it, not the finger');
     assert.equal(sung(calls, C * S - 0.02), scaleNote(chordAt(0), 57, k));
     assert.equal(sung(calls, C * S + 0.02), scaleNote(chordAt(C), 57, k));
   }

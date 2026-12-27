@@ -515,7 +515,7 @@ export function createBand({ engine, clock, rng = Math.random, song = createCond
   /** The lead was just sent somewhere: if the next chord change after that is scheduled already, send it on from there. */
   function leadThenChange(h) {
     const change = (Math.floor(h.pos / STEPS_PER_CHORD) + 1) * STEPS_PER_CHORD, at = change < nextStep ? audioAt(stepTime(change)) : null;
-    if (at != null) h.voice?.setNote(leadNote(change, h.zone, h.all), at);
+    if (at != null) h.voice?.setNote(leadNote(change, h.zone, h.all), at, true);
   }
 
   function heldNotes(h, chord) {
@@ -544,7 +544,7 @@ export function createBand({ engine, clock, rng = Math.random, song = createCond
   function retune(pl, n, at) {
     const h = pl.held;
     if (!h?.voice) return;
-    if (h.inst === 'lead') { if (at != null && h.pos < n) h.voice.setNote(leadNote(n, h.zone, h.all), at); return; }
+    if (h.inst === 'lead') { if (at != null && h.pos < n) h.voice.setNote(leadNote(n, h.zone, h.all), at, true); return; }
     const notes = heldNotes(h, song.chordAt(n));
     const key = notes.join(',');
     if (key === h.notesKey) return;

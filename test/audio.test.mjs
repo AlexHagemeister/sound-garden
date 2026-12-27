@@ -110,3 +110,15 @@ test('on Fuzz, left is a steady note and right is a strong vibrato; its drive st
   assert.equal(moved.length, 1, 'one thing moves');
   assert.ok(moved[0] >= 50, `${moved[0]} cents`);
 });
+
+test('on Fuzz every note a player goes to starts afresh, but not one the chord moves; on Synth a slide has no attack', () => {
+  const struck = (sound, carried) => {
+    const { ac } = fakeContext(), gains = [], made = ac.createGain;
+    ac.createGain = () => { const g = made(); gains.push(g.gain); return g; };
+    const v = createEngine(ac).sing(60, 0, { sound, owner: 'p' });
+    v.setNote(64, 5, carried);
+    // silenced for a moment, then back as it was
+    return gains.some(g => g.goal(4.9) > 0 && g.goal(4.995) === 0 && g.goal(6) === g.goal(4.9));
+  };
+  assert.deepEqual([struck('fuzz', false), struck('fuzz', true), struck('synth', false)], [true, false, false]);
+});
