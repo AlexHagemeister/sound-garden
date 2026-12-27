@@ -606,12 +606,12 @@ export function createEngine(ac, { bpm = 90 } = {}) {
         };
       },
     },
-    // An overdriven string that will not stop: x is how hard the hand shakes it, from not at all. Every note starts afresh, sliding
-    // or not (Alex; a harder pick than this sounded bad to him). Held, it starts to feed back, an octave and a twelfth up.
+    // An overdriven string that will not stop: x is how hard the hand shakes it, from not at all. Every note is struck afresh, hard and
+    // bright, sliding or not, and then holds: when it fell away after the attack it sounded bad (Alex). Held, it starts to feed back, an octave and a twelfth up.
     fuzz: {
       vib: [0, 75], rates: [5], faster: 0.25, afresh: true, drift: 3, motion: 500, halo: 0.012, attack: 0.012, glide: 0.02, fade: 0.14, level: 0.033,
       build(v) {
-        const push = v.gain(5), sh = v.keep(ac.createWaveShaper()), back = v.gain(0.9), pre = v.gain(1);
+        const push = v.gain(9), sh = v.keep(ac.createWaveShaper()), back = v.gain(0.9), pre = v.gain(1);
         sh.curve = fuzzCurve; sh.oversample = '2x';
         const voice = v.keep(filter('peaking', 900, 1.2)), bite = v.keep(filter('peaking', 2500, 1.4)), cabs = [v.keep(filter('lowpass', 4000, 0.6)), v.keep(filter('lowpass', 4800, 0.6))];
         voice.gain.value = 8; bite.gain.value = 5;
@@ -627,8 +627,9 @@ export function createEngine(ac, { bpm = 90 } = {}) {
         howl.connect(v.out);
         return {
           pulse(at) {
-            pick.gain.cancelScheduledValues(at); pick.gain.setTargetAtTime(0.35, at, 0.001); pick.gain.setTargetAtTime(0, at + 0.004, 0.014);
-            howl.gain.cancelScheduledValues(at); howl.gain.setTargetAtTime(0.06, at, 0.03); howl.gain.setTargetAtTime(0.55, at + 0.5, 0.7);
+            pick.gain.cancelScheduledValues(at); pick.gain.setTargetAtTime(0.6, at, 0.001); pick.gain.setTargetAtTime(0, at + 0.005, 0.012);
+            push.gain.cancelScheduledValues(at); push.gain.setTargetAtTime(15, at, 0.002); push.gain.setTargetAtTime(9, at + 0.03, 0.2);   // it bites, and stays fierce
+            howl.gain.cancelScheduledValues(at); howl.gain.setTargetAtTime(0, at, 0.01); howl.gain.setTargetAtTime(0.5, at + 0.15, 0.5);
           },
         };
       },
@@ -682,14 +683,15 @@ export function createEngine(ac, { bpm = 90 } = {}) {
     const all = x => [...(shape?.(x) ?? []), ...(L.faster ? hands.map((o, i) => [o.frequency, L.rates[i] * (1 + L.faster * x), 0]) : []), ...vibs.map(g => [g.gain, L.vib[0] + (L.vib[1] - L.vib[0]) * x, 0.3])];
     for (const [prm, v, wait] of all(tone)) if (wait) prm.setTargetAtTime(v, t + wait, 0.25); else prm.value = v;
     amp.gain.setValueAtTime(0, t);
-    // the note before is cut short, and this one comes in as the first did
+    // the note before is cut short, and this one is struck, and holds
     const strike = at => {
-      const stop = Math.max(0, at - 0.012);
+      const stop = Math.max(0, at - 0.022);
       amp.gain.cancelScheduledValues(stop);
-      amp.gain.setTargetAtTime(0, stop, 0.003);
-      amp.gain.setTargetAtTime(L.level, at, L.attack);
+      amp.gain.setTargetAtTime(0, stop, 0.004);
+      amp.gain.setTargetAtTime(L.level * 1.7, at, 0.002);
+      amp.gain.setTargetAtTime(L.level, at + 0.035, 0.05);
     };
-    amp.gain.setTargetAtTime(L.level, t, L.attack);
+    if (L.afresh) strike(t); else amp.gain.setTargetAtTime(L.level, t, L.attack);
     pulse?.(t);
     let until = Infinity, goal = midi, moves = [t];                     // moves: when it last went somewhere, or will
     const v = {
