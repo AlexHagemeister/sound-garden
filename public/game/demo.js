@@ -44,7 +44,7 @@ export function startDemo({ band, garden, vn }) {
     band.xy(id('arp'), 'arp', 'm', 0.8, 0.45 + 0.2 * Math.sin(ph * 0.4));
     // a tune on the lead, two bars on and two off, each note held a while
     const TUNE = { 0: 3, 6: 5, 12: 4, 16: 6, 22: 5, 26: 2 }, at = s % 64;
-    if (at === 0) band.xy(id('lead'), 'lead', 's', 0.4, 0.35, INST.lead.sounds[Math.floor(s / 64) % INST.lead.sounds.length].id);
+    if (at === 0) band.xy(id('lead'), 'lead', 's', 0.4, 0.35, { sound: INST.lead.sounds[Math.floor(s / 64) % INST.lead.sounds.length].id });
     else if (at < 31) { tune = TUNE[at] ?? tune; band.xy(id('lead'), 'lead', 'm', 0.35 + (at % 8) * 0.05, (tune + 0.5) / INST.lead.zones); }
     else if (at === 31) band.xy(id('lead'), 'lead', 'e', 0, 0);
   }, 20);

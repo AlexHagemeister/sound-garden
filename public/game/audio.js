@@ -574,95 +574,117 @@ export function createEngine(ac, { bpm = 90 } = {}) {
     };
   }
 
-  // The lead: one sustained voice for each player, gliding from note to note. x (`tone`) opens its filter, from dark to bright.
-  // Nothing in it stands still: the layers drift against each other, the filter breathes, and the vibrato comes in once a note
-  // has been held a little. A halo an octave up goes only to the reverb, so it hangs behind the note instead of on it.
-  //   oscs: [type, times the note, cents, level, side]. rates: vibratos, shared out among the oscs, so they are never in step.
-  //   breath: air round the note. swell: loudness from left to right. drift: how far the layers wander, in cents.
-  //   motion: how far the filter breathes, in cents. slope: filters in a row.
+  // The lead: one sustained voice for each player, gliding from note to note. x (`tone`) takes it from plain to bright, in a way
+  // of its own for each sound. Nothing in it stands still: a slow tide pulls the layers apart and together, another breathes with
+  // the filters, and the vibrato comes in once a note has been held a little. A halo an octave up goes only to the reverb, so it
+  // hangs behind the note instead of on it.
+  //   vib: vibrato in cents from left to right, rates: of each hand that shakes it. drift, motion: how far the tides go, in cents.
+  //   build(v): makes the sound, into v.out, and returns { shape, pulse }.
+  //     shape(x): [param, value, how long into the note it may begin] for each thing x moves
+  //     pulse(at): what happens at the start of every note, sliding or not
   const LEADS = {
-    // two players a hair apart, and one an octave down for body
-    flute: {
-      oscs: [['sine', 1, -4, 0.55, -0.4], ['triangle', 1, 5, 0.5, 0.4], ['triangle', 0.5, 0, 0.2], ['sine', 2, 3, 0.2, 0.6], ['sine', 2, -5, 0.14, -0.6], ['sawtooth', 1, 2, 0.07]],
-      breath: 0.2, cut: [700, 6000], slope: 1, q: 0.8, body: [[850, 4], [2300, 3]], vib: [9, 22], rates: [4.7, 5.2], tremble: 0.1, swell: [0.8, 1.05],
-      drift: 5, motion: 260, halo: 0.04, attack: 0.05, glide: 0.035, fade: 0.16, level: 0.074,
+    // Bowed crystal: pure tones, a ring that x makes glassier, high partials that twinkle each in its own time, and a ping on every note.
+    glass: {
+      vib: [3, 12], rates: [4.3, 4.9], drift: 4, motion: 0, halo: 0.036, attack: 0.07, glide: 0.03, fade: 0.4, level: 0.062,
+      build(v) {
+        for (const [times, cents, level, side] of [[1, -3, 0.5, -0.6], [1, 3, 0.5, 0.6], [0.5, 0, 0.16, 0], [2, 2, 0.12, 0]]) v.osc('sine', times, cents, level, side);
+        const depth = v.gain(0), track = v.gain(v.f), ring = v.osc('sine', 1, 0, 0.42), mod = v.osc('sine', 3, 1, 0);
+        v.tuned.push([track.gain, 1]);             // the ring's depth goes with the note
+        mod.connect(track).connect(depth).connect(ring.frequency);
+        const sky = v.gain(0);
+        sky.connect(v.out);
+        for (const [times, rate, level, side] of v.crowd ? [] : [[4, 1.7, 0.16, -0.9], [6, 2.9, 0.1, 0.9], [8, 4.1, 0.08, -0.4], [5, 2.3, 0.08, 0.5]]) {
+          const wink = v.gain(level), lfo = v.start(osc('sine', rate + Math.random() * 0.3)), by = v.gain(level);
+          lfo.connect(by).connect(wink.gain);
+          v.osc('sine', times, 0, 1, side, wink);
+          wink.connect(sky);
+        }
+        const pings = [[4, 0.3, 0.22], [7.1, 0.12, 0.05]].map(([times, level, tau]) => { const g = v.gain(0); v.osc('sine', times, 0, 1, 0, g); g.connect(v.out); return [g.gain, level, tau]; });
+        return {
+          shape: x => [[depth.gain, 0.05 + 2.1 * x * x, 0], [sky.gain, 0.1 + 1.5 * x, 0]],
+          pulse(at) { for (const [prm, level, tau] of pings) { prm.cancelScheduledValues(at); prm.setTargetAtTime(level, at, 0.002); prm.setTargetAtTime(0, at + 0.012, tau); } },
+        };
+      },
     },
-    // a small section: four bows, each with its own hand, over a low one, in a wooden box
-    bow: {
-      oscs: [['sawtooth', 1, -7, 0.3, -0.7], ['sawtooth', 1, 6, 0.3, 0.7], ['sawtooth', 1, -2, 0.3, 0.25], ['sawtooth', 1, 11, 0.2, -0.25], ['sawtooth', 0.5, 3, 0.22], ['sawtooth', 2, -5, 0.05, 0.5]],
-      breath: 0.05, cut: [650, 7500], slope: 1, q: 0.6, body: [[290, 4], [520, 5], [1200, 4], [2700, 5]], vib: [10, 26], rates: [5.1, 5.7, 6.1], tremble: 0.05, swell: [0.8, 1.05],
-      drift: 6, motion: 180, halo: 0.03, attack: 0.09, glide: 0.05, fade: 0.2, level: 0.085,
+    // An overdriven string that will not stop: x is how hard it is driven. Held, it starts to feed back, an octave and a twelfth up.
+    fuzz: {
+      vib: [16, 34], rates: [5.4], drift: 3, motion: 500, halo: 0.012, attack: 0.012, glide: 0.055, fade: 0.14, level: 0.033,
+      build(v) {
+        const push = v.gain(1), sh = v.keep(ac.createWaveShaper()), back = v.gain(1), pre = v.gain(1);
+        sh.curve = fuzzCurve; sh.oversample = '2x';
+        const voice = v.keep(filter('peaking', 900, 1.2)), bite = v.keep(filter('peaking', 2500, 1.4)), cabs = [v.keep(filter('lowpass', 4000, 0.6)), v.keep(filter('lowpass', 4800, 0.6))];
+        voice.gain.value = 8; bite.gain.value = 5;
+        [pre, v.keep(filter('highpass', 170, 0.6)), voice, push, sh, back, bite, ...cabs, v.out].reduce((x, y) => x.connect(y));
+        v.breathing.connect(voice.detune);
+        v.osc('sawtooth', 1, 0, 0.34, 0, pre); v.osc('square', 1, 4, 0.14, 0, pre);
+        const pick = v.gain(0), n = noise();
+        n.loop = true;
+        n.connect(pick).connect(pre);
+        v.start(n);
+        const howl = v.gain(0), more = v.gain(1);
+        v.osc('sine', 2, 0, 0.5, -0.3, howl); v.osc('sine', 3, 0, 0.32, 0.3, howl);
+        howl.connect(more).connect(v.out);
+        return {
+          shape: x => [[push.gain, 0.7 * 26 ** x, 0], [back.gain, 1.5 * 0.42 ** x, 0], [cabs[0].frequency, 2200 + 3000 * x, 0], [more.gain, 0.35 + 0.9 * x, 0]],
+          pulse(at) {
+            pick.gain.cancelScheduledValues(at); pick.gain.setTargetAtTime(0.35, at, 0.001); pick.gain.setTargetAtTime(0, at + 0.004, 0.014);
+            howl.gain.cancelScheduledValues(at); howl.gain.setTargetAtTime(0.06, at, 0.03); howl.gain.setTargetAtTime(0.62, at + 0.5, 0.7);
+          },
+        };
+      },
     },
-    // a supersaw: seven saws, apart in pitch and across the room, with an octave under and over them. x is its filter and nothing else
+    // A supersaw: seven saws, apart in pitch and across the room, with an octave under and over them. x is its filter and nothing else.
     synth: {
-      oscs: [['sawtooth', 1, 0, 0.28], ...[[-5, 0.35, 0.21], [5, -0.35, 0.21], [-13, -0.65, 0.19], [13, 0.65, 0.19], [-23, 0.95, 0.16], [23, -0.95, 0.16]].map(([cents, side, level]) => ['sawtooth', 1, cents, level, side]),
-        ['square', 0.5, 0, 0.13], ['sawtooth', 2, -9, 0.06, 0.8], ['sawtooth', 2, 9, 0.06, -0.8]],
-      breath: 0, cut: [300, 13000], slope: 2, q: 2.5, drive: true, vib: [5, 5], rates: [5.2], tremble: 0, swell: [1, 1],
-      drift: 4, motion: 320, halo: 0.024, attack: 0.014, glide: 0.045, fade: 0.18, level: 0.088,
+      vib: [5, 5], rates: [5.2], drift: 4, motion: 320, halo: 0.024, attack: 0.014, glide: 0.045, fade: 0.18, level: 0.088,
+      build(v) {
+        const sh = v.keep(ac.createWaveShaper()), lps = [v.keep(filter('lowpass', 1000, 2.5)), ...(v.crowd ? [] : [v.keep(filter('lowpass', 1000, 0.5))])], pre = v.gain(1);
+        sh.curve = drive;
+        [pre, sh, ...lps, v.out].reduce((x, y) => x.connect(y));
+        for (const lp of lps) v.breathing.connect(lp.detune);
+        const saws = [[1, 0, 0.28, 0], [1, -5, 0.21, 0.35], [1, 5, 0.21, -0.35], [1, -13, 0.19, -0.65], [1, 13, 0.19, 0.65], [1, -23, 0.16, 0.95], [1, 23, 0.16, -0.95], [2, -9, 0.06, 0.8], [2, 9, 0.06, -0.8]];
+        for (const [times, cents, level, side] of v.crowd ? saws.slice(0, 3) : saws) v.osc('sawtooth', times, cents, level, side, pre);
+        if (!v.crowd) v.osc('square', 0.5, 0, 0.13, 0, pre);
+        return { shape: x => lps.map(lp => [lp.frequency, 300 * (13000 / 300) ** x, 0]) };
+      },
     },
   };
+  const fuzzCurve = tanhCurve(4);
   const FULL_LEADS = 6;                            // how many can sing at once with every layer
   const lastSung = new Map();
-  function sing(midi, t, { sound = 'flute', tone = 0.4, pan = 0, owner = 'house' } = {}) {
+  function sing(midi, t, { sound = 'synth', tone = 0.4, pan = 0, owner = 'house' } = {}) {
     lastSung.get(owner)?.end(t, 0.02);             // one voice each: the last one gives way
     const L = LEADS[sound], f = mtof(midi), nodes = [], moving = [], tuned = [];   // moving: what has to be stopped. tuned: [param, times the note]
-    const crowd = lastSung.size >= FULL_LEADS, layers = crowd ? L.oscs.slice(0, 3) : L.oscs;   // among many nobody hears the finer layers, and thirty of them would choke the machine
-    const keep = n => { nodes.push(n); return n; };
+    const keep = n => { nodes.push(n); return n; }, own = v => keep(gain(v));
     const start = (o, at = t) => { keep(o); moving.push(o); o.start(at); return o; };
+    const crowd = lastSung.size >= FULL_LEADS;     // among many nobody hears the finer layers, and thirty of them would choke the machine
     live++;
-    const pre = keep(gain(1)), amp = keep(gain(0)), trem = keep(gain(1)), swell = keep(gain(1)), p = keep(panner(pan * 0.5));
-    const lps = Array.from({ length: crowd ? 1 : L.slope }, (_, k) => keep(filter('lowpass', 1000, k ? 0.5 : L.q)));
-    const chain = [pre];
-    if (L.drive) { const sh = keep(ac.createWaveShaper()); sh.curve = drive; chain.push(sh); }
-    chain.push(...lps);
-    for (const [hz, db] of L.body ?? []) { const b = keep(filter('peaking', hz, 1.5)); b.gain.value = db; chain.push(b); }
-    [...chain, amp, trem, swell, p, S.sing].reduce((x, y) => x.connect(y));
-    // the hands that shake it, and two slow tides: one pulls the layers apart and together, one breathes with the filter
-    const vibs = L.rates.map(rate => { const o = start(osc('sine', rate + Math.random() * 0.2)), g = keep(gain(0)); o.connect(g); return g; });
-    const tide = start(osc('sine', 0.23 + Math.random() * 0.12)), breathing = start(osc('sine', 0.13 + Math.random() * 0.08));
-    const motion = keep(gain(L.motion));
-    breathing.connect(motion);
-    for (const lp of lps) motion.connect(lp.detune);
-    let shiver = null;
-    if (L.tremble) { shiver = keep(gain(0)); moving[0].connect(shiver).connect(trem.gain); }
-    layers.forEach(([type, times, cents, level, side], k) => {
-      const o = osc(type, f * times, cents), g = keep(gain(level)), wander = keep(gain((cents < 0 ? -1 : 1) * L.drift * (0.6 + 0.4 * (k % 3))));
-      vibs[k % vibs.length].connect(o.detune);
+    const out = own(1), amp = own(0), p = keep(panner(pan * 0.5));
+    [out, amp, p, S.sing].reduce((x, y) => x.connect(y));
+    const vibs = L.rates.map(rate => { const g = own(0); start(osc('sine', rate + Math.random() * 0.2)).connect(g); return g; });
+    const tide = start(osc('sine', 0.23 + Math.random() * 0.12)), breathing = own(L.motion);
+    start(osc('sine', 0.13 + Math.random() * 0.08)).connect(breathing);
+    let count = 0;
+    /** One layer, following the note at `times` its pitch, into `to`. */
+    const layer = (type, times, cents, level, side = 0, to = out) => {
+      const o = osc(type, f * times, cents), g = own(level), wander = own((cents < 0 ? -1 : 1) * L.drift * (0.6 + 0.4 * (count % 3)));
+      vibs[count++ % vibs.length].connect(o.detune);
       tide.connect(wander).connect(o.detune);
-      o.connect(g);
-      (side ? g.connect(keep(panner(side))) : g).connect(pre);
+      (side ? o.connect(g).connect(keep(panner(side))) : o.connect(g)).connect(to);
       tuned.push([o.frequency, times]);
-      start(o, t + Math.random() * 0.006);         // let go on the same instant, a stack of saws is all in step, and clicks
-    });
-    let air = null;
-    if (L.breath) {                                // air across the top of it, tuned round the note, with a puff as it starts
-      const n = noise(), bp = keep(filter('bandpass', f * 2, 1.2));
-      air = keep(gain(0));
-      n.loop = true;
-      n.connect(bp).connect(air).connect(pre);
-      tuned.push([bp.frequency, 2]);
-      start(n);
-      air.gain.setValueAtTime(L.breath * 3, t);
-      air.gain.setTargetAtTime(L.breath, t + 0.02, 0.07);
-    }
-    const halo = keep(gain(0));
-    for (const [times, cents, side] of crowd ? [] : [[2, 6, -0.8], [2, -6, 0.8], [4, 3, 0]]) {
-      const o = osc('sine', f * times, cents), g = keep(gain(times > 2 ? 0.35 : 1));
-      tide.connect(o.detune);
-      o.connect(g).connect(keep(panner(side))).connect(halo);
-      tuned.push([o.frequency, times]);
-      start(o);
-    }
+      return start(o, t + Math.random() * 0.006);  // let go on the same instant, a stack of saws is all in step, and clicks
+    };
+    const { shape, pulse } = L.build({ f, out, crowd, keep, start, tuned, breathing, gain: own, osc: layer });
+    const halo = own(0);
+    for (const [times, cents, side] of crowd ? [] : [[2, 6, -0.8], [2, -6, 0.8], [4, 3, 0]]) layer('sine', times, cents, times > 2 ? 0.35 : 1, side, halo);
     halo.connect(S.singHalo);
     halo.gain.setValueAtTime(0, t);
     halo.gain.setTargetAtTime(L.halo, t + 0.1, 0.5);
-
-    const between = ([low, high], x) => low + (high - low) * x, cut = x => L.cut[0] * (L.cut[1] / L.cut[0]) ** x;
-    const shape = x => [...lps.map(lp => [lp.frequency, cut(x), 0]), [swell.gain, between(L.swell, x), 0], ...vibs.map(g => [g.gain, between(L.vib, x), 0.3]), ...(shiver ? [[shiver.gain, L.tremble * (0.4 + 0.6 * x), 0.3]] : [])];   // [param, value, how long into the note it may begin]
-    for (const [prm, v, wait] of shape(tone)) if (wait) prm.setTargetAtTime(v, t + wait, 0.25); else prm.value = v;
+    const all = x => [...shape(x), ...vibs.map(g => [g.gain, L.vib[0] + (L.vib[1] - L.vib[0]) * x, 0.3])];
+    for (const [prm, v, wait] of all(tone)) if (wait) prm.setTargetAtTime(v, t + wait, 0.25); else prm.value = v;
     amp.gain.setValueAtTime(0, t);
     amp.gain.setTargetAtTime(L.level, t, L.attack);
-    let until = Infinity;
+    pulse?.(t);
+    let until = Infinity, goal = midi;
     const v = {
       /** Over by `at`, unless it is over sooner already. */
       end(at, tau) {
@@ -680,13 +702,11 @@ export function createEngine(ac, { bpm = 90 } = {}) {
           prm.cancelScheduledValues(at);
           prm.setTargetAtTime(to * times, at, glide);
         }
-        if (!air) return;
-        air.gain.cancelScheduledValues(at);        // a breath of air on the way
-        air.gain.setTargetAtTime(L.breath * 2, at, 0.012);
-        air.gain.setTargetAtTime(L.breath, at + 0.05, 0.08);
+        if (m !== goal) pulse?.(at);
+        goal = m;
       },
       setTone(x, at) {
-        for (const [prm, to, wait] of shape(x)) {
+        for (const [prm, to, wait] of all(x)) {
           const from = Math.max(at, t + wait);
           prm.cancelScheduledValues(from);
           prm.setTargetAtTime(to, from, 0.09);

@@ -6,7 +6,7 @@
 //   SOLO=mix,bass,-bass CROWD=3 SECONDS=40 BPM=100 KEY=2 PROGRESSION=drift TUNE=busy npm run mix
 // A part is `mix`, an instrument alone, or -instrument: everything but it. KEY is a pitch class (C = 0): the bass's root is
 // lowest in 4 (41 Hz) and highest in 3 (78 Hz). TUNE=busy gives the bass sixteenths, fast repeats and all.
-// SOUND=flute|bow|synth is the lead's.
+// SOUND=synth|glass|fuzz is the lead's.
 // loud: K-weighted loudness (as LUFS, without gating). peak: dBFS. swing: how far loudness moves, second to second.
 // small: loudness of what is above 150 Hz, about what a laptop or TV plays. The rest is the level in each range, in dB.
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -93,7 +93,7 @@ async function render({ seconds, bpm, crowd, key, tune, progression, part, out, 
       const pad = tunes[p.inst]?.[(s + p.c * 5) % 32];
       if (pad != null) band.tap(p.id, p.inst, p.inst === 'bass' ? pad : (pad + p.c * 2) % 12);
       const ph = s / 16 + p.c;
-      if (held.includes(p.inst)) band.xy(p.id, p.inst, 'm', 0.5 + 0.35 * Math.sin(ph * 0.7), 0.45 + 0.3 * Math.sin(ph * 0.4), sound);
+      if (held.includes(p.inst)) band.xy(p.id, p.inst, 'm', 0.5 + 0.35 * Math.sin(ph * 0.7), 0.45 + 0.3 * Math.sin(ph * 0.4), { sound });
     }
   };
   for (let t = 0.02; t < seconds - 0.03; t += 0.02) ac.suspend(t).then(() => { now = ac.currentTime; step(); ac.resume(); });

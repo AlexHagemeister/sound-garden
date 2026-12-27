@@ -111,7 +111,7 @@ for (const [i, ph] of phones.entries()) {
 {
   const ph = phones[0], pf = ph.frames().find(f => f.url().includes('controller.html'));
   await pf.click('.inst[data-id="lead"]');
-  await pf.click('.modes button:has-text("Bow")');
+  await pf.click('.modes button:has-text("Glass")');
   const zone = async k => { const b = await (await pf.$$('.zone'))[k].boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
   const lit = () => pf.evaluate(() => [...document.querySelectorAll('.zone')].findIndex(z => z.classList.contains('on')));
   const heard = () => frame.evaluate(id => window.__sg.band.players.get(id).held?.zone ?? -1, ids[0]);
@@ -134,6 +134,16 @@ for (const [i, ph] of phones.entries()) {
   console.log('lead, legato:', JSON.stringify(legato), '· one note throughout:', same);
   if (legato.join() !== '1,6,1,8,8,-1' || !same) errs.push(`two fingers on the lead: ${JSON.stringify(legato)}, one note throughout: ${same}`);
   const homes = await pf.evaluate(() => document.querySelectorAll('.zone.root').length);
+  // every note of the scale: more zones, and the screen hears the same one the phone lights
+  await pf.click('.modes button:has-text("All notes")');
+  await ph.mouse.move(...await zone(11));
+  await ph.mouse.down();
+  const all = [await agree(11), await frame.evaluate(id => window.__sg.band.players.get(id).held?.all, ids[0]), await pf.evaluate(() => [document.querySelectorAll('.zone').length, document.querySelectorAll('.zone.pass').length])];
+  await ph.mouse.up();
+  await agree(-1);
+  await pf.click('.modes button:has-text("All notes")');
+  console.log('lead, all notes:', JSON.stringify(all));
+  if (all.flat(2).slice(0, 4).join() !== '11,11,true,15' || !(all[2][1] > 0)) errs.push(`the lead on all notes: ${JSON.stringify(all)}`);
   console.log('lead, zone lit and heard:', JSON.stringify(sung), '· root zones:', homes);
   if (sung.join() !== '2,2,7,7,-1,-1' || !homes) errs.push(`the lead: zones ${JSON.stringify(sung)}, ${homes} of them the root`);
   await pf.click('.inst[data-id="bells"]');

@@ -59,6 +59,9 @@ body {position:relative;padding:calc(var(--t) + 44px) var(--r) 0 var(--l);text-s
 .clear.undo span {background:var(--hi);color:#0a1230;text-shadow:none;font-weight:700}
 .modes button {height:44px;padding:0 11px;font-size:14px}
 .modes button.on {color:#fff}
+.modes.alone {margin:0 0 0 -8px}
+.modes.alone button {padding:0 8px}
+.modes.alone + .txt:not(.rest) {opacity:0}  /* no room for it beside two switches */
 .modes .on::after {left:11%;right:11%;bottom:8px;height:2.5px;border-radius:2px;background:var(--hi);box-shadow:0 0 8px var(--me)}
 
 #stage {flex:1;min-height:0;display:flex}
@@ -113,9 +116,12 @@ body {position:relative;padding:calc(var(--t) + 44px) var(--r) 0 var(--l);text-s
 .zone::before,.zone::after {content:'';position:absolute;left:0;right:0}
 .zone::before {top:50%;height:6px;margin-top:-3px;opacity:.6;background:radial-gradient(circle,var(--hi) 0 1.2px,transparent 2px) 0 0/22px 6px;-webkit-mask:linear-gradient(90deg,rgba(0,0,0,.3),#000);mask:linear-gradient(90deg,rgba(0,0,0,.3),#000)}
 .zone::after {top:0;bottom:0;opacity:0;transition:opacity .5s;background:linear-gradient(90deg,rgba(var(--rgb),.22),rgba(var(--rgb),.7) 55%,rgba(var(--hi-rgb),.95))}
+.zone.pass::before {opacity:.13}
+.zone.pass {background:rgba(2,6,20,.3)}  /* with every note there: one that only passes through this chord */
 .zone.root::before {opacity:1;background-image:radial-gradient(circle,#fff 0 1.8px,var(--me) 2.2px,transparent 3px)}
 .zone.root::after {opacity:.4}  /* where the chord is at home */
 .zone.on::after {opacity:1;transition:none}
+.zone b {position:absolute;z-index:6;left:14px;top:50%;transform:translateY(-50%);font-size:13px;line-height:1;font-weight:650;color:#fff;text-shadow:var(--edge)}
 .xy .hint {left:0;right:0;top:50%;margin-top:-70px;text-align:center;transition:opacity .25s;color:#fff;font:400 23px/1.2 var(--serif)}
 .xy .hint span {transition:opacity 1.2s}
 .xy .hint i {display:block;width:96px;height:96px;margin:0 auto 10px;border-radius:50%;background:radial-gradient(circle,#fff 0 4%, transparent 10%),var(--glow);animation:breathe 2.4s ease-in-out infinite alternate}
@@ -382,7 +388,7 @@ function setRest(bars) {
 // The held instruments say how to play in the middle of the sky, so up here only what they grow.
 function tipText(inst, txt) {
   const seq = inst.id === 'drums' && drumMode === 'seq';
-  txt.textContent = restLeft ? `${inst.id === 'drums' ? '' : 'new song · '}drums back in ${restLeft}` : known.has(surface()) ? '' : seq ? 'tap to sow a loop' : inst.id === 'drums' ? inst.tip : `${inst.mode === 'xy' ? '' : `${inst.tip} · `}grows ${inst.plant}`;
+  txt.textContent = restLeft ? `${inst.id === 'drums' || inst.sounds ? '' : 'new song · '}drums back in ${restLeft}` : known.has(surface()) ? '' : seq ? 'tap to sow a loop' : inst.id === 'drums' ? inst.tip : `${inst.mode === 'xy' ? '' : `${inst.tip} · `}grows ${inst.plant}`;
   txt.classList.toggle('rest', restLeft > 0);
 }
 // a word in the hint's place, for a moment
@@ -442,6 +448,20 @@ function showTip(inst) {
       sayBriefly(on ? 'pads stay put · glow is the root' : 'pads follow the chord');
     }));
   }
+  if (inst.allZones) {
+    const b = modeSwitch([['All notes', true]], null, () => {
+      allNotes = !allNotes;
+      try { sessionStorage.setItem(allMemo, allNotes ? '1' : ''); } catch { /* fine */ }
+      teardown();
+      showTip(inst);
+      teardown = buildXY(inst);
+      if (allNotes) sayBriefly('dim ones pass');
+    });
+    b.classList.add('alone');
+    b.firstChild.classList.toggle('on', allNotes);
+    b.firstChild.setAttribute('aria-pressed', allNotes);
+    parts.unshift(b);
+  }
   if (inst.sounds) {
     parts.push(modeSwitch(inst.sounds.map(s => [s.name, s.id]), leadSound, id => {
       leadSound = id;
@@ -456,12 +476,18 @@ function showTip(inst) {
 // move when the chord changes. There the pads that are the chord's root glow (the screen says which). Any pad fits either way.
 const scaleMemo = 'sound-garden-bass-scale';
 let bassScale = (() => { try { return sessionStorage.getItem(scaleMemo) === 'scale'; } catch { return false; } })();
-let roots = 0, homes = 0;                          // which of the bass's pads, and of the lead's zones, are the root
-const soundMemo = 'sound-garden-lead-sound';
+let roots = 0, homes = 0, minors = 0, majors = 0, fits = -1;                          // which of the bass's pads, and of the lead's zones, are the root
+const soundMemo = 'sound-garden-lead-sound', allMemo = 'sound-garden-lead-all';
+let allNotes = (() => { try { return sessionStorage.getItem(allMemo) === '1'; } catch { return false; } })();   // the lead on the whole seven-note scale
 let leadSound = (() => { try { return sessionStorage.getItem(soundMemo); } catch { return null; } })();
 if (!INST.lead.sounds.some(s => s.id === leadSound)) leadSound = INST.lead.sounds[0].id;
 function lightRoots() {
-  if (current === 'lead') document.querySelectorAll('.zone').forEach((z, i) => z.classList.toggle('root', !!(homes >> i & 1)));
+  if (current === 'lead') document.querySelectorAll('.zone').forEach((z, i) => {
+    const minor = allNotes && !!(minors >> i & 1), major = allNotes && !!(majors >> i & 1);
+    z.classList.toggle('root', allNotes ? minor || major : !!(homes >> i & 1));
+    z.classList.toggle('pass', allNotes && !(fits >> i & 1));
+    write(z.firstChild, minor ? 'minor' : major ? 'major' : '');
+  });
   if (current !== 'bass') return;
   for (const p of document.querySelectorAll('.pad')) p.classList.toggle('root', bassScale && !!(roots >> p.dataset.idx & 1));
 }
@@ -702,10 +728,10 @@ const lily = o => `<svg viewBox="-20 -34 40 40" class="lily"><path d="M0 0V6"/><
 function buildXY(inst) {
   const box = document.createElement('div');
   box.className = 'xy';
-  const L = LABELS[inst.id];
+  const L = LABELS[inst.id], count = allNotes && inst.allZones || inst.zones;
   const label = (html, css) => `<div class="lbl" style="${css}">${html}</div>`;
-  box.innerHTML = (inst.zones ? `<div class="zones">${'<div class="zone"></div>'.repeat(inst.zones)}</div>` : motes(inst.id)) + label(arrow('up') + 'higher', 'top:12px;bottom:auto;width:100%')
-    + (L.vowels ? L.vowels.map((v, i) => label(lily(i / 4) + v, `left:${i * 20}%`)).join('') : label(L.left, 'left:0') + label(L.right + arrow('right'), 'right:0'))
+  box.innerHTML = (inst.zones ? `<div class="zones">${'<div class="zone"><b></b></div>'.repeat(count)}</div>` : motes(inst.id)) + label(arrow('up') + 'higher', 'top:12px;bottom:auto;width:100%')
+    + (L.vowels ? L.vowels.map((v, i) => label(lily(i / 4) + v, `left:${i * 20}%`)).join('') : label(L.left, count === inst.allZones && count ? 'left:20%' : 'left:0') + label(L.right + arrow('right'), 'right:0'))
     + `<div class="hint"><i></i><span>${L.hint}</span></div>`;
   const hint = box.lastChild;
   setStage(box, 0.3);
@@ -724,16 +750,16 @@ function buildXY(inst) {
     f.x = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
     f.y = Math.min(1, Math.max(0, 1 - (e.clientY - r.top) / r.height));
     if (!zones) return f;
-    const z = f.y * inst.zones;
-    if (f.zone == null || z < f.zone - 0.15 || z > f.zone + 1.15) f.zone = Math.min(inst.zones - 1, Math.floor(z));
-    f.y = (f.zone + 0.5) / inst.zones;
+    const z = f.y * count;
+    if (f.zone == null || z < f.zone - 0.15 || z > f.zone + 1.15) f.zone = Math.min(count - 1, Math.floor(z));
+    f.y = (f.zone + 0.5) / count;
     return f;
   };
   const send = (ph, { x, y }) => {
     clearTimeout(late);
     late = null;
     lastSend = performance.now();
-    vnc.send({ k: 'xy', i: inst.id, ph, x: +x.toFixed(3), y: +y.toFixed(3), ...(ph === 's' && inst.sounds && { v: leadSound }) });
+    vnc.send({ k: 'xy', i: inst.id, ph, x: +x.toFixed(3), y: +y.toFixed(3), ...(ph === 's' && inst.sounds && { v: leadSound, f: allNotes ? 1 : 0 }) });
   };
   touchable(box, e => {
     if (fingers.size && !zones) return fx.tap(e.clientX, e.clientY, { flat: 1, rise: false, dim: .3 });
@@ -839,6 +865,9 @@ vnc.onMessage(d => {
     setRest(Number.isInteger(d.rest) ? d.rest : 0);
     if (Number.isInteger(d.roots)) roots = d.roots;
     if (Number.isInteger(d.homes)) homes = d.homes;
+    if (Number.isInteger(d.minors)) minors = d.minors;
+    if (Number.isInteger(d.majors)) majors = d.majors;
+    if (Number.isInteger(d.fits)) fits = d.fits;
     lightRoots();
     // the sequencer's playhead: two pattern steps per beat, the second half a beat later
     if (Number.isInteger(d.bar) && Number.isInteger(d.b)) {

@@ -88,10 +88,13 @@ npm run frame-timing # does drawing ever make the music late? run it alone, abou
   played, with the chord's root glowing. Tried and turned down (Alex, 2026-12-26): the key's seven notes, fixed ("easy to hit some sour
   notes") or counted from each chord's root. A held bass pad sounds until the finger lifts;
   a second finger takes over, and lifting it slides back to the first, with no new attack (Alex's choice: more flavour).
-- The lead (2026-12-26) sings one note at a time. Its XY surface is cut into ten zones the phone draws, laid out as the bells' pads are and the
-  chord's root glowing, so a tune can be played (Alex's word); left to right goes from soft to bright, with more vibrato (on
-  Synth, a supersaw, it is only the filter). A second finger takes the held note along with no new attack, and lifting it slides back (Alex's word). Flute | Bow | Synth is
-  its sound, `LEADS` in `audio.js`. It grows the choir's lantern lily for now: its own plant waits for Alex to like the sound.
+- The lead (2026-12-26) sings one note at a time. Its XY surface is cut into zones the phone draws, laid out as the bells' pads are with the
+  chord's root glowing, so a tune can be played (Alex's word): ten of the notes that fit the chord, or with its All notes switch the whole
+  seven-note scale, two octaves from the key's minor root with the major root two zones up, both named, so a tune can be in either (Alex's
+  word); the two notes that only pass through the chord are dim. Left to right goes from plain to bright. A second finger
+  takes the held note along with no new attack, and lifting it slides back. Synth (a supersaw, the one Alex loves) | Glass | Fuzz is its
+  sound, `LEADS` in `audio.js`; a flute and a bowed string were tried and dropped, as "less good versions of the synth". It grows the
+  choir's lantern lily for now: its own plant waits for Alex to like the sound.
 - `/play?pulse` on a phone brings back the playing surface's beat pulse (off by default: it read as out of step).
 - Keys on the screen: Q toggles the QR code, F toggles fullscreen.
 - `.claude/launch.json` has a `sound-garden` preview entry for the desktop app.

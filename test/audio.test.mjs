@@ -73,7 +73,7 @@ test('a held bass can be told to forget its slide, and to stop, while the sound 
 
 test('the lead has one voice for each player, and of two notes it is sent to at the same step the last said wins', () => {
   const { ac, oscs } = fakeContext(), engine = createEngine(ac);
-  for (const sound of ['flute', 'bow', 'synth']) {
+  for (const sound of ['synth', 'glass', 'fuzz']) {
     const from = oscs.length;
     const v = engine.sing(60, 1, { owner: sound, sound });
     const first = oscs.slice(from), tuned = first.find(o => near(o, 60, 1) || Math.abs(o.frequency.value - mtof(60)) < 0.01);

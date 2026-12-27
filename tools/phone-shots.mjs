@@ -80,8 +80,9 @@ await shot('lead-touch', 'safari', 'pink', 'lead', slide, { drag: true, beat: { 
 await shot('lead-two', 'p', 'violet', 'lead', [[0.3, 0.75], [0.7, 0.5]], { mode: 'Synth', beat: { homes: 132 } });
 await shot('lead-left', 'p', 'cyan', 'lead', [[0.1, 0.5]], { beat: { homes: 132 } });
 await shot('lead-right', 'p', 'cyan', 'lead', [[0.9, 0.5]], { beat: { homes: 132 } });
-await shot('lead-tiny', 'tiny', 'lime', 'lead', slide, { mode: 'Synth', beat: { homes: 66, rest: 3 } });
-await shot('lead-land', 'landsmall', 'orange', 'lead', slide, { mode: 'Bow', beat: { homes: 132 } });
+await shot('lead-tiny', 'tiny', 'lime', 'lead', slide, { mode: 'All notes', beat: { minors: 16513, majors: 516, fits: 28381, rest: 3 } });
+await shot('lead-all', 'p', 'pink', 'lead', null, { mode: 'All notes', beat: { minors: 16513, majors: 516, fits: 28381 } });
+await shot('lead-land', 'landsmall', 'orange', 'lead', slide, { mode: 'All notes', beat: { minors: 16513, majors: 516, fits: 28381 } });
 await shot('tiny-bells', 'tiny', 'red', 'bells');
 await shot('tiny-seq', 'tiny', 'blue', 'drums', null, { seq: true, beat: { rest: 4, chord: 'F♯m7♭5', next: 'C♯7sus4', prog: 'Pendulum', bpm: 140 } });
 await shot('land-bells', 'land', 'violet', 'bells', two);

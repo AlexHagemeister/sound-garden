@@ -61,7 +61,7 @@ const band = createBand({
     // scheduled ahead, so phones can wait and light it on time instead of early.
     const at = Math.round(performance.timeOrigin + b.at * 1000 + (ac.outputLatency || ac.baseLatency || 0) * 1000);
     // live: the sound is on, so phones pulse with it (before the first click, beats tick in silence)
-    if (vn.players.length) vn.toPhone('*', { k: 'beat', b: b.beat, chord: b.chord, next: b.next, prog: b.progression, bpm: b.bpm, bar: b.bar, rest: b.rest, roots: b.roots, homes: b.homes, at, live: ac.state === 'running' });
+    if (vn.players.length) vn.toPhone('*', { k: 'beat', b: b.beat, chord: b.chord, next: b.next, prog: b.progression, bpm: b.bpm, bar: b.bar, rest: b.rest, roots: b.roots, homes: b.homes, minors: b.minors, majors: b.majors, fits: b.fits, at, live: ac.state === 'running' });
   },
 });
 
@@ -101,7 +101,7 @@ vn.onInput((p, input) => {
     else if (d.k === 'on' && d.i === 'bass') band.bassStill(p.id, d.p);
     else if (d.k === 'back' && d.i === 'bass') band.bassBack(p.id, Math.floor(Number(d.p)), d.sc === 1);
     else if (d.k === 'up' && d.i === 'bass') band.bassUp(p.id, d.p);
-    else if (d.k === 'xy' && (d.ph === 's' || d.ph === 'm' || d.ph === 'e')) band.xy(p.id, d.i, d.ph, Number(d.x), Number(d.y), d.v);
+    else if (d.k === 'xy' && (d.ph === 's' || d.ph === 'm' || d.ph === 'e')) band.xy(p.id, d.i, d.ph, Number(d.x), Number(d.y), { sound: d.v, all: d.f === 1 });
     else if (d.k === 'seq' && d.i === 'drums') {
       // the drum sequencer: set a step, clear, or just ask; the phone always gets the pattern back
       if (d.clear) band.seqClear(p.id);
