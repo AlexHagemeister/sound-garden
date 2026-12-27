@@ -79,3 +79,8 @@ who plays a note has to be told which plant was theirs. The music never stumbles
 
 > Right now one persons flowers all end up in the same place. Instead I want them to grow randomly throughout the field so they don't
 > all crowd out one space
+
+And at 03:25, after trying it:
+
+> My only nit is that none of them ever show up close to the viewer. Like yes we don't want them to crowd out the frame with them all
+> right in front but some closer ones every now and again would be nice

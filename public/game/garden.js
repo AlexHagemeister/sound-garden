@@ -38,6 +38,9 @@ const GUST_EVERY = 31;                  // seconds between gusts of wind, give o
 const GUST_CROSS = 11;                  // seconds one takes to cross the meadow
 export const LIGHT = 1.9;                     // seconds a note's light stays on the grass
 export const RIPPLE = 2.2;              // seconds a ring takes to run out over the grass (world/view.js draws both by these)
+const FAR_ENOUGH = 0.87;                // how near to us people's plants mostly stand
+const CLOSE = { low: [0.94, 1], tall: [1.04, 1.22] }, CLOSE_ODDS = 0.12, CLOSE_MOST = 3;   // and the few that come up closer: where, how often, how many at once
+const TALL = new Set(['bells', 'pluck', 'choir', 'lead']);   // whose flowers are tall enough to be seen that near, where the ground is below the picture
 const MAX_OLD = 80;                     // old meadow plants kept; past that the oldest fold away, so there is always open grass between them
 
 export function createGarden(c, { rng = Math.random, clearEvery = 300, wind = 1, view = null } = {}) {
@@ -93,7 +96,8 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, wind = 1,
     // someone's first plant, or the first after a pause, carries their name for a moment
     const pl = pid != null ? players.get(pid) : null;
     if (pl && (type === 'bell' || type === 'daisy' || type === 'lily')) {     // a tall one now and then with smaller ones round it, so a bed has a shape and isn't a heap
-      if (now - (pl.tallAt ?? -99) > TALL_EVERY) { pl.tallAt = now; if (p.hT) p.hT *= p.scale = 1.15; else p.h = Math.max(p.h, 0.20) * 1.35; if (p.size) p.size = Math.max(p.size, 0.9) * 1.5; }
+      if (z > 1) { if (p.hT) p.hT *= p.scale = 1.8; else p.h = Math.max(p.h, 0.24) * 1.35; if (p.size) p.size = 1.3; }      // right up close, only a tall one reaches into the picture
+      else if (now - (pl.tallAt ?? -99) > TALL_EVERY) { pl.tallAt = now; if (p.hT) p.hT *= p.scale = 1.15; else p.h = Math.max(p.h, 0.20) * 1.35; if (p.size) p.size = Math.max(p.size, 0.9) * 1.5; }
       else { const k = 0.45 + 0.35 * rng(); if (p.hT) p.hT *= p.scale = k; else p.h *= k; if (p.size) p.size *= 0.65 + 0.35 * k; }
     }
     if (pl && !loop) { if (now - (pl.grewAt ?? -99) > NAMED) pl.tag = { p, at: now }; pl.grewAt = now; }
@@ -105,12 +109,14 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, wind = 1,
   }
 
   /** Where the next plant goes, `from` to `to` of the way towards us. A player's go anywhere in the field, so nobody's crowd one place (Alex's word). */
-  function spot(pid, from = 0.10, to = 1) {
+  function spot(pid, from = 0.10, to = 1, inst = null) {
     const pl = pid != null ? players.get(pid) : null;
     if (!pl) return { ...(from > 0.10 ? roomy(() => ({ ...wander(), z: from + rng() * (Math.min(to, 0.90) - from) })) : wild()), color: MOON[Math.floor(rng() * MOON.length)] };
-    from = Math.max(from, 0.34); to = Math.min(to, rest && updated < rest.to ? 0.68 : 0.87);                // near enough to see which one is yours, and not cut off by the edge
+    from = Math.max(from, 0.34); to = Math.min(to, rest && updated < rest.to ? 0.68 : FAR_ENOUGH);                // near enough to see which one is yours, and not cut off by the edge
+    // now and then one comes up close, for depth, never so many that they hide the field, and not while the camera is lifted for a new song
+    if (to === FAR_ENOUGH && rng() < CLOSE_ODDS && plants.filter(p => !p.ambient && p.z > FAR_ENOUGH).length < CLOSE_MOST) [from, to] = CLOSE[TALL.has(inst) ? 'tall' : 'low'];
     const place = roomy(() => {
-      const z = from + rng() * (to - from), lo = 0.08 + 0.06 * z, hi = 0.94 - 0.13 * z;      // (the QR code covers the near right corner)
+      const z = from + rng() * (to - from), lo = 0.08 + 0.06 * z + 0.3 * Math.max(0, z - 1), hi = 0.94 - 0.13 * z;      // (the QR code covers the near right corner)
       return { x: lo + rng() * (hi - lo), z };
     }, pid);
     return { ...place, color: pl.color };
@@ -162,7 +168,7 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, wind = 1,
     if (pl) pl.played = now;
     if (ev.kind === 'note') {
       notes++;
-      const s = spot(ev.pid);
+      const s = spot(ev.pid, undefined, undefined, ev.inst);
       if (ev.x != null) s.x = ev.x;
       let grown = null;                        // the plant this note grew, or grew a bit more
       if (ev.inst === 'bells') grown = addPlant('bell', { ...s, pid: ev.pid, pitch: ev.pitch, at: now });
@@ -219,7 +225,7 @@ export function createGarden(c, { rng = Math.random, clearEvery = 300, wind = 1,
     } else if (ev.inst === 'choir' || ev.inst === 'lead') {
       if (ev.ph === 's') {
         if (pl.lily) pl.lily.held = false;
-        const s = spot(pl.id);
+        const s = spot(pl.id, undefined, undefined, ev.inst);
         pl.lily = addPlant('lily', { ...s, pid: pl.id, pitch: ev.y, at: now });
         pl.lily.held = true;
       } else if (ev.ph === 'm' && pl.lily) {

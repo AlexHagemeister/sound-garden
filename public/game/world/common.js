@@ -10,8 +10,8 @@ export const PITCH = 0.068;               // the camera looks up a touch: ground
 export const NEAR = 4.3, FAR = 17;        // how far from the eye the meadow's plants stand (z 1 and 0)
 export const TALL = 3.3;                  // world height of what was one screen height in the old picture
 
-/** Distance from the eye for a depth z (0 far, 1 near). Squared, so the near rows aren't crowded. */
-export const distOf = z => NEAR + (FAR - NEAR) * (1 - z) ** 1.25;
+/** Distance from the eye for a depth z (0 far, 1 near, and a little past 1 for the few that come right up). Squared, so the near rows aren't crowded. */
+export const distOf = z => (z > 1 ? NEAR - 4 * (z - 1) : NEAR + (FAR - NEAR) * (1 - z) ** 1.25);
 /** World x of a fraction x across the picture, at that distance: the meadow widens as you look. */
 export const wideAt = d => 2 * d * HALF * (16 / 9);
 export function place(x, z, out = {}) {
