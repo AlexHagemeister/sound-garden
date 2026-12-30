@@ -170,7 +170,7 @@ Changes from the original:
   a halo in the reverb, and filters that open slowly and drift; past six held at once, the plain pad. The kick ducks what hangs in the air, deeply:
   pads and choir, the reverb and echoes, arp and lead. The mix also has a little more treble and less low end in the reverb.
 - The garden's own music. The original picked each note by chance. Now (`game/ambience.js`) each song has a short tune: said, repeated over
-  the next chord, answered by another voice, then a rest, over a soft hand percussion that is one pattern a song. While people play it leaves the tune to them.
+  the next chord, answered by another voice, then a rest, over a soft shaker and click, one pattern a song, with no kick or toms. While people play it leaves the tune to them.
   A new instrument, the lead: one sustained note at a time on zones, laid out like the bells or with every note of the scale, with three sounds to choose from,
   each several layers deep, with echoes and an ensemble of its own.
   Bells, pluck and arp are quieter with more reverb and echo, and so is the noise between songs.
