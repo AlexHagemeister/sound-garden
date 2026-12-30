@@ -9,13 +9,14 @@ import { STEPS_PER_CHORD, STEPS_PER_BAR, scaleNote, bassNote, notesIn, chordNote
 const RHYTHMS = [[0, 6, 8, 14, 16], [0, 4, 6, 12, 20], [4, 8, 14, 16, 22], [0, 6, 12, 16, 20], [0, 8, 14, 16, 22]];
 const SHAPES = [[0, 1, 2, 4, 3], [4, 3, 2, 0, 1], [0, 2, 1, 3, 2], [2, 4, 3, 1, 0], [0, 2, 4, 3, 1], [3, 2, 4, 2, 1]];
 const LOUD = [0.62, 0.68, 0.76, 0.7, 0.6];         // it leans into its middle, like a breath
-// A soft hand percussion under it, one pattern a song: where the shaker leans, and where a low drum and a wooden click fall,
-// in sixteenths over the chord's two bars. No kick: that would pump the pads, and is for people to bring.
+// A soft hand percussion under it, one pattern a song: where the shaker leans, and where a wooden click falls,
+// in sixteenths over the chord's two bars. No kick, which would pump the pads, and no toms: on the sampled kits they were
+// too aggressive for an empty meadow (Alex, 2026-12-29). Those are for people to bring.
 const GROOVES = [
-  { lean: [4, 12], drum: [0, 10, 16, 26], click: [12, 28] },
-  { lean: [6, 14], drum: [0, 6, 16, 22], click: [12, 27] },
-  { lean: [2, 10], drum: [0, 16, 24, 30], click: [6, 14, 22] },
-  { lean: [4, 14], drum: [0, 14, 16], click: [8, 24, 30] },
+  { lean: [4, 12], click: [12, 28] },
+  { lean: [6, 14], click: [12, 27] },
+  { lean: [2, 10], click: [6, 14, 22] },
+  { lean: [4, 14], click: [8, 24, 30] },
 ];
 const BASS = [[0], [0, 22], [0, 12], [0, 28]];     // and where a bass note falls
 const pick = (list, r) => list[Math.floor(r * list.length)];
@@ -23,7 +24,7 @@ const pick = (list, r) => list[Math.floor(r * list.length)];
 // What happens over each chord of a loop, four at a time: the phrase, the phrase again with a new ending, the answer, a rest.
 const FORM = ['say', 'again', 'answer', 'rest'];
 
-/** notesAt(...) says what sounds at grid step n: [{ inst, m, vel, pan, x, tune }], or for the percussion { inst: 'drums', drum, vel, pan, show }; tune: part of the phrase, not of the chord under it. */
+/** notesAt(...) says what sounds at grid step n: [{ inst, m, vel, pan, x, tune }], or for the percussion { inst: 'drums', drum, vel, pan }; tune: part of the phrase, not of the chord under it. */
 export function createAmbience(rng = Math.random) {
   let tune = null;                                 // this song's: { song, rhythm, shape, from }, where `from` is the scale place it starts at
   let playing = false;                             // is the phrase over this chord being played? decided as the chord starts
@@ -55,11 +56,10 @@ export function createAmbience(rng = Math.random) {
     return [{ inst, m: scaleNote(chord, base, i), vel: LOUD[k] * (answer ? 0.85 : 1), pan: (x - 0.5) * 1.2, x, tune: true }];
   }
 
-  // It gathers over the four chords: the shaker alone, then the drum, then the click, and with the tune at rest a run on the arp.
+  // It gathers over the four chords: the shaker alone, then the bass, then the click, and with the tune at rest a run on the arp.
   function groove(c, s, chord) {
-    const part = c % 4, { lean, drum, click } = tune.groove, out = [];
+    const part = c % 4, { lean, click } = tune.groove, out = [];
     if (s % 2 === 0) out.push({ inst: 'drums', drum: 'shaker', vel: lean.includes(s % STEPS_PER_BAR) ? 0.42 : 0.2, pan: 0.3 });
-    if (part >= 1 && drum.includes(s)) out.push({ inst: 'drums', drum: 'lowtom', vel: s === 0 ? 0.42 : 0.28, pan: 0.2, show: s === 0 });
     if (part >= 2 && click.includes(s)) out.push({ inst: 'drums', drum: 'rim', vel: 0.24, pan: -0.35 });
     if (part >= 1 && tune.bass.includes(s)) out.push({ inst: 'bass', m: bassNote(chord, 0), vel: s ? 0.4 : 0.5, pan: 0, x: 0.5, beats: s ? 1 : 2.5 });
     if (part === 3 && s >= 8 && s < 24 && s % 2 === 0) {

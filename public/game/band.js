@@ -296,11 +296,10 @@ export function createBand({ engine, clock, rng = Math.random, song = createCond
 
   // The garden's own music (ambience.js), so it is lovely with nobody playing.
   function ambient(n, t, at, chord) {
-    for (const { inst, m, under, vel, pan, x, drum, show, beats } of ambience.notesAt(n, song.loopAt(n), chord, quiet())) {
+    for (const { inst, m, under, vel, pan, x, drum, beats } of ambience.notesAt(n, song.loopAt(n), chord, quiet())) {
       if (inst === 'drums') {
         if (restAt(n) > 0) continue;               // its drums rest with everyone's
         if (at != null) engine.drum(drum, at, { vel, pan, kit: kitAt(n) });
-        if (show) onVisual({ kind: 'drum', inst, drum, pid: null, at: t });
         continue;
       }
       if (at != null) {

@@ -63,10 +63,17 @@ test('a song keeps one groove, which gathers over four chords, and stops the mom
   const drums = c => c.notes.filter(e => e.inst === 'drums').map(e => `${e.drum}${e.s}`).join();
   const all = play({ query: 'clear=0', chords: 16 });
   for (let c = 4; c < 16; c++) assert.equal(drums(all[c]), drums(all[c % 4]), `chord ${c}`);
-  assert.ok(drums(all[0]).length < drums(all[1]).length && drums(all[1]).length < drums(all[2]).length);
+  const under = c => c.notes.filter(e => ['drums', 'bass'].includes(e.inst)).length;
+  assert.ok(under(all[0]) < under(all[1]) && under(all[1]) < under(all[2]));
   const from = 2 * STEPS_PER_CHORD + 9;
   const cut = play({ query: 'clear=0', chords: 6, quiet: n => n < from });
   assert.ok(cut[2].notes.some(e => e.inst === 'drums' && e.s < 9));
   assert.ok(!cut[2].notes.some(e => ['drums', 'bass', 'arp'].includes(e.inst) && e.s >= 9));
   for (const c of cut.slice(3)) assert.equal(drums(c), '');
+});
+
+test('its percussion is only the small, soft sounds: no kick, snare or toms, which are for people to bring', () => {
+  const heard = new Set();
+  for (const seed of [1, 2, 3, 4, 5]) for (const c of play({ seed, query: 'clear=5' })) for (const e of c.notes) if (e.inst === 'drums') heard.add(e.drum);
+  assert.deepEqual([...heard].sort(), ['rim', 'shaker']);
 });
